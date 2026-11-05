@@ -1,0 +1,21 @@
+name: Documentation guard
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  documentation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check documentation additions
+        env:
+          DOCS_BASE_REF: ${{ github.event_name == 'push' && github.event.before || 'origin/main' }}
+          DOCS_HEAD_REF: ${{ github.sha }}
+          DOCS_COMPARE_MODE: ${{ github.event_name == 'push' && 'push' || 'pr' }}
+        run: bash scripts/check-docs.sh
