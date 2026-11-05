@@ -9,7 +9,7 @@ Ship a working operating system for Apex Designer Pools. Working, tested product
 - React Hook Form and Zod for complex forms; TanStack Table for advanced tables; FullCalendar only when scheduling UI needs it.
 - PostgreSQL with Drizzle ORM/Drizzle Kit; Better Auth for authentication; deny-by-default server-side authorization.
 - Cloudflare Workers hosting using the OpenNext Cloudflare adapter; Cloudflare Hyperdrive for PostgreSQL connectivity and R2 for object storage.
-- Vitest for unit/integration tests; Playwright for browser acceptance; GitHub Actions and existing local CI.
+- Vitest for unit/integration tests; Playwright for browser acceptance; local CI via scripts/ci.sh. GitHub Actions is prohibited for APEX 3.0.
 - Sentry before production; QuickBooks remains external accounting authority through a bounded adapter.
 - Do not replace any locked technology without explicit owner approval. Do not install future-stage dependencies prematurely.
 - Cloudflare runtime compatibility, database driver/transactions, Better Auth sessions and OpenNext preview/deploy must be proven before production.
