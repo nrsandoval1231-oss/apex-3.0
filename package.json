@@ -2,6 +2,9 @@
   "name": "apex-3.0",
   "private": true,
   "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=20.9.0"
+  },
   "scripts": {
     "dev": "pnpm --filter @apex/web dev",
     "build": "pnpm --filter @apex/web build",

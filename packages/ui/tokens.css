@@ -1,0 +1,22 @@
+/* Recovered from apex-operating-system/apps/apex-os/src/design-tokens.css.
+   Gold was sampled from the official Concrete Coating asset in APEX 2.0.
+   Forest-green values and geometric-lion source files remain owner-approval gates;
+   no substitute brand values are invented here. */
+:root {
+  --brand-charcoal: #383838;
+  --brand-gold: #b88f52;
+  --brand-gold-bright: #dfbb85;
+  --ground: #171819;
+  --panel: #222324;
+  --panel-2: #2b2c2d;
+  --rule: #414244;
+  --rule-bright: #606163;
+  --ink: #f5f3ef;
+  --ink-2: #c1bdb6;
+  --ink-3: #aaa59e;
+  --focus-ring: #f1ce98;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px;
+  --space-4: 16px; --space-5: 24px; --space-6: 28px;
+  --radius-control: 5px; --radius-panel: 10px; --radius-pill: 28px;
+  --control-height: 48px; --shell-width: 1440px;
+}
