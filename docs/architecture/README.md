@@ -1,15 +1,25 @@
-# Architecture Decision 001: Modular Monolith
+# APEX 3.0 Architecture — Modular Monolith
 
-Status: Accepted for the foundation; implementation boundaries remain unproven until the first vertical slice.
+Status: Accepted foundation; canonical stack owner-locked 2026-11-05. Production runtime integration remains unverified.
 
-- `apps/web`: Next.js application, route handlers and server-side orchestration.
-- `packages/domain`: framework-independent business rules; executable package added by the legacy recovery audit.
-- `packages/database`: PostgreSQL persistence, migrations and repositories; no ORM selected yet.
-- `packages/ui`: shared presentation primitives and recovered tokens.
-- `packages/integrations`: third-party provider adapters, never hidden system authorities.
-- `packages/config`: shared tooling when justified.
+- `apps/web`: Next.js App Router / React, server actions and route handlers.
+- `packages/domain`: framework-independent TypeScript business rules.
+- `packages/database`: PostgreSQL, Drizzle ORM and Drizzle Kit, migrations and repositories.
+- `packages/ui`: Tailwind CSS v4, shadcn/ui / Radix primitives, Lucide icons, brand tokens.
+- `packages/integrations`: bounded third-party provider adapters.
+- `packages/config`: shared tooling only when justified.
 
-Start with one deployable web application. Do not add microservices, queues, agents or event buses until a demonstrated requirement warrants them. PostgreSQL owns operational workflow state; the design engine owns measured quantities; the estimating domain owns prices; QuickBooks remains the proposed accounting authority until an owner changes that decision.
+## Canonical infrastructure
+- Cloudflare Workers via OpenNext Cloudflare adapter; verify compatibility with deployed runtime before production.
+- Cloudflare Hyperdrive for PostgreSQL connectivity; validate chosen driver, connection pooling and transactions in Workers.
+- Cloudflare R2 for object storage, private by default.
+- Better Auth for authentication; deny-by-default server-side role/object authorization.
+- GitHub Actions and existing local CI; Vitest and Playwright; Sentry before production.
+- QuickBooks remains accounting authority; operational PostgreSQL owns workflow state.
+- React Hook Form + Zod for complex forms; TanStack Table for advanced tables; FullCalendar only when justified by the calendar implementation.
 
-## Security requirements
-Server-side authorization for every mutation, tenant/customer isolation where applicable, secure secret management, audit trails for financial changes, and no credentials in source control. Do not copy the legacy disabled-RLS posture without an explicit threat-model decision.
+## Guardrails
+One deployable application. No separate API service, microservices, Redis, queues, event bus or autonomous agent framework without demonstrated requirements and owner approval. Install dependencies when needed, not all at once. Do not change locked stack choices without owner approval.
+
+## Security and readiness
+Authorize every object/action server-side; use least-privilege provider credentials and secure secret management. Financial transitions require auditability and idempotency. Do not copy legacy disabled-RLS assumptions. Do not claim Cloudflare, Hyperdrive, R2, Drizzle or Better Auth production readiness without an actual deployed integration smoke test.
