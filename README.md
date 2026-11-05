@@ -12,4 +12,4 @@ The unified operating system for Apex Designer Pools.
 ## Status
 Foundation scaffold. No production workflows or integrations are active.
 
-See `docs/architecture/README.md` and `docs/product/blueprint.md` for architectural and product direction.
+See `docs/architecture/README.md` and `docs/product/APEX-3.0-MASTER-BLUEPRINT.md` for architectural and product direction. Recovered evidence and reuse decisions are indexed in `docs/audits/legacy-repository-inventory.md`.
