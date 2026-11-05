@@ -1,0 +1,11 @@
+{
+  "name": "apex-3.0",
+  "private": true,
+  "packageManager": "pnpm@9.15.4",
+  "scripts": {
+    "dev": "pnpm --filter @apex/web dev",
+    "build": "pnpm --filter @apex/web build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  }
+}
