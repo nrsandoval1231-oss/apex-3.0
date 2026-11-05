@@ -14,7 +14,7 @@ Status: Accepted foundation; canonical stack owner-locked 2026-11-05. Production
 - Cloudflare Hyperdrive for PostgreSQL connectivity; validate chosen driver, connection pooling and transactions in Workers.
 - Cloudflare R2 for object storage, private by default.
 - Better Auth for authentication; deny-by-default server-side role/object authorization.
-- GitHub Actions and existing local CI; Vitest and Playwright; Sentry before production.
+- Local CI via scripts/ci.sh; Vitest and Playwright; manual/controlled Cloudflare Wrangler deployment after passing validation; Sentry before production. Do not use GitHub Actions.
 - QuickBooks remains accounting authority; operational PostgreSQL owns workflow state.
 - React Hook Form + Zod for complex forms; TanStack Table for advanced tables; FullCalendar only when justified by the calendar implementation.
 
