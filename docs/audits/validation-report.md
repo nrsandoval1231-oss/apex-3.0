@@ -10,7 +10,8 @@ A clean workspace was used because the persistent audit mount does not support p
 
 | Check | Result |
 |---|---|
-| Dependency install and lockfile generation | **PASS** — three workspace projects recognized; `pnpm-lock.yaml` generated |
+| `bash scripts/ci.sh` | **PASS** — complete local CI gate on 2026-11-05; exit code 0 |
+| Dependency install and lockfile generation | **PASS** — three workspace projects recognized; frozen `pnpm-lock.yaml` accepted |
 | `pnpm typecheck` | **PASS** — `@apex/domain` and `@apex/web` |
 | `pnpm test` | **PASS** — 3 test files, 12 tests |
 | `pnpm build` | **PASS** — Next.js 15.5.29 production build; `/` and `/_not-found` statically generated |
@@ -26,8 +27,8 @@ Legacy dependencies installed successfully. Focused legacy test commands were at
 
 ## Unverified / outstanding
 
-- The GitHub Actions workflow could not be pushed because the authenticated connection lacks workflow-file write scope. No remote CI result exists or is claimed. Before merge, an authorized maintainer must install an equivalent frozen-lockfile install/typecheck/test/build workflow and confirm it passes on the PR head.
+- The owner clarified that local CI is the required gate for this phase. `scripts/ci.sh` is the repeatable gate and passed with exit code 0. GitHub Actions is optional future hardening, not a merge blocker; no remote CI result is claimed.
 - No browser acceptance beyond the production build, database, authentication, deployment, external provider, recovery, or real customer workflow exists yet.
 - Full legacy Designer/Proposal engines were not ported or certified. Only the small recovered primitives in `@apex/domain` are covered by the new tests.
-- Second-job engineering/commercial calibration, active construction pilot, brand source approvals, and all provider/production gates remain open.
-- Draft PR #1 already contains the underlying scaffold. This audit PR targets `main` from a branch based on that scaffold; review should reconcile the two PRs rather than merge both independently.
+- Second-job engineering/commercial calibration, active construction pilot, remaining brand asset approvals, and all provider/production gates remain open.
+- Draft PR #1 was closed as superseded and unmerged. PR #2 includes the underlying scaffold and is the single review/merge candidate.
