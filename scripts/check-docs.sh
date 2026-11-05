@@ -1,27 +1,46 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Prevent documentation sprawl without breaking the already-merged historical baseline.
-# Compares new Markdown paths against the default branch. Requires main history to exist.
+# Compare against main on PRs, and the actual before/after revisions on pushes.
 BASE_REF="${DOCS_BASE_REF:-origin/main}"
-if ! git rev-parse --verify "$BASE_REF" >/dev/null 2>&1; then
-  echo "Documentation guard: missing base ref $BASE_REF. Fetch origin/main before running." >&2
+HEAD_REF="${DOCS_HEAD_REF:-HEAD}"
+MODE="${DOCS_COMPARE_MODE:-pr}"
+
+for ref in "$BASE_REF" "$HEAD_REF"; do
+  if ! git rev-parse --verify "$ref^{commit}" >/dev/null 2>&1; then
+    echo "Documentation guard: missing commit ref $ref" >&2
+    exit 1
+  fi
+done
+
+if [[ "$MODE" == "push" ]]; then
+  range=("$BASE_REF" "$HEAD_REF")
+elif [[ "$MODE" == "pr" ]]; then
+  range=("$BASE_REF...$HEAD_REF")
+else
+  echo "Documentation guard: invalid comparison mode $MODE" >&2
   exit 1
 fi
 
-mapfile -t added < <(git diff --name-only --diff-filter=A "$BASE_REF"...HEAD -- '*.md' '*.mdx')
+# Capture exit status: process substitution masks failed git diff calls.
+if ! added_text=$(git diff --name-only --diff-filter=A "${range[@]}" -- ':(icase,glob)**/*.md' ':(icase,glob)**/*.mdx' ':(icase,glob)**/*.markdown'); then
+  echo "Documentation guard: git diff failed" >&2
+  exit 1
+fi
+
 violations=()
-for file in "${added[@]}"; do
+while IFS= read -r file; do
+  [[ -n "$file" ]] || continue
   case "$file" in
     AGENTS.md) ;;
     *) violations+=("$file") ;;
   esac
-done
+done <<< "$added_text"
 
 if (("${#violations[@]}" > 0)); then
-  printf 'Documentation guard: new documentation files are blocked by default:\n' >&2
+  printf 'Documentation guard: new documentation files are blocked:\n' >&2
   printf '  %s\n' "${violations[@]}" >&2
-  echo "Update existing canonical docs or obtain owner approval and revise this guard in a separate reviewed PR." >&2
+  echo "Update an existing canonical document or obtain owner approval." >&2
   exit 1
 fi
 
