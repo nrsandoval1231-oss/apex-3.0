@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const base = process.env.PREVIEW_URL || 'http://127.0.0.1:4177';
-const output = process.env.SCREENSHOT_DIR || path.join(require('node:os').tmpdir(), 'apex-pr7');
+const output = process.env.SCREENSHOT_DIR || path.join(require('node:os').tmpdir(), 'apex-living-backyard-2');
 const pause = p => p.waitForTimeout(350);
 async function scrollTo(page, y) {
   await page.evaluate(y => { document.documentElement.style.scrollBehavior = 'auto'; window.scrollTo(0, y); }, y);
@@ -98,6 +98,8 @@ async function plannerAndContact(page) {
       await page.goto(base, { waitUntil: 'networkidle' });
       assert((await page.evaluate(() => window.cinematicCLS)) < .001, 'no material initial font/layout shift');
       assert.match(await page.locator('h1').innerText(), /Build the backyard\.\s*Create the memories\./);
+      assert(await page.locator('.cinematic-hero__image').evaluate(e => e.complete && e.naturalWidth > 0 && /living-backyard-hero/.test(e.currentSrc)), 'clean reference-derived hero must load');
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'hero has no horizontal overflow');
       const cta = await page.locator('.cinematic-hero__primary').boundingBox(); assert(cta.y + cta.height <= height, 'immediate CTA');
       const logo = page.locator('header img'); assert.match(await logo.getAttribute('src'), /apex-logo-approved.png/);
       assert(await logo.evaluate(e => e.complete && e.naturalWidth === 308));
@@ -153,7 +155,17 @@ async function plannerAndContact(page) {
       assert.equal(await slider.count(), 0, 'static comparison alternative');
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await scrollTo(page, 0);
-      if (width < 600) { await page.getByRole('button', { name: 'Open menu' }).click(); assert(await page.getByRole('navigation', { name: 'Mobile', exact: true }).isVisible()); await page.getByRole('button', { name: 'Close menu' }).click(); }
+      if (width < 600) {
+        await page.getByRole('button', { name: 'Open menu' }).click();
+        assert(await page.getByRole('navigation', { name: 'Mobile', exact: true }).isVisible());
+        await page.keyboard.press('Escape');
+        assert.equal(await page.getByRole('navigation', { name: 'Mobile', exact: true }).count(), 0, 'Escape dismisses menu');
+        await page.getByRole('button', { name: 'Open menu' }).click();
+        await page.getByRole('navigation', { name: 'Mobile', exact: true }).getByRole('link', { name: 'Pricing', exact: true }).click();
+        await page.waitForURL('**/pricing');
+        assert.equal(await page.getByRole('navigation', { name: 'Mobile', exact: true }).count(), 0, 'route dismisses menu');
+        await page.goto(base, { waitUntil: 'networkidle' });
+      }
       await page.locator('.cinematic-hero__primary').click(); await page.waitForURL('**/planner');
       await plannerAndContact(page);
       await page.goto(base + '/projects/caprock-horizon', { waitUntil: 'networkidle' }); await comparison(page, width < 600);

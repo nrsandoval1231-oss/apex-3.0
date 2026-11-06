@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { nav, site, cta } from "../data/site";
 import { Logo } from "./Logo";
 
 export function Header() {
   const [open, setOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [scrolled, setScrolled] = useState(() => window.scrollY > 12);
   const { pathname } = useLocation();
   const home = pathname === "/";
@@ -24,7 +25,10 @@ export function Header() {
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        menuButton.current?.focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -36,10 +40,10 @@ export function Header() {
         Skip to content
       </a>
       <header
-        className={`${home ? "absolute inset-x-0 top-0" : "sticky top-0"} z-50 border-b backdrop-blur transition-colors duration-300 ${
+        className={`${home ? "fixed inset-x-0 top-0" : "sticky top-0"} z-50 border-b transition-colors duration-300 ${
           transparent
             ? "border-transparent bg-gradient-to-b from-black/45 to-transparent text-white"
-            : "border-white/10 bg-ink/95 text-white supports-[backdrop-filter]:bg-ink/90"
+            : "border-white/10 bg-ink/95 text-white backdrop-blur supports-[backdrop-filter]:bg-ink/90"
         }`}
       >
         <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:min-h-[76px] sm:px-8">
@@ -82,6 +86,7 @@ export function Header() {
               </svg>
             </a>
             <button
+              ref={menuButton}
               type="button"
               onClick={() => setOpen((value) => !value)}
               aria-expanded={open}
