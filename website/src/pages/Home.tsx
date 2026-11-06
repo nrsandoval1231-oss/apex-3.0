@@ -41,13 +41,55 @@ export default function Home() {
         title="Apex Designer Pools — Custom Pools & Outdoor Living in Lubbock, Texas"
         description="Architecturally designed pools and outdoor living spaces, created around your home and built without surprises. Serving Lubbock, Wolfforth, Shallowater, and the South Plains."
         path="/"
-        image="/media/hero-dusk.jpg"
+        image="/media/living-backyard-hero.webp"
         jsonLd={localBusinessLd}
       />
 
       <CinematicHero />
       <MemoryStory />
       <CraftsmanshipStory />
+
+      {/* D. PLAN-TO-REALITY SIGNATURE */}
+      <Section dark caustic className="home-plan-story !bg-[#1c1c1c] border-t border-white/[0.06]">
+        <div className="grid gap-12 lg:grid-cols-12 lg:items-center">
+          <Reveal className="lg:col-span-5">
+            <Eyebrow>Design accountability</Eyebrow>
+            <h2 className="font-display text-5xl leading-[0.96] sm:text-6xl lg:text-7xl">
+              Your backyard, before it exists.
+            </h2>
+            <p className="mt-6 text-lg leading-relaxed text-white/75">
+              We measure, draw, and render your backyard before construction. The same team carries
+              that plan through to the finished space.
+            </p>
+            <ol className="mt-8 space-y-4">
+              {["Architectural sketch", "Plan & 3D concept", "Construction detail", "Finished space"].map(
+                (s, i) => (
+                  <li key={s} className="flex items-baseline gap-4 border-b border-white/10 pb-4">
+                    <span className="font-display text-2xl text-apex">{`0${i + 1}`}</span>
+                    <span className="text-lg text-white/85">{s}</span>
+                  </li>
+                )
+              )}
+            </ol>
+            <div className="mt-8">
+              <ButtonLink to="/process" variant="outlineLight">
+                See how we work
+              </ButtonLink>
+            </div>
+          </Reveal>
+          <Reveal className="lg:col-span-7" delay={120}>
+            <PlanToReality
+              image="/media/projects/caprock-hero.jpg"
+              imageAlt="Illustrative infinity-edge pool at sunset"
+              plan="/media/plan-concept.jpg"
+              planAlt="Illustrative architectural backyard concept plan"
+            />
+            <p className="mt-4 max-w-2xl border-l-2 border-mint/60 pl-4 text-sm leading-relaxed text-white/65">
+              Concept study and illustrative finished space shown for exploration. These prototype images are separate studies and do not depict the same project or exact geometry.
+            </p>
+          </Reveal>
+        </div>
+      </Section>
 
       {/* B. PROOF STRIP */}
       <section className="on-dark border-t border-white/10 bg-ink text-white">
@@ -100,48 +142,6 @@ export default function Home() {
           <ButtonLink to="/projects" variant="outline">
             View the complete portfolio
           </ButtonLink>
-        </div>
-      </Section>
-
-      {/* D. PLAN-TO-REALITY SIGNATURE */}
-      <Section dark caustic>
-        <div className="grid gap-12 lg:grid-cols-12 lg:items-center">
-          <Reveal className="lg:col-span-5">
-            <Eyebrow>Design accountability</Eyebrow>
-            <h2 className="font-display text-5xl leading-[0.96] sm:text-6xl lg:text-7xl">
-              Your backyard, before it exists.
-            </h2>
-            <p className="mt-6 text-lg leading-relaxed text-white/75">
-              We measure, draw, and render your backyard before construction. The same team carries
-              that plan through to the finished space.
-            </p>
-            <ol className="mt-8 space-y-4">
-              {["Architectural sketch", "Plan & 3D concept", "Construction detail", "Finished space"].map(
-                (s, i) => (
-                  <li key={s} className="flex items-baseline gap-4 border-b border-white/10 pb-4">
-                    <span className="font-display text-2xl text-apex">{`0${i + 1}`}</span>
-                    <span className="text-lg text-white/85">{s}</span>
-                  </li>
-                )
-              )}
-            </ol>
-            <div className="mt-8">
-              <ButtonLink to="/process" variant="outlineLight">
-                See how we work
-              </ButtonLink>
-            </div>
-          </Reveal>
-          <Reveal className="lg:col-span-7" delay={120}>
-            <PlanToReality
-              image="/media/projects/caprock-hero.jpg"
-              imageAlt="Illustrative infinity-edge pool at sunset"
-              plan="/media/plan-concept.jpg"
-              planAlt="Illustrative architectural backyard concept plan"
-            />
-            <p className="mt-4 text-sm text-white/50">
-              Explore a concept plan and an illustrative finished space. Prototype imagery; these are separate design studies.
-            </p>
-          </Reveal>
         </div>
       </Section>
 
