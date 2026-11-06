@@ -1,69 +1,40 @@
 .memory-story {
-  scroll-margin-top: 4.75rem;
-  padding: clamp(4rem, 8vw, 8rem) max(1.25rem, calc((100vw - 94rem) / 2)) clamp(5rem, 9vw, 9rem);
+  padding: clamp(3.5rem, 7vw, 6rem) 1.25rem;
   background: var(--color-ink-deep);
   color: var(--color-canvas);
 }
 
-.memory-story__scene {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  isolation: isolate;
-  width: min(100%, 94rem);
-  min-height: clamp(38rem, 70vw, 58rem);
-  margin: 0 auto;
-  overflow: hidden;
-  background: #303633;
-}
-
-.memory-story__scene::after {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background: linear-gradient(90deg, rgb(20 24 24 / 0.86), rgb(20 24 24 / 0.64) 36%, rgb(20 24 24 / 0.04) 78%), linear-gradient(0deg, rgb(20 24 24 / 0.46), transparent 30%);
-  content: "";
-}
-
-.memory-story__scene > img {
-  position: absolute;
-  z-index: -2;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 54%;
-  transform: translateY(var(--memory-shift, 0px)) scale(1.04);
-}
-
-.memory-story__intro {
-  position: relative;
-  width: min(44rem, 58%);
-  margin-block: auto;
-  padding: clamp(2rem, 6vw, 6.5rem);
-  transform: translateY(var(--copy-shift, 0px));
+.memory-story__inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(18rem, 0.8fr);
+  gap: clamp(2rem, 8vw, 8rem);
+  align-items: end;
+  width: min(100%, 82rem);
+  margin-inline: auto;
 }
 
 .memory-story h2,
 .craft-story h2 {
-  overflow-wrap: anywhere;
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(3.25rem, 7.2vw, 6.8rem);
+  font-size: clamp(2.8rem, 6.2vw, 5.6rem);
   font-weight: 400;
-  letter-spacing: 0.012em;
-  line-height: 0.94;
+  letter-spacing: 0.01em;
+  line-height: 0.98;
   text-wrap: balance;
+}
+
+.memory-story h2 {
+  max-width: 14ch;
 }
 
 .memory-story__copy {
   max-width: 34rem;
-  margin-top: clamp(1.5rem, 2.3vw, 2.25rem);
-  color: #f8f9fa;
-  font-size: clamp(1.08rem, 1.55vw, 1.3rem);
+  padding-left: clamp(1rem, 2.5vw, 2rem);
+  border-left: 1px solid rgb(161 204 202 / 0.55);
+  color: rgb(248 249 250 / 0.9);
+  font-size: clamp(1rem, 1.3vw, 1.15rem);
   line-height: 1.65;
-  text-wrap: pretty;
 }
 
 .memory-story__copy p {
@@ -71,101 +42,53 @@
 }
 
 .memory-story__copy p + p {
-  margin-top: 1rem;
+  margin-top: 0.8rem;
 }
 
 .memory-story__copy p:last-child {
   color: var(--color-mint);
 }
 
-.memory-story__scene figcaption,
-.craft-story__disclosure {
-  margin: 0;
-  color: rgb(255 255 255 / 0.82);
-  font-size: 0.76rem;
-  letter-spacing: 0.04em;
-  line-height: 1.5;
-  text-align: right;
-}
-
-.memory-story__scene figcaption {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  margin-top: auto;
-  padding: 1.5rem clamp(1.5rem, 3vw, 2.5rem) 1.25rem;
-}
-
 .craft-story {
-  overflow: hidden;
-  padding: clamp(4.5rem, 9vw, 9rem) 0 clamp(4rem, 7vw, 6.5rem);
-  background: var(--color-ink-deep);
-  color: var(--color-canvas);
+  padding: clamp(3.5rem, 7vw, 6rem) 1.25rem clamp(3.25rem, 6vw, 5rem);
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+.craft-story__heading,
+.craft-story__studies,
+.craft-story__disclosure {
+  width: min(100%, 82rem);
+  margin-inline: auto;
 }
 
 .craft-story__heading {
-  width: min(calc(100% - 3rem), 82rem);
-  margin: 0 auto clamp(2.5rem, 5vw, 4.5rem);
-  text-align: left;
+  display: grid;
+  grid-template-columns: minmax(12rem, 0.5fr) minmax(0, 1.5fr);
+  gap: 1.5rem 3rem;
+  align-items: end;
+  margin-bottom: clamp(2rem, 4vw, 3rem);
 }
 
 .craft-story__eyebrow {
-  display: block;
-  margin-bottom: 1.15rem;
-  color: var(--color-mint);
+  color: #37635f;
   font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.15em;
-  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.4;
   text-transform: uppercase;
 }
 
 .craft-story h2 {
-  max-width: 68rem;
-  font-size: clamp(3.15rem, 7vw, 6.5rem);
-}
-
-.craft-story__bleed {
-  width: 100%;
-}
-
-.craft-story__frame {
-  position: relative;
-  width: 100%;
-  height: clamp(21rem, 58vw, 49rem);
-  margin: 0 auto;
-  overflow: hidden;
-  background: var(--color-limestone);
-  clip-path: inset(0 var(--craft-inset, 18%) round 1px);
-  transition: clip-path 100ms linear;
-}
-
-.craft-story__frame img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 54%;
-}
-
-.craft-story__frame-label {
-  position: absolute;
-  right: clamp(1rem, 3vw, 3rem);
-  bottom: clamp(1rem, 3vw, 2.5rem);
-  color: #fff;
-  font-size: 0.72rem;
-  letter-spacing: 0.12em;
-  text-shadow: 0 1px 12px rgb(0 0 0 / 0.75);
-  text-transform: uppercase;
+  max-width: 22ch;
+  font-size: clamp(2.65rem, 5.4vw, 4.7rem);
 }
 
 .craft-story__studies {
   display: grid;
-  grid-template-columns: 1.1fr 0.9fr 1fr 0.85fr;
+  grid-template-columns: 1.2fr 0.9fr 1.1fr;
+  gap: clamp(0.85rem, 2vw, 1.75rem);
   align-items: start;
-  gap: clamp(0.75rem, 2vw, 2rem);
-  width: min(calc(100% - 3rem), 82rem);
-  margin: clamp(2.5rem, 5vw, 4.5rem) auto 0;
 }
 
 .craft-story__study {
@@ -174,174 +97,101 @@
 }
 
 .craft-story__study--2 {
-  margin-top: 2.25rem;
-}
-
-.craft-story__study--3 {
-  margin-top: 0.75rem;
-}
-
-.craft-story__study--4 {
-  margin-top: 3rem;
+  margin-top: 2rem;
 }
 
 .craft-story__study img {
   display: block;
   width: 100%;
-  aspect-ratio: 1.28;
+  aspect-ratio: 1.35;
   object-fit: cover;
-  background: #303633;
+  background: var(--color-limestone);
 }
 
 .craft-story__study figcaption {
   display: flex;
-  gap: 0.75rem;
+  gap: 0.7rem;
   align-items: baseline;
-  margin-top: 0.8rem;
-  color: #fff;
+  margin-top: 0.75rem;
   font-family: var(--font-display);
-  font-size: clamp(1.15rem, 2vw, 1.6rem);
-  letter-spacing: 0.035em;
+  font-size: clamp(1.1rem, 1.8vw, 1.45rem);
+  letter-spacing: 0.03em;
 }
 
 .craft-story__study figcaption span {
-  color: var(--color-mint);
+  color: #37635f;
   font-family: var(--font-sans);
   font-size: 0.65rem;
   letter-spacing: 0.08em;
 }
 
 .craft-story__disclosure {
-  width: min(calc(100% - 3rem), 82rem);
-  margin: 1.75rem auto 0;
-  color: rgb(248 249 250 / 0.72);
+  margin-top: 1.3rem;
+  color: #626971;
+  font-size: 0.72rem;
+  letter-spacing: 0.03em;
+  text-align: right;
 }
 
 @media (max-width: 48rem) {
-  .memory-story {
-    padding: 3.25rem 0 4.5rem;
+  .memory-story__inner {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
   }
 
-  .memory-story__scene {
-    width: calc(100% - 1.5rem);
-    min-height: 0;
-    overflow: visible;
-  }
-
-  .memory-story__scene::after {
-    inset: 0 0 auto;
-    height: min(72vw, 26rem);
-    background: linear-gradient(180deg, rgb(20 24 24 / 0.12), rgb(20 24 24 / 0.04));
-  }
-
-  .memory-story__scene > img {
-    position: relative;
-    z-index: -2;
-    inset: auto;
-    width: 100%;
-    height: min(72vw, 26rem);
-    min-height: 14rem;
-    object-position: 54% center;
-  }
-
-  .memory-story__intro {
-    width: 100%;
-    margin: 0;
-    padding: clamp(1.75rem, 7vw, 2.75rem) clamp(1.25rem, 6vw, 2.5rem) 2rem;
-    background: #232a2c;
-    transform: none;
-  }
-
-  .memory-story h2,
-  .craft-story h2 {
-    font-size: clamp(3rem, 11.5vw, 4.6rem);
-    line-height: 0.98;
+  .memory-story h2 {
+    max-width: 16ch;
+    font-size: clamp(2.8rem, 10vw, 4.5rem);
   }
 
   .memory-story__copy {
-    margin-top: 1.4rem;
-    font-size: 1.1rem;
-    line-height: 1.55;
-  }
-
-  .memory-story__copy p + p {
-    margin-top: 0.85rem;
-  }
-
-  .memory-story__scene figcaption {
-    padding: 0.9rem 1rem 0;
-    color: rgb(255 255 255 / 0.72);
-  }
-
-  .craft-story {
-    padding-top: 4.5rem;
+    max-width: 38rem;
+    margin-left: 0.15rem;
+    font-size: 1rem;
   }
 
   .craft-story__heading {
-    width: calc(100% - 2.5rem);
-    margin-bottom: 2rem;
+    grid-template-columns: 1fr;
+    gap: 0.85rem;
+    margin-bottom: 1.75rem;
   }
 
-  .craft-story__eyebrow {
-    margin-bottom: 0.9rem;
-  }
-
-  .craft-story__frame {
-    height: clamp(20rem, 78vw, 33rem);
+  .craft-story h2 {
+    font-size: clamp(2.65rem, 9vw, 4rem);
   }
 
   .craft-story__studies {
     grid-template-columns: 1fr 1fr;
-    gap: 1.75rem 1rem;
-    width: calc(100% - 2.5rem);
-    margin-top: 2rem;
+    gap: 1.5rem 0.9rem;
   }
 
-  .craft-story__study--2,
-  .craft-story__study--3,
-  .craft-story__study--4 {
+  .craft-story__study--2 {
+    margin-top: 1.25rem;
+  }
+
+  .craft-story__study--3 {
+    grid-column: 1 / -1;
+    width: min(82%, 26rem);
     margin-top: 0;
-  }
-
-  .craft-story__study--2,
-  .craft-story__study--4 {
-    transform: translateY(1.5rem);
-  }
-
-  .craft-story__study img {
-    aspect-ratio: 1.12;
-  }
-
-  .craft-story__study figcaption {
-    gap: 0.5rem;
-    margin-top: 0.65rem;
-    font-size: 1.2rem;
+    margin-left: auto;
   }
 
   .craft-story__disclosure {
-    width: calc(100% - 2.5rem);
-    margin-top: 3.25rem;
+    margin-top: 1.5rem;
   }
 }
 
 @media (max-width: 22rem) {
-  .memory-story__intro {
-    padding-inline: 1.1rem;
+  .memory-story,
+  .craft-story {
+    padding-inline: 1rem;
   }
 
-  .memory-story h2,
+  .memory-story h2 {
+    font-size: 2.6rem;
+  }
+
   .craft-story h2 {
-    font-size: 2.8rem;
-  }
-
-  .craft-story__studies {
-    column-gap: 0.65rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .craft-story__frame {
-    clip-path: none;
-    transition: none;
+    font-size: 2.45rem;
   }
 }

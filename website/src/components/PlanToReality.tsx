@@ -2,25 +2,25 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useReducedMotion } from "./Reveal";
 
 /**
- * Signature "plan to reality" scroll transition.
- * A concept plan and illustrative completed-space image share a
- * scroll-linked reveal. A range control lets visitors inspect
- * the concept independently of scroll; reduced motion uses a static comparison.
+ * Shows a concept plan against an illustrative finished space. Scroll-linked
+ * inspection remains the default; callers can opt into a manual range control.
  */
 export function PlanToReality({
   image,
   imageAlt,
   plan,
   planAlt,
+  scrollLinked = true,
 }: {
   image: string;
   imageAlt: string;
   plan: string;
   planAlt: string;
+  scrollLinked?: boolean;
 }) {
   const reduced = useReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
-  const [progress, setProgress] = useState(0); // 0..1..0 curve
+  const [progress, setProgress] = useState(scrollLinked ? 0 : 0.5); // 0..1..0 curve
   const [manualProgress, setManualProgress] = useState<number | null>(null);
   const resumeFrame = useRef(0);
   const [resumeProgress, setResumeProgress] = useState<number | null>(null);
@@ -28,6 +28,7 @@ export function PlanToReality({
   const sliderId = useId();
 
   const resumeToScroll = () => {
+    if (!scrollLinked) return;
     const el = ref.current;
     if (!el) { setManualProgress(null); return; }
     cancelAnimationFrame(resumeFrame.current);
@@ -64,7 +65,7 @@ export function PlanToReality({
   };
 
   useEffect(() => {
-    if (reduced || manualProgress !== null || resumeProgress !== null) return;
+    if (reduced || !scrollLinked || manualProgress !== null || resumeProgress !== null) return;
     const el = ref.current;
     if (!el) return;
     let raf = 0;
@@ -88,7 +89,7 @@ export function PlanToReality({
       window.removeEventListener("resize", onScroll);
       cancelAnimationFrame(raf);
     };
-  }, [reduced, manualProgress, resumeProgress]);
+  }, [reduced, scrollLinked, manualProgress, resumeProgress]);
 
   useEffect(() => () => cancelAnimationFrame(resumeFrame.current), []);
   useEffect(() => {

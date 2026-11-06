@@ -1,0 +1,9 @@
+.quiet-home .reveal-static {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+
+.quiet-home .caustic {
+  background-image: none;
+}
