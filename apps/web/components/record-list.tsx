@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   flexRender,
   getCoreRowModel,
@@ -39,6 +39,14 @@ function RecordTable<T extends RowData>({
   emptyTitle: string;
   emptyDescription: string;
 }) {
+  const [mobileLayout, setMobileLayout] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 700px)");
+    const update = () => setMobileLayout(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const [sorting, setSorting] = useState<SortingState>([
     { id: "name", desc: false },
   ]);
@@ -117,6 +125,7 @@ function RecordTable<T extends RowData>({
                     <button
                       type="button"
                       className="records-sort"
+                      tabIndex={mobileLayout ? -1 : 0}
                       onClick={header.column.getToggleSortingHandler()}
                       aria-label={`Sort by ${String(header.column.columnDef.header)}`}
                     >
