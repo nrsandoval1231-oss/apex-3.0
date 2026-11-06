@@ -69,7 +69,7 @@ export function OutdoorLivingStory() {
 
       media = gsap.matchMedia(root);
       media.add(
-        "(min-width: 1024px) and (min-height: 640px) and (prefers-reduced-motion: no-preference)",
+        "(min-width: 1024px) and (min-height: 640px) and (min-width: 64em) and (min-height: 40em) and (prefers-reduced-motion: no-preference)",
         () => {
           if (disposed || panelRefs.current.length !== outdoorChapters.length) return;
 
