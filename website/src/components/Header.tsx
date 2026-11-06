@@ -36,9 +36,9 @@ export function Header() {
         Skip to content
       </a>
       <header
-        className={`sticky top-0 z-50 border-b backdrop-blur transition-colors duration-300 ${
+        className={`${home ? "absolute inset-x-0 top-0" : "sticky top-0"} z-50 border-b backdrop-blur transition-colors duration-300 ${
           transparent
-            ? "-mb-16 border-transparent bg-gradient-to-b from-black/45 to-transparent text-white md:-mb-[76px]"
+            ? "border-transparent bg-gradient-to-b from-black/45 to-transparent text-white"
             : "border-white/10 bg-ink/95 text-white supports-[backdrop-filter]:bg-ink/90"
         }`}
       >
