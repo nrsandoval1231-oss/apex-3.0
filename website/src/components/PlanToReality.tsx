@@ -3,8 +3,8 @@ import { useReducedMotion } from "./Reveal";
 
 /**
  * Signature "plan to reality" scroll transition.
- * A photo crossfades into its architectural linework (SVG) through a
- * scroll-linked clip mask, then returns. A range control lets visitors inspect
+ * A concept plan and illustrative completed-space image share a
+ * scroll-linked reveal. A range control lets visitors inspect
  * the concept independently of scroll; reduced motion uses a static comparison.
  */
 export function PlanToReality({
@@ -69,39 +69,31 @@ export function PlanToReality({
 
   return (
     <div>
-    <div
-      ref={ref}
-      className="relative overflow-hidden rounded-md shadow-soft"
-      style={{ aspectRatio: "16/9", ["--plan-progress" as string]: `${inspectedProgress * 100}%` }}
-    >
-      <img src={image} alt={imageAlt} className="absolute inset-0 h-full w-full object-cover" loading="lazy" decoding="async" />
-      <div className="plan-layer absolute inset-0">
-        <img src={plan} alt={planAlt} className="absolute inset-0 h-full w-full object-cover" loading="lazy" decoding="async" />
-      </div>
       <div
-        className="absolute inset-y-0 w-[2px] bg-apex/80"
-        style={{ left: `${inspectedProgress * 100}%`, opacity: inspectedProgress > 0.02 && inspectedProgress < 0.98 ? 1 : 0 }}
-        aria-hidden="true"
-      />
-      <div className="absolute bottom-4 left-4 flex gap-2 text-[0.7rem] font-bold uppercase tracking-[0.18em]">
-        <span
-          className={`rounded px-2.5 py-1.5 transition-colors ${
-            inspectedProgress < 0.5 ? "bg-apex text-ink-deep" : "bg-ink/70 text-white/70"
-          }`}
-        >
-          Reality
-        </span>
-        <span
-          className={`rounded px-2.5 py-1.5 transition-colors ${
-            inspectedProgress >= 0.5 ? "bg-apex text-ink-deep" : "bg-ink/70 text-white/70"
-          }`}
-        >
-          Plan
-        </span>
+        ref={ref}
+        className="relative overflow-hidden rounded-md shadow-soft"
+        style={{ aspectRatio: "16/9", ["--plan-progress" as string]: `${inspectedProgress * 100}%` }}
+      >
+        <img src={image} alt={imageAlt} className="absolute inset-0 h-full w-full object-cover" loading="lazy" decoding="async" />
+        <div className="plan-layer absolute inset-0">
+          <img src={plan} alt={planAlt} className="absolute inset-0 h-full w-full object-cover" loading="lazy" decoding="async" />
+        </div>
+        <div
+          className="absolute inset-y-0 w-[2px] bg-apex/80"
+          style={{ left: `${inspectedProgress * 100}%`, opacity: inspectedProgress > 0.02 && inspectedProgress < 0.98 ? 1 : 0 }}
+          aria-hidden="true"
+        />
+        <div className="absolute bottom-4 left-4 flex gap-2 text-[0.7rem] font-bold uppercase tracking-[0.18em]">
+          <span className={`rounded px-2.5 py-1.5 transition-colors ${inspectedProgress < 0.5 ? "bg-apex text-ink-deep" : "bg-ink/70 text-white/70"}`}>
+            Reality
+          </span>
+          <span className={`rounded px-2.5 py-1.5 transition-colors ${inspectedProgress >= 0.5 ? "bg-apex text-ink-deep" : "bg-ink/70 text-white/70"}`}>
+            Plan
+          </span>
+        </div>
       </div>
-    </div>
       <p className="sr-only">Concept plan and illustrative completed space are examples and may not share exact geometry.</p>
-      <label className="mt-3 block text-sm font-semibold text-ink" htmlFor={sliderId}>Inspect concept plan and illustrative completed space</label>
+      <label className="mt-3 block text-sm font-semibold text-current opacity-80" htmlFor={sliderId}>Inspect concept plan and illustrative completed space</label>
       <input
         id={sliderId}
         type="range"
