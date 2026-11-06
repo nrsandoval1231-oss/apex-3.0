@@ -19,6 +19,14 @@ test("primary destinations, demonstration disclosure and responsive layout", asy
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
       heading,
     );
+    if (route === "/") {
+      await expect(
+        page.locator(".work-section .section-count").first(),
+      ).toHaveText("4");
+      await expect(page.locator(".attention-list")).toContainText(
+        "Finish sample sign-off pending",
+      );
+    }
     await expect(
       page.getByText("DEMONSTRATION MODE", { exact: false }),
     ).toBeVisible();
@@ -130,12 +138,49 @@ test("project filters, detail sections and unknown record handling", async ({
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Live Oak Residence",
   );
-  const tabs = page.getByRole("navigation", { name: /project/i }).last();
-  await tabs.getByRole("link", { name: "Schedule", exact: true }).click();
+  await page.goto("/projects");
+  if ((page.viewportSize()?.width ?? 1440) > 700) {
+    await page
+      .getByRole("button", { name: "Sort by Blockers", exact: true })
+      .click();
+  } else {
+    await page
+      .getByRole("combobox", { name: "Sort by", exact: true })
+      .selectOption("blockers");
+  }
+  const sortedProjects = await page.locator("tbody tr").allTextContents();
+  expect(sortedProjects[2]).toContain("Live Oak Residence");
+  expect(sortedProjects[3]).toContain("Willow Bend Garden");
+  if ((page.viewportSize()?.width ?? 1440) > 700) {
+    await page
+      .getByRole("button", { name: "Sort by Blockers", exact: true })
+      .click();
+  } else {
+    await page
+      .getByRole("button", { name: "Sort descending", exact: true })
+      .click();
+  }
+  await expect(page.locator("tbody tr").first()).toContainText(
+    "Willow Bend Garden",
+  );
+  await page.getByRole("link", { name: /Live Oak Residence/ }).click();
+  const projectTabs = page.getByRole("navigation", {
+    name: "Project sections",
+    exact: true,
+  });
+  await projectTabs
+    .getByRole("link", { name: "Schedule", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/projects\/pr-001\?tab=schedule$/);
+  await expect(
+    page.getByRole("heading", { name: "Project schedule", exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole("main")).toContainText(
     "Utility locate confirmed",
   );
-  await tabs.getByRole("link", { name: "Documents", exact: true }).click();
+  await projectTabs
+    .getByRole("link", { name: "Documents", exact: true })
+    .click();
   await expect(page.getByRole("main")).toContainText(
     /unavailable|No documents|not available|No project documents/i,
   );
@@ -240,6 +285,21 @@ test("navigation links, mobile menu, record deep links and pointer event control
     await expect(
       page.getByRole("navigation", { name: "Mobile navigation", exact: true }),
     ).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "Open navigation", exact: true })
+      .click();
+    await page
+      .getByRole("navigation", {
+        name: "Mobile primary navigation",
+        exact: true,
+      })
+      .getByRole("link", { name: "Calendar", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/calendar$/);
+    await expect(
+      page.getByRole("navigation", { name: "Mobile navigation", exact: true }),
+    ).toHaveCount(0);
+    await page.goto("/projects");
   } else {
     await page
       .getByRole("navigation", { name: "Primary navigation", exact: true })
@@ -269,11 +329,20 @@ test("navigation links, mobile menu, record deep links and pointer event control
     .getByRole("navigation", { name: "Project sections", exact: true })
     .getByRole("link", { name: "Schedule", exact: true })
     .click();
+  await expect(page).toHaveURL(/\/projects\/pr-004\?tab=schedule$/);
+  await expect(
+    page.getByRole("heading", { name: "Project schedule", exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("navigation", { name: "Project sections", exact: true })
     .getByRole("link", { name: "Activity", exact: true })
     .click();
+  await expect(page).toHaveURL(/\/projects\/pr-004\?tab=activity$/);
+  await expect(
+    page.getByRole("heading", { name: "Project activity", exact: true }),
+  ).toBeVisible();
   await page.goBack();
+  await expect(page).toHaveURL(/\/projects\/pr-004\?tab=schedule$/);
   await expect(
     page
       .getByRole("navigation", { name: "Project sections", exact: true })

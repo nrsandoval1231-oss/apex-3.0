@@ -5,7 +5,6 @@ import { useMemo, useState } from "react";
 import {
   flexRender,
   getCoreRowModel,
-  getFilteredRowModel,
   getSortedRowModel,
   useReactTable,
   type ColumnDef,
@@ -32,37 +31,25 @@ function SortMark({ direction }: { direction: false | "asc" | "desc" }) {
 function RecordTable<T extends RowData>({
   data,
   columns,
-  query,
   emptyTitle,
   emptyDescription,
 }: {
   data: T[];
   columns: ColumnDef<T>[];
-  query: string;
   emptyTitle: string;
   emptyDescription: string;
 }) {
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: "name", desc: false },
+  ]);
   const table = useReactTable({
     data,
     columns,
-    state: { sorting, globalFilter: query },
+    state: { sorting },
     onSortingChange: setSorting,
     sortDescFirst: false,
-    globalFilterFn: (row, _columnId, filterValue: string) => {
-      const values = Object.values(
-        row.original as Record<string, unknown>,
-      ).filter(
-        (value): value is string | number =>
-          typeof value === "string" || typeof value === "number",
-      );
-      return matchesRecordFilter(values.map(String), {
-        query: filterValue,
-        status: "",
-      });
-    },
+    enableSortingRemoval: false,
     getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
     getSortedRowModel: getSortedRowModel(),
   });
   const rows = table.getRowModel().rows;
@@ -347,7 +334,6 @@ export function OpportunityList() {
       <RecordTable
         data={filtered}
         columns={columns}
-        query=""
         emptyTitle="No opportunities match"
         emptyDescription="Adjust or reset your filters to see more demonstration opportunities."
       />
@@ -429,7 +415,8 @@ export function ProjectList() {
         ),
       },
       {
-        accessorKey: "blockers",
+        id: "blockers",
+        accessorFn: (row) => row.blockers.length,
         header: "Blockers",
         cell: ({ row }) => (
           <span className="blocker-count">
@@ -516,7 +503,6 @@ export function ProjectList() {
       <RecordTable
         data={filtered}
         columns={columns}
-        query=""
         emptyTitle="No projects match"
         emptyDescription="Adjust or reset your filters to see more demonstration projects."
       />

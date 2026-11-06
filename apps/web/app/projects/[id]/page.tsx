@@ -34,8 +34,8 @@ export default async function ProjectDetailPage({
     ? (requestedTab as ProjectTab)
     : "overview";
   const projectEvents = events.filter((event) => event.recordId === project.id);
-  const projectActivity = activity.filter((item) =>
-    item.description.includes(project.name),
+  const projectActivity = activity.filter(
+    (item) => item.recordId === project.id,
   );
 
   return (

@@ -30,6 +30,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [query, setQuery] = useState("");
   const [navOpen, setNavOpen] = useState(false);
   useEffect(() => {
+    setNavOpen(false);
+  }, [pathname]);
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();

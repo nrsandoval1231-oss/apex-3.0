@@ -8,12 +8,11 @@ describe("central demonstration data", () => {
     expect(
       events.every((event) => event.date.match(/^2026-(11|12)-\d{2}$/)),
     ).toBe(true);
-    expect(
-      events.every(
-        (event) =>
-          event.recordId.startsWith("op-") || event.recordId.startsWith("pr-"),
-      ),
-    ).toBe(true);
+    const recordIds = new Set(
+      [...opportunities, ...projects].map((item) => item.id),
+    );
+    expect(events.every((event) => recordIds.has(event.recordId))).toBe(true);
+    expect(activity.every((item) => recordIds.has(item.recordId))).toBe(true);
     expect(activity.every((item) => item.date <= demoToday)).toBe(true);
   });
 
