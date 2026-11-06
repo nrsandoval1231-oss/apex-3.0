@@ -201,6 +201,19 @@ async function plannerAndContact(page) {
       assert(gap > 20, '200% text disclosure must follow copy without overlap');
       assert(await p5.locator('.memory-story__scene').evaluate(e => e.getBoundingClientRect().right <= innerWidth), 'enlarged story stays in viewport'); await enlarged.close();
     }
-    console.log(JSON.stringify({ results, noJavaScript: 'pass', failedMedia: 'pass', missingObserver: 'pass', reducedStartup: 'pass', enlargedText: 'pass', screenshots: output }, null, 2));
+    const landscape = await browser.newContext({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+    const lp = await landscape.newPage(); await lp.goto(base, { waitUntil: 'networkidle' });
+    const landscapeCTA = await lp.locator('.cinematic-hero__primary').boundingBox();
+    assert(landscapeCTA.y >= 0 && landscapeCTA.y + landscapeCTA.height <= 390, 'landscape CTA is immediately visible');
+    assert.equal(await lp.locator('.cinematic-hero__stage').evaluate(e => getComputedStyle(e).position), 'relative', 'landscape phone has no pinned scene');
+    assert(await lp.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'landscape has no horizontal overflow');
+    await lp.screenshot({ path: path.join(output, 'landscape-hero.png') }); await landscape.close();
+    for (const route of ['/planner', '/contact']) {
+      const cold = await browser.newContext(); const cp = await cold.newPage(); const heroRequests = [];
+      cp.on('request', r => { if (/living-backyard-hero/.test(r.url())) heroRequests.push(r.url()); });
+      await cp.goto(base + route, { waitUntil: 'networkidle' });
+      assert.deepEqual(heroRequests, [], 'cold form routes must not download the homepage hero'); await cold.close();
+    }
+    console.log(JSON.stringify({ results, noJavaScript: 'pass', failedMedia: 'pass', missingObserver: 'pass', reducedStartup: 'pass', enlargedText: 'pass', landscape: 'pass', coldFormRoutes: 'pass', screenshots: output }, null, 2));
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
