@@ -241,7 +241,7 @@ export function OutdoorLivingStory() {
               }}
             >
               <div className="outdoor-story__copy">
-                <p className="outdoor-story__eyebrow">{chapter.label}</p>
+                <p className="outdoor-story__eyebrow">{chapter.label}<span className="outdoor-story__study-note"> · Separate concept study</span></p>
                 <h2>{chapter.title}</h2>
                 <p className="outdoor-story__body">{chapter.copy}</p>
                 {"cta" in chapter && chapter.cta && (
