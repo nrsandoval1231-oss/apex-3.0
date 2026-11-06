@@ -29,6 +29,10 @@ export function MediaImage({
       setVisible(true);
       return;
     }
+    if (typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
     const io = new IntersectionObserver(
       (es) => es.forEach((e) => e.isIntersecting && (setVisible(true), io.disconnect())),
       { threshold: 0.15 }

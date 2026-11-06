@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { Seo, localBusinessLd } from "../lib/seo";
-import { site, cta } from "../data/site";
+import { site } from "../data/site";
 import { projects } from "../data/projects";
 import { articles } from "../data/articles";
 import { testimonials, processSteps, craftsmanship, regionalNote } from "../data/company";
@@ -8,6 +8,8 @@ import { investmentTiers, pricingDisclaimer } from "../data/pricing";
 import { Reveal } from "../components/Reveal";
 import { MediaImage } from "../components/MediaImage";
 import { PlanToReality } from "../components/PlanToReality";
+import { CinematicHero } from "../components/CinematicHero";
+import { MemoryStory, CraftsmanshipStory } from "../components/HomeStory";
 import { CtaSection } from "../components/CtaSection";
 import { ButtonLink, Eyebrow, Section, SectionHeader, Stat } from "../components/Ui";
 
@@ -43,40 +45,9 @@ export default function Home() {
         jsonLd={localBusinessLd}
       />
 
-      {/* A. CINEMATIC HERO */}
-      <section className="on-dark relative flex min-h-[86svh] items-end overflow-hidden bg-ink-deep text-white">
-        <div className="absolute inset-0" aria-hidden="true">
-          <img
-            src="/media/hero-dusk.jpg"
-            alt=""
-            fetchPriority="high"
-            decoding="async"
-            className="h-full w-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-ink-deep via-ink-deep/35 to-ink-deep/10" />
-        </div>
-        <div className="relative mx-auto w-full max-w-7xl px-5 pb-10 pt-8 sm:px-8 sm:pb-20 sm:pt-40">
-          <div>
-            <p className="eyebrow !text-mint mb-4 sm:mb-5">
-              Custom pools and outdoor living across the South Plains
-            </p>
-            <h1 className="max-w-4xl font-display text-[3.25rem] leading-[0.92] sm:text-8xl lg:text-[7.5rem]">
-              Your backyard has more potential than you think.
-            </h1>
-            <p className="mt-4 max-w-xl text-base leading-relaxed text-white/80 sm:mt-6 sm:text-lg md:text-xl">
-              Custom pools and outdoor rooms, designed around your home and built with a clear plan.
-            </p>
-            <div className="mt-6 flex flex-col gap-3 sm:mt-9 sm:flex-row sm:items-center">
-              <ButtonLink to={cta.primary.to} variant="primary">
-                {cta.primary.label}
-              </ButtonLink>
-              <ButtonLink to={cta.explore.to} variant="outlineLight">
-                {cta.explore.label}
-              </ButtonLink>
-            </div>
-          </div>
-        </div>
-      </section>
+      <CinematicHero />
+      <MemoryStory />
+      <CraftsmanshipStory />
 
       {/* B. PROOF STRIP */}
       <section className="on-dark border-t border-white/10 bg-ink text-white">
@@ -163,12 +134,12 @@ export default function Home() {
           <Reveal className="lg:col-span-7" delay={120}>
             <PlanToReality
               image="/media/projects/caprock-hero.jpg"
-              imageAlt="Finished infinity-edge pool at sunset"
+              imageAlt="Illustrative infinity-edge pool at sunset"
               plan="/media/plan-concept.jpg"
-              planAlt="Architectural concept plan of the same pool environment"
+              planAlt="Illustrative architectural backyard concept plan"
             />
             <p className="mt-4 text-sm text-white/50">
-              Scroll to move between the built space and its plan. Caprock Horizon, Wolfforth.
+              Explore a concept plan and an illustrative finished space. Prototype imagery; these are separate design studies.
             </p>
           </Reveal>
         </div>

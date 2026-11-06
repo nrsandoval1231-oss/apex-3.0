@@ -21,7 +21,7 @@ export function Reveal({
       setVisible(true);
       return;
     }
-    if (!("IntersectionObserver" in window)) {
+    if (typeof IntersectionObserver === "undefined") {
       setVisible(true);
       return;
     }

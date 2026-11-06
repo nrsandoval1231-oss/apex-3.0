@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * Before/after comparison slider. Works with pointer drag, touch, and
@@ -17,6 +17,7 @@ export function BeforeAfter({
 }) {
   const [pos, setPos] = useState(50);
   const ref = useRef<HTMLDivElement>(null);
+  const activePointer = useRef<number | null>(null);
 
   const updateFromClientX = useCallback((clientX: number) => {
     const el = ref.current;
@@ -26,16 +27,23 @@ export function BeforeAfter({
     setPos(Math.min(100, Math.max(0, pct)));
   }, []);
 
-  const onPointerDown = (e: React.PointerEvent) => {
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-    updateFromClientX(e.clientX);
-    const move = (ev: PointerEvent) => updateFromClientX(ev.clientX);
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
+  useEffect(() => {
+    const stop = () => {
+      const el = ref.current;
+      if (el && activePointer.current !== null && el.hasPointerCapture(activePointer.current)) {
+        el.releasePointerCapture(activePointer.current);
+      }
+      activePointer.current = null;
     };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    window.addEventListener("blur", stop);
+    return () => { window.removeEventListener("blur", stop); stop(); };
+  }, []);
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    activePointer.current = e.pointerId;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    updateFromClientX(e.clientX);
   };
 
   return (
@@ -43,8 +51,12 @@ export function BeforeAfter({
       <div
         ref={ref}
         className="relative select-none overflow-hidden rounded-md shadow-card"
-        style={{ aspectRatio: "16/9", touchAction: "none" }}
+        style={{ aspectRatio: "16/9", touchAction: "pan-y" }}
         onPointerDown={onPointerDown}
+        onPointerMove={(e) => { if (activePointer.current === e.pointerId) updateFromClientX(e.clientX); }}
+        onPointerUp={(e) => { if (activePointer.current === e.pointerId) { activePointer.current = null; if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } }}
+        onPointerCancel={(e) => { if (activePointer.current === e.pointerId) activePointer.current = null; }}
+        onLostPointerCapture={(e) => { if (activePointer.current === e.pointerId) activePointer.current = null; }}
       >
         <img src={after} alt={afterAlt} className="absolute inset-0 h-full w-full object-cover" draggable={false} />
         <div
@@ -69,12 +81,16 @@ export function BeforeAfter({
           style={{ left: `${pos}%` }}
           aria-label="Before and after comparison slider. Use left and right arrow keys."
           aria-valuenow={Math.round(pos)}
+          aria-valuetext={`${Math.round(pos)}% before shown`}
+          aria-orientation="horizontal"
           role="slider"
           aria-valuemin={0}
           aria-valuemax={100}
           onKeyDown={(e) => {
-            if (e.key === "ArrowLeft") setPos((p) => Math.max(0, p - 5));
-            if (e.key === "ArrowRight") setPos((p) => Math.min(100, p + 5));
+            if (e.key === "ArrowLeft") { e.preventDefault(); setPos((p) => Math.max(0, p - 5)); }
+            if (e.key === "ArrowRight") { e.preventDefault(); setPos((p) => Math.min(100, p + 5)); }
+            if (e.key === "Home") { e.preventDefault(); setPos(0); }
+            if (e.key === "End") { e.preventDefault(); setPos(100); }
           }}
           onPointerDown={(e) => {
             e.stopPropagation();
