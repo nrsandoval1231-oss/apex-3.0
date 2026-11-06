@@ -12,13 +12,14 @@ export default async function CalendarPage({
   searchParams: Promise<{ date?: string }>;
 }) {
   const { date } = await searchParams;
+  const initialDate = resolveInitialDate(date, demoToday);
   return (
     <div className="page calendar-page">
       <PageHeader
         title="Calendar"
         description="A shared view of fictional project milestones and opportunity follow-ups."
       />
-      <Calendar initialDate={resolveInitialDate(date, demoToday)} />
+      <Calendar key={initialDate} initialDate={initialDate} />
     </div>
   );
 }
