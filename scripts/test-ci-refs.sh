@@ -47,6 +47,8 @@ STUB
 chmod +x "$TEMP_ROOT/stubs/corepack"
 export PATH="$TEMP_ROOT/stubs:$PATH"
 export CI_PNPM_LOG="$TEMP_ROOT/pnpm.log"
+# Package commands are stubbed in these ref-only tests; no database is contacted.
+export TEST_DATABASE_URL=postgresql://example.invalid/apex_test
 
 # A true single-branch clone lacks origin/main. CI must fetch it, then pass the
 # documentation guard after the package-manager commands (which are stubbed).
@@ -123,3 +125,4 @@ if [[ "$before_lines" != "$after_lines" ]]; then
 fi
 
 echo "CI ref tests: PASS (single-branch fetch, shallow-history failure, documentation rejection, missing custom base)"
+
