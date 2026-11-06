@@ -40,8 +40,10 @@ trap 'rm -rf "$CI_BIN_DIR"' EXIT
 corepack enable --install-directory "$CI_BIN_DIR"
 export PATH="$CI_BIN_DIR:$PATH"
 
+: "${TEST_DATABASE_URL:?CI requires a migrated disposable PostgreSQL database in TEST_DATABASE_URL}"
 pnpm install --frozen-lockfile
 pnpm run typecheck
 pnpm run test
 pnpm run build
 bash scripts/check-docs.sh
+

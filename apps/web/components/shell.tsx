@@ -42,6 +42,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  if (pathname.startsWith("/workspace") || pathname === "/sign-in") {
+    return <div className="app-frame"><a className="skip-link" href="#main-content">Skip to content</a>
+      <header className="topbar"><Link href="/workspace" className="wordmark"><span className="wordmark-glyph">A</span><span>APEX</span><small>DESIGNER POOLS</small></Link>
+        <nav aria-label="Workspace navigation"><Link href="/workspace">Workspace</Link></nav></header>
+      <main id="main-content" className="main-content" tabIndex={-1}>{children}</main></div>;
+  }
   const matches = [
     ...opportunities.map((record) => ({
       ...record,
@@ -235,7 +241,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="demo-strip">
         <span className="demo-indicator" /> DEMONSTRATION MODE{" "}
         <span className="demo-divider">·</span> All records and amounts are
-        fictional
+        fictional · <Link href="/sign-in">Open saved workspace</Link>
       </div>
       <main id="main-content" className="main-content" tabIndex={-1}>
         {children}
@@ -259,3 +265,4 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
+
