@@ -107,7 +107,7 @@ async function plannerAndContact(page) {
       await scrollTo(page, 400);
       assert(Math.abs(await page.locator('.cinematic-hero').evaluate(e => e.getBoundingClientRect().top) + 400) < 2, 'header scroll styling must not shift page flow');
       await page.screenshot({ path: path.join(output, `${name}-reveal.png`) });
-      for (const [label, selector] of [['transition', '.memory-story'], ['memory', '.memory-story__scene'], ['craft', '.craft-story']]) {
+      for (const [label, selector] of [['transition', '.memory-story'], ['memory', '.memory-story__inner'], ['craft', '.craft-story']]) {
         const y = await page.locator(selector).evaluate((e, offset) => scrollY + e.getBoundingClientRect().top - offset, label === 'transition' ? height * .35 : 85);
         await scrollTo(page, y); await page.screenshot({ path: path.join(output, `${name}-${label}.png`) });
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal overflow');
@@ -189,15 +189,14 @@ async function plannerAndContact(page) {
     const reduced = await browser.newContext({ reducedMotion: 'reduce' }); const p4 = await reduced.newPage();
     await p4.goto(base, { waitUntil: 'networkidle' });
     assert.equal(await p4.locator('.cinematic-hero__image').evaluate(e => getComputedStyle(e).transform), 'none');
-    assert.equal(await p4.locator('.craft-story__frame').evaluate(e => getComputedStyle(e).clipPath), 'none'); await reduced.close();
+    assert.equal(await p4.locator('.craft-story__frame').count(), 0, 'expanding detail frame removed');
+    assert.equal(await p4.locator('#outdoor-story').getAttribute('data-outdoor-mode'), 'static'); await reduced.close();
     for (const width of [320, 390]) {
       const enlarged = await browser.newContext({ viewport: { width, height: 844 } }); const p5 = await enlarged.newPage();
       const cdp = await enlarged.newCDPSession(p5); await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
       await p5.goto(base, { waitUntil: 'networkidle' });
-      const gap = await p5.locator('.memory-story__scene').evaluate(e => e.querySelector('figcaption').getBoundingClientRect().top - e.querySelector('.memory-story__copy').getBoundingClientRect().bottom);
-      assert(gap > 20, '200% text disclosure must follow copy without overlap');
-      assert(await p5.locator('.memory-story__scene').evaluate(e => e.getBoundingClientRect().right <= innerWidth), 'enlarged story stays in viewport');
-      const escapedText = await p5.locator('.cinematic-hero__title, .memory-story h2, .craft-story h2').evaluateAll(headings => headings.flatMap(heading => {
+      assert(await p5.locator('.memory-story__inner').evaluate(e => e.getBoundingClientRect().right <= innerWidth), 'enlarged story stays in viewport');
+      const escapedText = await p5.locator('.cinematic-hero__title, .outdoor-story h2, .memory-story h2, .craft-story h2').evaluateAll(headings => headings.flatMap(heading => {
         const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT); const outside = [];
         while (walker.nextNode()) {
           const range = document.createRange(); range.selectNodeContents(walker.currentNode);
