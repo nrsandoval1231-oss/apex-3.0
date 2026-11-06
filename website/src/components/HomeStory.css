@@ -47,6 +47,7 @@
 
 .memory-story h2,
 .craft-story h2 {
+  overflow-wrap: anywhere;
   margin: 0;
   font-family: var(--font-display);
   font-size: clamp(3.25rem, 7.2vw, 6.8rem);
