@@ -53,6 +53,10 @@ export function PlanToReality({
     setResumeProgress(null);
     setManualProgress((current) => current ?? inspectedProgress);
   };
+  const beginPointerManual = (event: React.PointerEvent<HTMLInputElement>) => {
+    event.currentTarget.focus({ preventScroll: true });
+    holdManual();
+  };
   const changeManual = (value: number) => {
     cancelAnimationFrame(resumeFrame.current);
     setResumeProgress(null);
@@ -144,7 +148,7 @@ export function PlanToReality({
         value={Math.round(inspectedProgress * 100)}
         aria-valuetext={`${Math.round(inspectedProgress * 100)}% concept plan visible`}
         onFocus={holdManual}
-        onPointerDown={holdManual}
+        onPointerDown={beginPointerManual}
         onChange={(e) => changeManual(Number(e.target.value) / 100)}
         onBlur={resumeToScroll}
         onPointerCancel={resumeToScroll}
