@@ -70,13 +70,6 @@ export const testimonials: Testimonial[] = [
   },
   {
     quote:
-      "They told us our first idea was too big for the lot and showed us something better for less money. Who does that?",
-    name: "Homeowner, South Lubbock",
-    context: "The Compact Resort",
-    projectSlug: "compact-resort",
-  },
-  {
-    quote:
       "Twenty-year-old pool, brand-new life. They kept what was sound and rebuilt what wasn't — and told us which was which before we spent a dollar.",
     name: "Homeowner, Lubbock",
     context: "The Garden Lap Pool",
