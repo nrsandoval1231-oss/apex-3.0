@@ -40,7 +40,7 @@ export function BeforeAfter({
   }, []);
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.pointerType !== "touch") e.preventDefault();
+    if (!e.isPrimary || e.button !== 0) return;
     activePointer.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
     updateFromClientX(e.clientX);
@@ -54,7 +54,7 @@ export function BeforeAfter({
         style={{ aspectRatio: "16/9", touchAction: "pan-y" }}
         onPointerDown={onPointerDown}
         onPointerMove={(e) => { if (activePointer.current === e.pointerId) updateFromClientX(e.clientX); }}
-        onPointerUp={(e) => { if (activePointer.current === e.pointerId) activePointer.current = null; }}
+        onPointerUp={(e) => { if (activePointer.current === e.pointerId) { activePointer.current = null; if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } }}
         onPointerCancel={(e) => { if (activePointer.current === e.pointerId) activePointer.current = null; }}
         onLostPointerCapture={(e) => { if (activePointer.current === e.pointerId) activePointer.current = null; }}
       >
