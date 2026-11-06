@@ -258,6 +258,18 @@
   .cinematic-hero__disclosure { left: 1rem; }
 }
 
+@media (max-height: 500px) and (min-width: 641px) {
+  .cinematic-hero { min-height: 100svh; }
+  .cinematic-hero__stage { position: relative; min-height: 100svh; }
+  .cinematic-hero__inner { padding: 6rem 2rem 3rem; }
+  .cinematic-hero__title { font-size: 2.4rem; }
+  .cinematic-hero__rule { margin-top: 0.6rem; height: 2px; }
+  .cinematic-hero__support { margin-top: 0.6rem; max-width: 38rem; font-size: 0.9rem; line-height: 1.4; }
+  .cinematic-hero__actions { margin-top: 0.7rem; }
+  .cinematic-hero__primary { min-height: 2.75rem; padding-block: 0.6rem; }
+  .cinematic-hero__scroll { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cinematic-hero { min-height: 100svh; }
   .cinematic-hero__stage { position: relative; }
