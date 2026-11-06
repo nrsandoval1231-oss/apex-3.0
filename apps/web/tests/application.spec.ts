@@ -84,6 +84,17 @@ test("opportunity search, combined filters, empty state, sorting and detail", as
     name: "Sort by Est. value",
     exact: true,
   });
+  if ((page.viewportSize()?.width ?? 1440) <= 700) {
+    await page
+      .getByRole("button", { name: "Sort descending", exact: true })
+      .focus();
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("link", { name: /Courtyard Plunge Pool/ }),
+    ).toBeFocused();
+  } else {
+    await expect(sort).toHaveAttribute("tabindex", "0");
+  }
   if ((page.viewportSize()?.width ?? 1440) > 700) {
     await sort.click();
     await expect(page.locator("tbody tr").first()).toContainText(
@@ -247,7 +258,7 @@ test("global search, account menu and reduced motion", async ({ page }) => {
       name: "Search opportunities and projects",
       exact: true,
     })
-    .fill("Mesa Ridge Retreat");
+    .fill("  Mesa Ridge Retreat  ");
   await expect(page.getByRole("dialog").getByRole("link")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(
@@ -353,6 +364,48 @@ test("navigation links, mobile menu, record deep links and pointer event control
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+});
+
+test("calendar follows same-route date changes and browser history", async ({
+  page,
+}) => {
+  await page.goto("/calendar?date=2026-12-03");
+  await expect(
+    page.getByRole("heading", {
+      name: "Thursday, December 3, 2026",
+      exact: true,
+    }),
+  ).toBeVisible();
+  const navigation = page.getByRole("navigation", {
+    name:
+      (page.viewportSize()?.width ?? 1440) > 1000
+        ? "Primary navigation"
+        : "Mobile primary navigation",
+    exact: true,
+  });
+  await navigation.getByRole("link", { name: "Calendar", exact: true }).click();
+  await expect(page).toHaveURL(/\/calendar$/);
+  await expect(
+    page.getByRole("heading", {
+      name: "Thursday, November 5, 2026",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/calendar\?date=2026-12-03$/);
+  await expect(
+    page.getByRole("heading", {
+      name: "Thursday, December 3, 2026",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.goForward();
+  await expect(
+    page.getByRole("heading", {
+      name: "Thursday, November 5, 2026",
+      exact: true,
+    }),
+  ).toBeVisible();
 });
 
 test("tablet navigation breakpoint does not overflow", async ({ page }) => {

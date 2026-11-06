@@ -56,7 +56,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ].filter((item) =>
     `${item.name} ${item.customer} ${item.property}`
       .toLowerCase()
-      .includes(query.toLowerCase()),
+      .includes(query.trim().toLowerCase()),
   );
   const current =
     destinations.find((item) => item.href === pathname) ??
