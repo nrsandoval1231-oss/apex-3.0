@@ -89,17 +89,17 @@
 }
 
 .craft-story__bleed {
-  width: 100vw;
-  margin-left: calc(50% - 50vw);
+  width: 100%;
 }
 
 .craft-story__frame {
-  width: var(--craft-width, 78%);
+  width: 100%;
   height: clamp(17rem, 49vw, 42rem);
   margin: 0 auto;
   overflow: hidden;
   background: var(--color-limestone);
-  will-change: width;
+  clip-path: inset(0 var(--craft-inset, 0%));
+  will-change: clip-path;
 }
 
 .craft-story__frame img {
@@ -138,7 +138,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .craft-story__frame {
-    width: 100%;
+    clip-path: none;
     will-change: auto;
   }
 }
