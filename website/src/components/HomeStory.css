@@ -31,23 +31,15 @@
   height: 100%;
   object-fit: cover;
   object-position: center 54%;
+  transform: translateY(var(--memory-shift, 0px)) scale(1.06);
 }
 
 .memory-story__intro {
+  position: relative;
   width: min(46rem, 62%);
   padding: clamp(2rem, 6vw, 6rem);
   padding-top: clamp(3rem, 9vw, 8rem);
-}
-
-.memory-story__eyebrow,
-.craft-story__eyebrow {
-  margin: 0 0 1.1rem;
-  color: var(--color-mint);
-  font-size: 0.76rem;
-  font-weight: 700;
-  letter-spacing: 0.2em;
-  line-height: 1.4;
-  text-transform: uppercase;
+  transform: translateY(var(--copy-shift, 0px));
 }
 
 .memory-story h2,
@@ -86,18 +78,14 @@
 .craft-story {
   overflow: hidden;
   padding: clamp(4rem, 7vw, 7rem) 0 clamp(4rem, 7vw, 6rem);
-  background: linear-gradient(var(--color-ink-deep) 0 3rem, var(--color-canvas) 3rem);
-  color: var(--color-ink);
+  background: var(--color-ink-deep);
+  color: var(--color-canvas);
 }
 
 .craft-story__heading {
   width: min(calc(100% - 2.5rem), 78rem);
   margin: 0 auto clamp(2rem, 4vw, 3.5rem);
   text-align: center;
-}
-
-.craft-story__eyebrow {
-  color: var(--color-apex-deep);
 }
 
 .craft-story h2 {
@@ -115,7 +103,7 @@
   margin: 0 auto;
   overflow: hidden;
   background: var(--color-limestone);
-  clip-path: inset(0 var(--craft-inset, 10%) round 2px);
+  clip-path: inset(0 var(--craft-inset, 18%) round 2px);
   transition: clip-path 80ms linear;
 }
 
@@ -131,7 +119,7 @@
   position: static;
   width: min(calc(100% - 2.5rem), 78rem);
   margin: 0.8rem auto 0;
-  color: rgb(33 41 52 / 0.82);
+  color: rgb(248 249 250 / 0.78);
 }
 
 @media (max-width: 40rem) {
@@ -171,11 +159,6 @@
     right: 1rem;
     bottom: 1rem;
     max-width: 19rem;
-  }
-
-  .craft-story {
-    padding-top: 3.5rem;
-    background: linear-gradient(var(--color-ink-deep) 0 2rem, var(--color-canvas) 2rem);
   }
 
   .craft-story__frame {
