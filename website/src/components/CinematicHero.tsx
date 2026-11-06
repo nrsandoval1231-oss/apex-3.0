@@ -26,8 +26,8 @@ export function CinematicHero() {
 
         const bounds = hero.getBoundingClientRect();
         const progress = Math.min(1, Math.max(0, -bounds.top / Math.max(bounds.height, 1)));
-        const scale = 1.018 + progress * 0.018;
-        const offset = progress * 5;
+        const scale = 1.015 + progress * 0.045;
+        const offset = progress * 10;
         image.style.transform = `translate3d(0, ${offset}px, 0) scale(${scale})`;
         image.style.willChange = "transform";
       });
@@ -85,7 +85,9 @@ export function CinematicHero() {
         <img
           ref={imageRef}
           className="cinematic-hero__image"
-          src="/media/hero-dusk.jpg"
+          src="/media/living-backyard-hero.webp"
+          srcSet="/media/living-backyard-hero-1280.webp 1280w, /media/living-backyard-hero.webp 2560w"
+          sizes="100vw"
           alt=""
           fetchPriority="high"
           decoding="async"
@@ -112,11 +114,12 @@ export function CinematicHero() {
               </svg>
             </Link>
             <Link className="cinematic-hero__secondary" to="/projects">
-              Explore projects <span aria-hidden="true">→</span>
+              Explore Projects <span aria-hidden="true">→</span>
             </Link>
           </div>
         </div>
       </div>
+      <p className="cinematic-hero__disclosure">Concept imagery · A vision for your backyard.</p>
       <div className="cinematic-hero__edge" aria-hidden="true" />
     </section>
   );
