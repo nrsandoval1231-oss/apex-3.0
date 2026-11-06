@@ -22,8 +22,37 @@ export function PlanToReality({
   const ref = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState(0); // 0..1..0 curve
   const [manualProgress, setManualProgress] = useState<number | null>(null);
-  const inspectedProgress = manualProgress ?? progress;
+  const resumeFrame = useRef(0);
+  const [resumeProgress, setResumeProgress] = useState<number | null>(null);
+  const inspectedProgress = manualProgress ?? resumeProgress ?? progress;
   const sliderId = useId();
+
+  const resumeToScroll = () => {
+    const el = ref.current;
+    if (!el) { setManualProgress(null); return; }
+    cancelAnimationFrame(resumeFrame.current);
+    const from = manualProgress ?? progress;
+    const start = performance.now();
+    const animate = (now: number) => {
+      const rect = el.getBoundingClientRect();
+      const raw = Math.min(1, Math.max(0, (window.innerHeight - rect.top) / (window.innerHeight + rect.height)));
+      const target = Math.min(1, Math.max(0, (raw < 0.5 ? raw * 2 : (1 - raw) * 2) * 1.15));
+      const t = Math.min(1, (now - start) / 240);
+      const eased = t * t * (3 - 2 * t);
+      const next = from + (target - from) * eased;
+      setProgress(next);
+      setResumeProgress(next);
+      if (t < 1) resumeFrame.current = requestAnimationFrame(animate);
+      else { setResumeProgress(null); setManualProgress(null); }
+    };
+    setResumeProgress(from);
+    resumeFrame.current = requestAnimationFrame(animate);
+  };
+  const holdManual = () => {
+    cancelAnimationFrame(resumeFrame.current);
+    setResumeProgress(null);
+    setManualProgress((current) => current ?? inspectedProgress);
+  };
 
   useEffect(() => {
     if (reduced || manualProgress !== null) return;
@@ -51,6 +80,8 @@ export function PlanToReality({
       cancelAnimationFrame(raf);
     };
   }, [reduced, manualProgress]);
+
+  useEffect(() => () => cancelAnimationFrame(resumeFrame.current), []);
 
   if (reduced) {
     return (
@@ -101,9 +132,11 @@ export function PlanToReality({
         max="100"
         value={Math.round(inspectedProgress * 100)}
         aria-valuetext={`${Math.round(inspectedProgress * 100)}% concept plan visible`}
-        onFocus={() => setManualProgress((current) => current ?? inspectedProgress)}
-        onPointerDown={() => setManualProgress((current) => current ?? inspectedProgress)}
+        onFocus={holdManual}
+        onPointerDown={holdManual}
         onChange={(e) => setManualProgress(Number(e.target.value) / 100)}
+        onBlur={resumeToScroll}
+        onPointerCancel={resumeToScroll}
         className="min-h-11 w-full accent-apex"
       />
     </div>
