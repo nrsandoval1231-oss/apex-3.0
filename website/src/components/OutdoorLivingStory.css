@@ -112,8 +112,6 @@
   overflow: hidden;
 }
 
-.outdoor-story[data-outdoor-mode="pinned"] { min-height: 300svh; }
-
 .outdoor-story[data-outdoor-mode="pinned"] .outdoor-story__rail {
   position: absolute;
   z-index: 5;
@@ -160,6 +158,18 @@
 .outdoor-story[data-outdoor-mode="pinned"] .outdoor-story__copy { padding: 10rem clamp(2.5rem, 4vw, 4rem) 5rem clamp(3rem, 5vw, 5rem); }
 .outdoor-story[data-outdoor-mode="pinned"] .outdoor-story__figure { min-height: 100%; }
 .outdoor-story[data-outdoor-mode="pinned"] .outdoor-story__image { min-height: 100%; }
+.outdoor-story[data-outdoor-mode="pinned"] [data-chapter="gathering"] {
+  isolation: isolate;
+}
+.outdoor-story[data-outdoor-mode="pinned"] [data-chapter="gathering"] .outdoor-story__figure {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+}
+.outdoor-story[data-outdoor-mode="pinned"] [data-chapter="gathering"] .outdoor-story__copy {
+  width: 100%;
+  background: linear-gradient(90deg, rgb(20 24 25 / 0.92), rgb(20 24 25 / 0.8) 75%, rgb(20 24 25 / 0.4));
+}
 .outdoor-story[data-outdoor-mode="pinned"] .outdoor-story__disclosure {
   position: absolute;
   z-index: 4;

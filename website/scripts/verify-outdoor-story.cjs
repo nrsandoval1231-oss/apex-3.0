@@ -84,7 +84,7 @@ async function pinnedDesktop(page) {
   await page.waitForFunction(() => [...document.querySelectorAll('#outdoor-story img')].every(image => image.complete), undefined, { timeout: 10000 });
   const stage = root.locator('.outdoor-story__stage');
   assert.equal(await stage.count(), 1, 'one pinned story stage');
-  const spacers = page.locator('.pin-spacer').filter({ has: stage });
+  const spacers = root.locator('.pin-spacer');
   assert.equal(await spacers.count(), 1, 'one GSAP pin spacer owns the stage');
   const extent = await spacers.evaluate(el => {
     const stageNode = el.querySelector('.outdoor-story__stage');
