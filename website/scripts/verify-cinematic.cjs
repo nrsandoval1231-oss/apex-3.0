@@ -88,8 +88,15 @@ async function plannerAndContact(page) {
     for (const [name, width, height] of [['desktop', 1440, 1000], ['mobile', 390, 844], ['small-mobile', 320, 740]]) {
       const context = await browser.newContext({ viewport: { width, height }, isMobile: width < 600, hasTouch: width < 600 });
       const page = await context.newPage(); const errors = [];
+      await page.addInitScript(() => {
+        window.cinematicCLS = 0;
+        new PerformanceObserver(list => list.getEntries().forEach(entry => {
+          if (!entry.hadRecentInput) window.cinematicCLS += entry.value;
+        })).observe({ type: 'layout-shift', buffered: true });
+      });
       page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
       await page.goto(base, { waitUntil: 'networkidle' });
+      assert((await page.evaluate(() => window.cinematicCLS)) < .001, 'no material initial font/layout shift');
       assert.match(await page.locator('h1').innerText(), /Build the backyard\.\s*Create the memories\./);
       const cta = await page.locator('.cinematic-hero__primary').boundingBox(); assert(cta.y + cta.height <= height, 'immediate CTA');
       const logo = page.locator('header img'); assert.match(await logo.getAttribute('src'), /apex-logo-approved.png/);
@@ -99,18 +106,48 @@ async function plannerAndContact(page) {
       await scrollTo(page, 400); const moved = await page.locator('.cinematic-hero__image').evaluate(e => getComputedStyle(e).transform);
       assert.notEqual(moved, initial);
       for (const [label, selector] of [['transition', '.memory-story'], ['memory', '.memory-story__scene'], ['craft', '.craft-story']]) {
-        const y = await page.locator(selector).evaluate(e => scrollY + e.getBoundingClientRect().top - 85);
+        const y = await page.locator(selector).evaluate((e, offset) => scrollY + e.getBoundingClientRect().top - offset, label === 'transition' ? height * .35 : 85);
         await scrollTo(page, y); await page.screenshot({ path: path.join(output, `${name}-${label}.png`) });
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal overflow');
       }
       const slider = page.getByRole('slider', { name: 'Inspect concept plan and illustrative completed space' });
+      await slider.scrollIntoViewIfNeeded(); await pause(page);
+      const rangeBox = await slider.boundingBox();
+      await page.mouse.click(rangeBox.x + rangeBox.width * .2, rangeBox.y + rangeBox.height / 2);
+      assert(await slider.evaluate(e => e === document.activeElement), 'range has native pointer focus');
+      assert(Number(await slider.inputValue()) < 30, 'range accepts actual track click');
+      await page.mouse.move(rangeBox.x + rangeBox.width * .2, rangeBox.y + rangeBox.height / 2);
+      await page.mouse.down(); await page.mouse.move(rangeBox.x + rangeBox.width * .8, rangeBox.y + rangeBox.height / 2, { steps: 10 }); await page.mouse.up();
+      assert(Number(await slider.inputValue()) > 70, 'range accepts mouse drag');
+      if (width < 600) {
+        await page.touchscreen.tap(rangeBox.x + rangeBox.width * .2, rangeBox.y + rangeBox.height / 2);
+        assert(Number(await slider.inputValue()) < 30, 'range accepts touch track');
+        assert(await slider.evaluate(e => e === document.activeElement), 'touch manual ownership must have a blur release path');
+        await gesture(page, rangeBox.x + rangeBox.width * .2, rangeBox.y + rangeBox.height / 2, rangeBox.width * .6, 0);
+        assert(Number(await slider.inputValue()) > 70, 'range accepts touch drag');
+      }
       for (let repeat = 0; repeat < 2; repeat++) {
-        await slider.scrollIntoViewIfNeeded(); await slider.focus(); await slider.press('Home'); assert.equal(await slider.inputValue(), '0');
+        await slider.evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await pause(page);
+        await slider.focus(); await slider.press('Home'); assert.equal(await slider.inputValue(), '0');
         await slider.press('End'); assert.equal(await slider.inputValue(), '100');
         await page.mouse.wheel(0, 60); await pause(page); assert.equal(await slider.inputValue(), '100');
-        await slider.press('Tab'); await page.mouse.wheel(0, 200); await page.waitForTimeout(650);
-        assert.notEqual(await slider.inputValue(), '100', 'scroll resumes after blur');
+        await slider.press('Home');
+        const samples = await slider.evaluate(e => new Promise(resolve => {
+          e.blur(); const values = []; let frames = 0;
+          const sample = () => { values.push(Number(e.value)); if (++frames < 12) requestAnimationFrame(sample); else resolve(values); };
+          requestAnimationFrame(sample);
+        }));
+        assert(samples.some(value => value > 0 && value < 100), `blur visibly interpolates: ${name} ${samples}`);
+        await page.mouse.wheel(0, 200); await page.waitForTimeout(650);
+        const expected = await slider.evaluate(e => {
+          const rect = e.parentElement.firstElementChild.getBoundingClientRect();
+          const raw = Math.min(1, Math.max(0, (innerHeight - rect.top) / (innerHeight + rect.height)));
+          return Math.round(Math.min(1, (raw < .5 ? raw * 2 : (1 - raw) * 2) * 1.15) * 100);
+        });
+        assert(Math.abs(Number(await slider.inputValue()) - expected) <= 1, 'scroll resumes at the live geometry after blur');
       }
+      await page.getByRole('link', { name: 'See how we work', exact: true }).click(); await page.waitForURL('**/process');
+      await page.goto(base, { waitUntil: 'networkidle' });
       await page.emulateMedia({ reducedMotion: 'reduce' }); await scrollTo(page, 0);
       assert.equal(await page.locator('.cinematic-hero__image').evaluate(e => getComputedStyle(e).transform), 'none');
       assert.equal(await slider.count(), 0, 'static comparison alternative');
@@ -120,6 +157,13 @@ async function plannerAndContact(page) {
       await page.locator('.cinematic-hero__primary').click(); await page.waitForURL('**/planner');
       await plannerAndContact(page);
       await page.goto(base + '/projects/caprock-horizon', { waitUntil: 'networkidle' }); await comparison(page, width < 600);
+      // CDP touch injection and Playwright touchscreen use separate input sessions.
+      // Verify navigation on a fresh document after the cancellation/gesture probe.
+      await page.goto(base + '/projects/caprock-horizon', { waitUntil: 'networkidle' });
+      const closingCTA = page.locator('section.caustic').getByRole('link', { name: 'Design My Backyard', exact: true });
+      await closingCTA.scrollIntoViewIfNeeded(); await page.waitForTimeout(600);
+      if (width < 600) await closingCTA.tap(); else await closingCTA.click();
+      await page.waitForURL('**/planner');
       assert.deepEqual(errors, []); results.push({ viewport: `${width}x${height}`, controls: 'pass', routesAndForms: 'pass', errors });
       await context.close();
     }
@@ -128,6 +172,21 @@ async function plannerAndContact(page) {
     assert(await p.getByRole('link', { name: /Call Apex/ }).isVisible()); await nojs.close();
     const failed = await browser.newContext(); const p2 = await failed.newPage(); await p2.route('**/media/**', route => route.abort()); await p2.goto(base);
     assert(await p2.locator('h1').isVisible()); assert(await p2.locator('.cinematic-hero__primary').isVisible()); await failed.close();
-    console.log(JSON.stringify({ results, noJavaScript: 'pass', failedMedia: 'pass', screenshots: output }, null, 2));
+    const fallback = await browser.newContext(); const p3 = await fallback.newPage(); const fallbackErrors = [];
+    p3.on('pageerror', e => fallbackErrors.push(e.message)); await p3.addInitScript(() => { delete window.IntersectionObserver; });
+    await p3.goto(base, { waitUntil: 'networkidle' }); assert(await p3.locator('h1').isVisible()); assert.deepEqual(fallbackErrors, []); await fallback.close();
+    const reduced = await browser.newContext({ reducedMotion: 'reduce' }); const p4 = await reduced.newPage();
+    await p4.goto(base, { waitUntil: 'networkidle' });
+    assert.equal(await p4.locator('.cinematic-hero__image').evaluate(e => getComputedStyle(e).transform), 'none');
+    assert.equal(await p4.locator('.craft-story__frame').evaluate(e => getComputedStyle(e).clipPath), 'none'); await reduced.close();
+    for (const width of [320, 390]) {
+      const enlarged = await browser.newContext({ viewport: { width, height: 844 } }); const p5 = await enlarged.newPage();
+      const cdp = await enlarged.newCDPSession(p5); await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+      await p5.goto(base, { waitUntil: 'networkidle' });
+      const gap = await p5.locator('.memory-story__scene').evaluate(e => e.querySelector('figcaption').getBoundingClientRect().top - e.querySelector('.memory-story__copy').getBoundingClientRect().bottom);
+      assert(gap > 20, '200% text disclosure must follow copy without overlap');
+      assert(await p5.locator('.memory-story__scene').evaluate(e => e.getBoundingClientRect().right <= innerWidth), 'enlarged story stays in viewport'); await enlarged.close();
+    }
+    console.log(JSON.stringify({ results, noJavaScript: 'pass', failedMedia: 'pass', missingObserver: 'pass', reducedStartup: 'pass', enlargedText: 'pass', screenshots: output }, null, 2));
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
