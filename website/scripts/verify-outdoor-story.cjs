@@ -116,6 +116,23 @@ async function pinnedDesktop(page) {
   }
   assert.deepEqual([...new Set(reverse)], [...chapters].reverse(), `reverse progress restores chapter order: ${reverse}`);
 
+  // Inspect the actual composited copy during transitions, not only chapter labels.
+  for (let step = 0; step <= 24; step++) {
+    await scroll(page, extent.start + extent.runway * step / 24);
+    const composited = await root.locator('[data-chapter]').evaluateAll(panels => panels.map(panel => {
+      const parent = getComputedStyle(panel);
+      const copy = getComputedStyle(panel.querySelector('.outdoor-story__copy'));
+      return { image: parent.visibility !== 'hidden' && Number(parent.opacity) > 0.05, copy: parent.visibility !== 'hidden' && copy.visibility !== 'hidden' && Number(parent.opacity) * Number(copy.opacity) > 0.05 };
+    }));
+    assert(composited.some(panel => panel.image), 'scrolling never leaves an empty scene');
+    assert(composited.filter(panel => panel.copy).length <= 1, 'chapter copy never overlaps during a transition');
+  }
+
+  await root.getByRole('button', { name: 'Show Water chapter' }).click();
+  await page.waitForFunction(() => document.querySelector('#outdoor-story')?.dataset.activeChapter === 'water');
+  const hiddenCTA = root.locator('[data-chapter="gathering"] a');
+  assert.equal(await hiddenCTA.evaluate(el => { el.focus({ preventScroll: true }); return document.activeElement === el; }), false, 'hidden Gathering CTA cannot acquire focus');
+
   for (const id of chapters) {
     const nav = root.getByRole('button', { name: new RegExp(`Show ${id} chapter`, 'i') });
     assert.equal(await nav.count(), 1, `native button navigates to ${id}`);
