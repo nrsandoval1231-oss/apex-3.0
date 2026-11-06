@@ -136,3 +136,19 @@ The generation request was rejected for insufficient quota: 911 credits availabl
 Prompt saved on that node: create a photoreal cinematic family-memory montage with one consistent fictional multigenerational family and location; use the timed shots above; natural pool ambience and restrained warm instrumental music if supported, no narration or dialogue; no text, logos, captions, or watermarks in footage. Younger child wears age-appropriate swimwear and a flotation vest, with parent close and ready for the small jump. Prioritize credible anatomy and affectionate gestures over spectacle. Keep key faces center-right and the left side calm for a later website headline overlay.
 
 Next action when generation is authorized again: inspect the saved node and current quota, obtain a fresh estimate, then render once. Review character consistency, physical interactions, and shot timing before any hero integration. Do not treat queued generation as completed media.
+
+## Locked homepage creative direction — November 6, 2026
+
+The owner superseded the earlier family-film-first hero plan. The active homepage direction is an architectural dusk backyard hero followed by an emotional memory/story section and then detailed craftsmanship imagery. The previous storyboard and failed ElevenLabs attempt above remain historical context, not an active production instruction.
+
+- **Hero headline:** “Build the backyard. Create the memories.”
+- **Hero supporting copy:** “Thoughtfully designed pools and outdoor living spaces for the moments that matter most.”
+- **Primary CTA:** “Design My Backyard.”
+- **Hero visual:** Cinematic, believable West Texas custom backyard pool at dusk; warm brick residence, limestone, warm patio lighting, natural pool reflections. Aspirational and family-centered without requiring actors. Preserve immediate visible copy and responsive legibility.
+- **Second section headline:** “Someday, they'll call these the good old days.”
+- **Second section copy:** “The first cannonball. The summer birthdays. The evenings nobody wanted to end. The best moments aren't planned. They're lived. And they start right here.”
+- **Second section visual:** Wide backyard scene with subtle evidence of family life (towels, pool toys, dinner table); avoid showing fabricated customers as real projects.
+- **Craftsmanship transition:** Water, stone, precise coping and architectural details; supporting concept: “Beautifully designed. Built for a lifetime.”
+- **Page narrative:** The dream → The memories → The craftsmanship → The invitation to build.
+
+Keep the approved owner-supplied logo asset unchanged, including mint panels, charcoal outlines and white lion, and retain mint #A1CCCA and existing brand typography/navigation. Concept imagery must not be represented as actual Apex customer projects. No paid media generation, implementation, or deployment is authorized merely by this creative lock.
