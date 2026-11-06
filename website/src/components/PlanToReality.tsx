@@ -4,8 +4,8 @@ import { useReducedMotion } from "./Reveal";
 /**
  * Signature "plan to reality" scroll transition.
  * A photo crossfades into its architectural linework (SVG) through a
- * scroll-linked clip mask, then returns. With reduced motion (or without
- * JS scroll), a static side-by-side fallback renders.
+ * scroll-linked clip mask, then returns. A range control lets visitors inspect
+ * the concept independently of scroll; reduced motion uses a static comparison.
  */
 export function PlanToReality({
   image,
@@ -21,6 +21,10 @@ export function PlanToReality({
   const reduced = useReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState(0); // 0..1..0 curve
+  const [manualProgress, setManualProgress] = useState<number | null>(null);
+  const inspectedProgress = manualProgress ?? progress;
+  const sliderId = useRef<string | null>(null);
+  if (sliderId.current === null) sliderId.current = `plan-reality-${Math.random().toString(36).slice(2)}`;
 
   useEffect(() => {
     if (reduced) return;
@@ -36,7 +40,7 @@ export function PlanToReality({
         const raw = Math.min(1, Math.max(0, (vh - rect.top) / (vh + rect.height)));
         // triangle curve: in then out
         const tri = raw < 0.5 ? raw * 2 : (1 - raw) * 2;
-        setProgress(Math.min(1, Math.max(0, tri * 1.15)));
+        if (manualProgress === null) setProgress(Math.min(1, Math.max(0, tri * 1.15)));
       });
     };
     onScroll();
@@ -45,17 +49,18 @@ export function PlanToReality({
       window.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(raf);
     };
-  }, [reduced]);
+  }, [reduced, manualProgress]);
 
   if (reduced) {
     return (
       <div className="grid gap-6 md:grid-cols-2">
         <figure className="img-frame rounded-md" style={{ aspectRatio: "4/3" }}>
           <img src={plan} alt={planAlt} loading="lazy" decoding="async" />
-          <figcaption className="sr-only">Architectural plan</figcaption>
+          <figcaption className="sr-only">Concept plan illustration; geometry may differ from the illustrative completed-space image.</figcaption>
         </figure>
         <figure className="img-frame rounded-md" style={{ aspectRatio: "4/3" }}>
           <img src={image} alt={imageAlt} loading="lazy" decoding="async" />
+          <figcaption className="sr-only">Illustrative completed space.</figcaption>
         </figure>
       </div>
     );
@@ -65,35 +70,45 @@ export function PlanToReality({
     <div
       ref={ref}
       className="relative overflow-hidden rounded-md shadow-soft"
-      style={{ aspectRatio: "16/9", ["--plan-progress" as string]: `${progress * 100}%` }}
-      role="img"
-      aria-label={`${imageAlt} — transitioning between the finished space and its architectural plan`}
+      style={{ aspectRatio: "16/9", ["--plan-progress" as string]: `${inspectedProgress * 100}%` }}
     >
-      <img src={image} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      <img src={image} alt={imageAlt} className="absolute inset-0 h-full w-full object-cover" loading="lazy" decoding="async" />
       <div className="plan-layer absolute inset-0">
-        <img src={plan} alt="" className="absolute inset-0 h-full w-full object-cover" />
+        <img src={plan} alt={planAlt} className="absolute inset-0 h-full w-full object-cover" loading="lazy" decoding="async" />
       </div>
       <div
         className="absolute inset-y-0 w-[2px] bg-apex/80"
-        style={{ left: `${progress * 100}%`, opacity: progress > 0.02 && progress < 0.98 ? 1 : 0 }}
+        style={{ left: `${inspectedProgress * 100}%`, opacity: inspectedProgress > 0.02 && inspectedProgress < 0.98 ? 1 : 0 }}
         aria-hidden="true"
       />
       <div className="absolute bottom-4 left-4 flex gap-2 text-[0.7rem] font-bold uppercase tracking-[0.18em]">
         <span
           className={`rounded px-2.5 py-1.5 transition-colors ${
-            progress < 0.5 ? "bg-apex text-ink-deep" : "bg-ink/70 text-white/70"
+            inspectedProgress < 0.5 ? "bg-apex text-ink-deep" : "bg-ink/70 text-white/70"
           }`}
         >
           Reality
         </span>
         <span
           className={`rounded px-2.5 py-1.5 transition-colors ${
-            progress >= 0.5 ? "bg-apex text-ink-deep" : "bg-ink/70 text-white/70"
+            inspectedProgress >= 0.5 ? "bg-apex text-ink-deep" : "bg-ink/70 text-white/70"
           }`}
         >
           Plan
         </span>
       </div>
+      <p className="sr-only">Concept plan and illustrative completed space are examples and may not share exact geometry.</p>
+      <label className="sr-only" htmlFor={sliderId.current}>Inspect concept plan and illustrative completed space</label>
+      <input
+        id={sliderId.current}
+        type="range"
+        min="0"
+        max="100"
+        value={Math.round(inspectedProgress * 100)}
+        aria-valuetext={`${Math.round(inspectedProgress * 100)}% concept plan visible`}
+        onChange={(e) => setManualProgress(Number(e.target.value) / 100)}
+        className="mt-3 w-full accent-apex"
+      />
     </div>
   );
 }
