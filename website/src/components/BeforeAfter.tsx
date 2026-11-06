@@ -27,15 +27,18 @@ export function BeforeAfter({
   }, []);
 
   const onPointerDown = (e: React.PointerEvent) => {
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    if (e.pointerType === "touch") return;
+    e.preventDefault();
     updateFromClientX(e.clientX);
     const move = (ev: PointerEvent) => updateFromClientX(ev.clientX);
-    const up = () => {
+    const cleanup = () => {
       window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointerup", cleanup);
+      window.removeEventListener("pointercancel", cleanup);
     };
     window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    window.addEventListener("pointerup", cleanup);
+    window.addEventListener("pointercancel", cleanup);
   };
 
   return (
@@ -43,7 +46,7 @@ export function BeforeAfter({
       <div
         ref={ref}
         className="relative select-none overflow-hidden rounded-md shadow-card"
-        style={{ aspectRatio: "16/9", touchAction: "none" }}
+        style={{ aspectRatio: "16/9", touchAction: "pan-y" }}
         onPointerDown={onPointerDown}
       >
         <img src={after} alt={afterAlt} className="absolute inset-0 h-full w-full object-cover" draggable={false} />
@@ -69,12 +72,16 @@ export function BeforeAfter({
           style={{ left: `${pos}%` }}
           aria-label="Before and after comparison slider. Use left and right arrow keys."
           aria-valuenow={Math.round(pos)}
+          aria-valuetext={`${Math.round(pos)}% before shown`}
+          aria-orientation="horizontal"
           role="slider"
           aria-valuemin={0}
           aria-valuemax={100}
           onKeyDown={(e) => {
-            if (e.key === "ArrowLeft") setPos((p) => Math.max(0, p - 5));
-            if (e.key === "ArrowRight") setPos((p) => Math.min(100, p + 5));
+            if (e.key === "ArrowLeft") { e.preventDefault(); setPos((p) => Math.max(0, p - 5)); }
+            if (e.key === "ArrowRight") { e.preventDefault(); setPos((p) => Math.min(100, p + 5)); }
+            if (e.key === "Home") { e.preventDefault(); setPos(0); }
+            if (e.key === "End") { e.preventDefault(); setPos(100); }
           }}
           onPointerDown={(e) => {
             e.stopPropagation();
