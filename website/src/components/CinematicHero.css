@@ -38,6 +38,7 @@
 
 .cinematic-hero__inner {
   position: relative;
+  z-index: 1;
   display: flex;
   width: min(100%, 1280px);
   min-height: inherit;
@@ -144,6 +145,7 @@
 
 .cinematic-hero__edge {
   position: absolute;
+  z-index: 0;
   right: 0;
   bottom: 0;
   left: 0;
