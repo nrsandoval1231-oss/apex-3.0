@@ -38,7 +38,7 @@ export const poolApproaches: PoolApproach[] = [
       },
       {
         title: "Investment",
-        text: "Higher than fiberglass for comparable size, because everything is built rather than set. The design freedom is what you're buying.",
+        text: "Each pool is built on site, with investment shaped by its size, features, finishes, and site conditions. The design freedom is what you're buying.",
       },
       {
         title: "Long-term care",
@@ -51,41 +51,6 @@ export const poolApproaches: PoolApproach[] = [
     ],
     timeline: "10–20 weeks on site",
     range: "Prototype range: $110,000 – $400,000+",
-  },
-  {
-    slug: "fiberglass",
-    name: "Fiberglass Pools",
-    short: "Factory-molded shells, crane-set in a day — speed, simplicity, and a surface that's kind to skin.",
-    hero: "/media/pools/fiberglass-hero.jpg",
-    heroAlt: "Fiberglass pool shell being lowered by crane into a prepared excavation",
-    intro:
-      "A fiberglass shell arrives as one engineered piece and can be swimming in weeks, not months. The gelcoat surface is smooth, non-porous, and algae-resistant, and modern shell designs include tanning ledges and benches that would have been impossible a decade ago. For many families, it's the honest best answer.",
-    bestFor: [
-      "Families who want to swim this season",
-      "Compact lots and HOA-governed neighborhoods",
-      "Buyers prioritizing lower maintenance and gentler surfaces",
-      "Projects with firm budget ceilings",
-    ],
-    tradeoffs: [
-      {
-        title: "Catalog, not custom",
-        text: "You choose from proven shapes and sizes, with widths limited by highway transport (roughly 16 feet). If your vision is specific, we'll tell you to look at concrete instead.",
-      },
-      {
-        title: "Access requirements",
-        text: "The shell arrives by wide-load truck and sets by crane. We verify the crane path at the site study — before you commit.",
-      },
-      {
-        title: "Backfill discipline",
-        text: "On caliche and clay soils, proper backfill material and compaction decide whether a shell stays true for decades. This is where cheap fiberglass installs fail — and where we don't cut.",
-      },
-      {
-        title: "Depth limits",
-        text: "Most shells max out around 5–6 feet. Diving pools and deep-end designs point back to concrete.",
-      },
-    ],
-    timeline: "4–8 weeks on site",
-    range: "Prototype range: $85,000 – $150,000",
   },
   {
     slug: "renovations",
