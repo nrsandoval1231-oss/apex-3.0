@@ -16,4 +16,4 @@ See `docs/architecture/README.md` and `docs/product/APEX-3.0-MASTER-BLUEPRINT.md
 
 ## Marketing website
 
-The standalone website is in [website/](website/), imported from saved website commit 92c5f93. It remains separate from the operating-system app and pnpm workspace. To run it: cd website, npm ci, then npm run dev. To validate it: npm run build from website. This import publishes source to GitHub; it does not deploy the website. Prototype content and local-only form handling remain documented in website/README.md.
+The standalone website is in [website/](website/), imported from saved website commit 92c5f93. It remains separate from the operating-system app and pnpm workspace. To run it: cd website, npm ci, then npm run dev. To validate it: npm run build from website. A shareable Cloudflare review preview is available at https://apex-3-website-preview.nicksandoval201121.workers.dev/. Prototype content and local-only form handling remain documented in website/README.md.
