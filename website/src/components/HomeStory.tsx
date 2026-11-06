@@ -15,8 +15,8 @@ export function MemoryStory() {
       </div>
       <figure className="memory-story__scene">
         <img
-          src="/media/projects/pavilion-lifestyle.jpg"
-          alt="A gathering beside a pool and shaded patio, shown as a concept scene"
+          src="/media/projects/caprock-kitchen.jpg"
+          alt="An outdoor kitchen prepared for an evening meal with a pool beyond"
           loading="lazy"
           decoding="async"
         />
