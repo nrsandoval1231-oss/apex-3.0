@@ -62,7 +62,8 @@ export function OutdoorLivingStory() {
     Promise.all([document.fonts?.ready ?? Promise.resolve(), ...images.map((image) => waitForImage(image, imageLoadController.signal))]).then((results) => {
       if (disposed) return;
       const mediaReady = results.slice(1).every(Boolean);
-      if (!mediaReady) {
+      // Never replace a stacked scene the visitor has already scrolled into while media loaded.
+      if (!mediaReady || root.getBoundingClientRect().top < 0) {
         root.dataset.storyReady = "true";
         return;
       }
@@ -107,6 +108,11 @@ export function OutdoorLivingStory() {
               end: () => `+=${window.innerHeight * 2}`,
               scrub: 0.2,
               invalidateOnRefresh: true,
+              onRefresh: (trigger) => {
+                if (!timeline) return;
+                timeline.totalProgress(trigger.progress, false);
+                syncChapter();
+              },
             },
           });
 
