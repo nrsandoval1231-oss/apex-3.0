@@ -1,14 +1,42 @@
 .memory-story {
-  overflow: hidden;
-  padding: clamp(5rem, 10vw, 9.5rem) max(1.25rem, calc((100vw - 78rem) / 2));
+  padding: clamp(3.5rem, 7vw, 6.5rem) max(1.25rem, calc((100vw - 88rem) / 2)) clamp(4.5rem, 8vw, 7.5rem);
   background: var(--color-ink-deep);
   color: var(--color-canvas);
 }
 
+.memory-story__scene {
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 88rem);
+  min-height: clamp(37rem, 67vw, 56rem);
+  margin: 0 auto;
+  overflow: hidden;
+  background: #303633;
+}
+
+.memory-story__scene::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(20 24 24 / 0.88), rgb(20 24 24 / 0.63) 40%, rgb(20 24 24 / 0.04) 82%), linear-gradient(0deg, rgb(20 24 24 / 0.48), transparent 24%);
+  content: "";
+}
+
+.memory-story__scene img {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 54%;
+}
+
 .memory-story__intro {
-  width: min(100%, 58rem);
-  margin: 0 auto clamp(2.75rem, 6vw, 5rem);
-  text-align: center;
+  width: min(46rem, 62%);
+  padding: clamp(2rem, 6vw, 6rem);
+  padding-top: clamp(3rem, 9vw, 8rem);
 }
 
 .memory-story__eyebrow,
@@ -34,32 +62,21 @@
 }
 
 .memory-story__copy {
-  max-width: 43rem;
-  margin: 1.6rem auto 0;
-  color: rgb(248 249 250 / 0.76);
+  max-width: 38rem;
+  margin: 1.6rem 0 0;
+  color: #f8f9fa;
   font-size: clamp(1.08rem, 1.6vw, 1.35rem);
   line-height: 1.65;
   text-wrap: pretty;
 }
 
-.memory-story__scene {
-  width: min(100%, 82rem);
-  margin: 0 auto;
-}
-
-.memory-story__scene img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1.9 / 1;
-  border-radius: 2px;
-  object-fit: cover;
-  object-position: center 54%;
-}
-
 .memory-story__scene figcaption,
 .craft-story__disclosure {
-  margin: 0.8rem 0 0;
-  color: rgb(248 249 250 / 0.58);
+  position: absolute;
+  right: clamp(1rem, 3vw, 2.5rem);
+  bottom: 1.25rem;
+  margin: 0;
+  color: #fff;
   font-size: 0.78rem;
   letter-spacing: 0.035em;
   line-height: 1.5;
@@ -68,14 +85,14 @@
 
 .craft-story {
   overflow: hidden;
-  padding: clamp(5.25rem, 9vw, 9rem) 0 clamp(4rem, 7vw, 6rem);
-  background: var(--color-canvas);
+  padding: clamp(4rem, 7vw, 7rem) 0 clamp(4rem, 7vw, 6rem);
+  background: linear-gradient(var(--color-ink-deep) 0 3rem, var(--color-canvas) 3rem);
   color: var(--color-ink);
 }
 
 .craft-story__heading {
   width: min(calc(100% - 2.5rem), 78rem);
-  margin: 0 auto clamp(2.5rem, 5vw, 4rem);
+  margin: 0 auto clamp(2rem, 4vw, 3.5rem);
   text-align: center;
 }
 
@@ -94,12 +111,12 @@
 
 .craft-story__frame {
   width: 100%;
-  height: clamp(17rem, 49vw, 42rem);
+  height: clamp(19rem, 52vw, 44rem);
   margin: 0 auto;
   overflow: hidden;
   background: var(--color-limestone);
-  clip-path: inset(0 var(--craft-inset, 0%));
-  will-change: clip-path;
+  clip-path: inset(0 var(--craft-inset, 10%) round 2px);
+  transition: clip-path 80ms linear;
 }
 
 .craft-story__frame img {
@@ -111,34 +128,70 @@
 }
 
 .craft-story__disclosure {
+  position: static;
   width: min(calc(100% - 2.5rem), 78rem);
   margin: 0.8rem auto 0;
-  color: rgb(33 41 52 / 0.72);
+  color: rgb(33 41 52 / 0.82);
 }
 
 @media (max-width: 40rem) {
   .memory-story {
-    padding-inline: 1.25rem;
+    padding: 2.75rem 0 4rem;
+  }
+
+  .memory-story__scene {
+    width: calc(100% - 1.5rem);
+    min-height: 47rem;
+  }
+
+  .memory-story__scene::after {
+    background: linear-gradient(180deg, rgb(20 24 24 / 0.78), rgb(20 24 24 / 0.36) 58%, rgb(20 24 24 / 0.12));
   }
 
   .memory-story__scene img {
-    aspect-ratio: 1.12 / 1;
     object-position: 44% center;
   }
 
+  .memory-story__intro {
+    width: 100%;
+    padding: 2.5rem 1.5rem;
+  }
+
+  .memory-story h2,
+  .craft-story h2 {
+    font-size: clamp(3rem, 13vw, 4rem);
+  }
+
+  .memory-story__copy {
+    font-size: 1.08rem;
+    line-height: 1.55;
+  }
+
   .memory-story__scene figcaption {
+    right: 1rem;
+    bottom: 1rem;
     max-width: 19rem;
-    margin-left: auto;
+  }
+
+  .craft-story {
+    padding-top: 3.5rem;
+    background: linear-gradient(var(--color-ink-deep) 0 2rem, var(--color-canvas) 2rem);
   }
 
   .craft-story__frame {
-    height: clamp(19rem, 78vw, 27rem);
+    height: clamp(20rem, 82vw, 27rem);
+  }
+}
+
+@media (max-width: 22rem) {
+  .memory-story__scene {
+    min-height: 50rem;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .craft-story__frame {
     clip-path: none;
-    will-change: auto;
+    transition: none;
   }
 }

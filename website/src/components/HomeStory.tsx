@@ -5,14 +5,6 @@ import "./HomeStory.css";
 export function MemoryStory() {
   return (
     <section className="memory-story" aria-labelledby="memory-story-heading">
-      <div className="memory-story__intro">
-        <p className="memory-story__eyebrow">The moments that stay</p>
-        <h2 id="memory-story-heading">Someday, they’ll call these the good old days.</h2>
-        <p className="memory-story__copy">
-          The first cannonball. The summer birthdays. The evenings nobody wanted to end. The best
-          moments aren’t planned. They’re lived. And they start right here.
-        </p>
-      </div>
       <figure className="memory-story__scene">
         <img
           src="/media/projects/caprock-kitchen.jpg"
@@ -20,6 +12,14 @@ export function MemoryStory() {
           loading="lazy"
           decoding="async"
         />
+        <div className="memory-story__intro">
+          <p className="memory-story__eyebrow">The moments that stay</p>
+          <h2 id="memory-story-heading">Someday, they’ll call these the good old days.</h2>
+          <p className="memory-story__copy">
+            The first cannonball. The summer birthdays. The evenings nobody wanted to end. The best
+            moments aren’t planned. They’re lived. And they start right here.
+          </p>
+        </div>
         <figcaption>Concept imagery · A different perspective on outdoor living.</figcaption>
       </figure>
     </section>
@@ -37,9 +37,20 @@ export function CraftsmanshipStory() {
     if (!section || !frame) return;
 
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let active = true;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        active = entry.isIntersecting;
+        if (active) update();
+        else cancelAnimationFrame(raf);
+      },
+      { rootMargin: "100px 0px" },
+    );
+    observer.observe(section);
 
     let raf = 0;
     const update = () => {
+      if (!active) return;
       if (motion.matches) {
         cancelAnimationFrame(raf);
         frame.style.setProperty("--craft-inset", "0%");
@@ -62,6 +73,7 @@ export function CraftsmanshipStory() {
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
       motion.removeEventListener("change", update);
+      observer.disconnect();
       cancelAnimationFrame(raf);
     };
   }, []);
