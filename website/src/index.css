@@ -232,7 +232,6 @@ input[type="range"] {
 
 /* Subtle caustic light accent (used sparingly, decorative) */
 .caustic {
-  pointer-events: none;
   background-image: radial-gradient(
       ellipse 60% 40% at 20% 10%,
       rgb(161 204 202 / 0.12),
