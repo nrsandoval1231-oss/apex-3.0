@@ -95,3 +95,13 @@ Local checkpoint on `master`, based on `a939090`:
 Verification: TypeScript/Vite build and `git diff --check` passed. Desktop/mobile layouts were inspected in the browser. Independent review covered the main homepage/reveal implementation; the subsequent bounded logo and palette corrections were checked directly and rebuilt.
 
 This checkpoint is saved locally in Git. Nothing has been pushed or deployed. Prototype imagery, claims, testimonials, address, and backend integration still require launch review. Next action: review the current local experience, then replace or verify prototype content before publication.
+
+## Cloudflare review preview
+
+Shareable URL: https://apex-3-website-preview.nicksandoval201121.workers.dev/
+
+This is a standalone static-asset Worker, separate from Apex production and the operating-system app. Build from `website/` with `npm ci` and `npm run build`, then deploy from the repository root with `wrangler deploy --config website/wrangler.jsonc` using an authorized Cloudflare session. No credentials are tracked. The configuration targets only `apex-3-website-preview` and supports direct SPA routes.
+
+`public/_headers` sends `X-Robots-Tag: noindex, nofollow, noarchive` on this prototype. Remove or revise that policy only for an approved public launch. The preview is publicly accessible by URL; noindex is not access control. Prototype content and local-only form handling remain unchanged.
+
+Verified November 5, 2026: production build; public HTTPS homepage; planner and project direct routes; exact approved logo asset; noindex headers; rendered homepage in the browser. Deployment version: `5e7ff425-d1d1-4f91-9eb5-c753300737b8`.
