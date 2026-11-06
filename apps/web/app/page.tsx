@@ -27,7 +27,9 @@ export default function Home() {
   const active = projects.filter(
     (project) => !["Closed", "Complete"].includes(project.status),
   );
-  const blockers = projects.filter((project) => project.blockers.length > 0);
+  const blockers = projects.flatMap((project) =>
+    project.blockers.map((blocker) => ({ ...project, blocker })),
+  );
   const today = new Date(`${demoToday}T12:00:00`);
   const dateLabel = new Intl.DateTimeFormat("en-US", {
     weekday: "long",
@@ -62,13 +64,13 @@ export default function Home() {
                 <Link
                   className="record-row attention-row"
                   href={`/projects/${project.id}`}
-                  key={project.id}
+                  key={`${project.id}-${project.blocker}`}
                 >
                   <span className="row-marker marker-danger">
                     <AlertCircle size={17} />
                   </span>
                   <span className="row-copy">
-                    <strong>{project.blockers[0]}</strong>
+                    <strong>{project.blocker}</strong>
                     <small>
                       {project.name} · {project.customer}
                     </small>
@@ -236,13 +238,13 @@ export default function Home() {
                 <Link
                   href={`/projects/${project.id}`}
                   className="blocker-item"
-                  key={project.id}
+                  key={`${project.id}-${project.blocker}`}
                 >
                   <span className="blocker-icon">
                     <AlertCircle size={16} />
                   </span>
                   <span>
-                    <strong>{project.blockers[0]}</strong>
+                    <strong>{project.blocker}</strong>
                     <small>{project.name}</small>
                   </span>
                 </Link>

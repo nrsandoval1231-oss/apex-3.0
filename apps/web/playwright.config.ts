@@ -16,9 +16,10 @@ export default defineConfig({
     use: { viewport: { width, height: 950 } },
   })),
   webServer: {
-    command: "pnpm exec next start --hostname 127.0.0.1 --port 3100",
+    command:
+      "pnpm exec next build && pnpm exec next start --hostname 127.0.0.1 --port 3100",
     url: "http://127.0.0.1:3100",
-    reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
+    reuseExistingServer: false,
+    timeout: 300_000,
   },
 });

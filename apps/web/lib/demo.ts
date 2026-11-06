@@ -159,7 +159,10 @@ export const projects: Project[] = [
     nextMilestone: "Tile selection review",
     milestoneDate: "2026-11-13",
     owner: "Sam Ortega",
-    blockers: ["Tile selection not yet recorded"],
+    blockers: [
+      "Tile selection not yet recorded",
+      "Finish sample sign-off pending",
+    ],
     description: "Fictional build awaiting a recorded tile selection.",
   },
   {
@@ -209,18 +212,21 @@ export const events: DemoEvent[] = [
 export const activity = [
   {
     id: "act-1",
+    recordId: "op-002",
     title: "Layout revision requested",
     description: "Hill Country Lap Pool · Opportunity",
     date: "2026-11-05",
   },
   {
     id: "act-2",
+    recordId: "pr-001",
     title: "Site preparation blocker recorded",
     description: "Live Oak Residence · Project",
     date: "2026-11-04",
   },
   {
     id: "act-3",
+    recordId: "op-001",
     title: "Discovery notes updated",
     description: "Courtyard Plunge Pool · Opportunity",
     date: "2026-11-04",
