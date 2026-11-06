@@ -13,7 +13,7 @@ export function CinematicHero() {
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
-    let isVisible = false;
+    let isVisible = true;
 
     const paint = () => {
       cancelAnimationFrame(frame);
@@ -33,20 +33,27 @@ export function CinematicHero() {
       });
     };
 
-    const observer = new IntersectionObserver(([entry]) => {
-      isVisible = entry.isIntersecting;
-      if (isVisible && !reducedMotion.matches) {
-        window.addEventListener("scroll", paint, { passive: true });
-        window.addEventListener("resize", paint);
-        paint();
-      } else {
-        window.removeEventListener("scroll", paint);
-        window.removeEventListener("resize", paint);
-        cancelAnimationFrame(frame);
-        image.style.willChange = "auto";
-      }
-    });
-    observer.observe(hero);
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(([entry]) => {
+        isVisible = entry.isIntersecting;
+        if (isVisible && !reducedMotion.matches) {
+          window.addEventListener("scroll", paint, { passive: true });
+          window.addEventListener("resize", paint);
+          paint();
+        } else {
+          window.removeEventListener("scroll", paint);
+          window.removeEventListener("resize", paint);
+          cancelAnimationFrame(frame);
+          image.style.willChange = "auto";
+        }
+      });
+      observer.observe(hero);
+    } else if (!reducedMotion.matches) {
+      window.addEventListener("scroll", paint, { passive: true });
+      window.addEventListener("resize", paint);
+      paint();
+    }
 
     const onMotionPreferenceChange = (event: MediaQueryListEvent) => {
       if (event.matches || !isVisible) {
@@ -65,7 +72,7 @@ export function CinematicHero() {
 
     return () => {
       cancelAnimationFrame(frame);
-      observer.disconnect();
+      observer?.disconnect();
       window.removeEventListener("scroll", paint);
       window.removeEventListener("resize", paint);
       reducedMotion.removeEventListener("change", onMotionPreferenceChange);
