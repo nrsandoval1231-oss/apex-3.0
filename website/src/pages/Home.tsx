@@ -4,7 +4,6 @@ import { site } from "../data/site";
 import { projects } from "../data/projects";
 import { articles } from "../data/articles";
 import { testimonials, processSteps, craftsmanship, regionalNote } from "../data/company";
-import { investmentTiers, pricingDisclaimer } from "../data/pricing";
 import { Reveal } from "../components/Reveal";
 import { MediaImage } from "../components/MediaImage";
 import { PlanToReality } from "../components/PlanToReality";
@@ -183,40 +182,6 @@ export default function Home() {
               </ButtonLink>
             </div>
           </Reveal>
-        </div>
-      </Section>
-
-      {/* F. INVESTMENT TRANSPARENCY */}
-      <Section className="bg-sand">
-        <SectionHeader
-          eyebrow="Investment transparency"
-          title="Honest numbers, before the first meeting."
-          lede="Start with prototype planning ranges, then refine the scope together after a site visit."
-        />
-        <div className="grid gap-8 lg:grid-cols-3">
-          {investmentTiers.map((t, i) => (
-            <Reveal key={t.name} delay={i * 90}>
-              <article className="flex h-full flex-col rounded-lg border border-limestone bg-white p-8 shadow-card">
-                <h3 className="font-display text-3xl leading-none text-ink">{t.name}</h3>
-                <p className="mt-3 font-display text-4xl text-apex-deep">{t.range}</p>
-                <p className="mt-4 leading-relaxed text-body flex-1">{t.description}</p>
-                <Link
-                  to="/pricing"
-                  className="link-underline mt-6 inline-flex font-semibold text-apex-deep"
-                >
-                  See what's included
-                </Link>
-              </article>
-            </Reveal>
-          ))}
-        </div>
-        <p className="mx-auto mt-10 max-w-3xl text-center text-sm leading-relaxed text-body">
-          {pricingDisclaimer}
-        </p>
-        <div className="mt-8 text-center">
-          <ButtonLink to="/pricing" variant="outline">
-            Explore pricing in depth
-          </ButtonLink>
         </div>
       </Section>
 

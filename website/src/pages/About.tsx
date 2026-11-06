@@ -2,7 +2,7 @@ import { Seo } from "../lib/seo";
 import { team, regionalNote } from "../data/company";
 import { locations } from "../data/locations";
 import { site } from "../data/site";
-import { LionMark } from "../components/Logo";
+import { Logo } from "../components/Logo";
 import { Reveal } from "../components/Reveal";
 import { MediaImage } from "../components/MediaImage";
 import { CtaSection, PageHero } from "../components/CtaSection";
@@ -50,7 +50,7 @@ export default function About() {
           </Reveal>
           <Reveal className="lg:col-span-6" delay={100}>
             <div className="rounded-lg bg-ink p-10 text-white">
-              <LionMark className="h-16 w-16" stroke="#65bc7b" />
+              <Logo className="w-48" />
               <blockquote className="mt-6 text-2xl leading-relaxed">
                 "Your satisfaction is everything to us. We prioritize warranty work over new
                 projects, and we show up within 48 hours when something needs attention."
@@ -102,9 +102,7 @@ export default function About() {
           {team.map((m, i) => (
             <Reveal as="li" key={m.role} delay={i * 60}>
               <article className="h-full rounded-lg border border-white/12 bg-white/[0.04] p-7">
-                <div className="grid h-16 w-16 place-items-center rounded-full bg-apex/15">
-                  <LionMark className="h-8 w-8" stroke="#65bc7b" />
-                </div>
+                <Logo className="w-32" />
                 <h3 className="mt-5 text-xl font-bold text-white">{m.name}</h3>
                 <p className="text-sm font-semibold uppercase tracking-wider text-mint">{m.role}</p>
                 <p className="mt-3 text-sm leading-relaxed text-white/70">{m.bio}</p>
