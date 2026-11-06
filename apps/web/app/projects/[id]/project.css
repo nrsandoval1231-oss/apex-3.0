@@ -1,0 +1,52 @@
+.project-blockers {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding-left: 20px;
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+.project-blockers li::marker {
+  color: var(--brand-gold);
+}
+.schedule-calendar-link {
+  display: inline-flex;
+  margin-top: 8px;
+  color: var(--brand-gold-bright);
+  font-size: 0.8rem;
+  text-underline-offset: 3px;
+}
+.project-activity {
+  display: grid;
+  grid-template-columns: 125px minmax(0, 1fr);
+  gap: 18px;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.project-activity:last-child {
+  border: 0;
+}
+.project-activity time {
+  color: var(--ink-2);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.project-activity h3 {
+  margin: 0 0 5px;
+  font-size: 0.9rem;
+  font-weight: 550;
+}
+.project-activity p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.82rem;
+}
+.document-empty {
+  padding: 8px 0;
+}
+@media (max-width: 480px) {
+  .project-activity {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+}

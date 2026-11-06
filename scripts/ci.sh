@@ -12,3 +12,4 @@ pnpm install --frozen-lockfile
 pnpm run typecheck
 pnpm run test
 pnpm run build
+bash scripts/check-docs.sh
