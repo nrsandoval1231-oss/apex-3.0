@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * Before/after comparison slider. Works with pointer drag, touch, and
@@ -17,6 +17,7 @@ export function BeforeAfter({
 }) {
   const [pos, setPos] = useState(50);
   const ref = useRef<HTMLDivElement>(null);
+  const activePointer = useRef<number | null>(null);
 
   const updateFromClientX = useCallback((clientX: number) => {
     const el = ref.current;
@@ -26,19 +27,23 @@ export function BeforeAfter({
     setPos(Math.min(100, Math.max(0, pct)));
   }, []);
 
-  const onPointerDown = (e: React.PointerEvent) => {
-    if (e.pointerType === "touch") return;
-    e.preventDefault();
-    updateFromClientX(e.clientX);
-    const move = (ev: PointerEvent) => updateFromClientX(ev.clientX);
-    const cleanup = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", cleanup);
-      window.removeEventListener("pointercancel", cleanup);
+  useEffect(() => {
+    const stop = () => {
+      const el = ref.current;
+      if (el && activePointer.current !== null && el.hasPointerCapture(activePointer.current)) {
+        el.releasePointerCapture(activePointer.current);
+      }
+      activePointer.current = null;
     };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", cleanup);
-    window.addEventListener("pointercancel", cleanup);
+    window.addEventListener("blur", stop);
+    return () => { window.removeEventListener("blur", stop); stop(); };
+  }, []);
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType !== "touch") e.preventDefault();
+    activePointer.current = e.pointerId;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    updateFromClientX(e.clientX);
   };
 
   return (
@@ -48,6 +53,10 @@ export function BeforeAfter({
         className="relative select-none overflow-hidden rounded-md shadow-card"
         style={{ aspectRatio: "16/9", touchAction: "pan-y" }}
         onPointerDown={onPointerDown}
+        onPointerMove={(e) => { if (activePointer.current === e.pointerId) updateFromClientX(e.clientX); }}
+        onPointerUp={(e) => { if (activePointer.current === e.pointerId) activePointer.current = null; }}
+        onPointerCancel={(e) => { if (activePointer.current === e.pointerId) activePointer.current = null; }}
+        onLostPointerCapture={(e) => { if (activePointer.current === e.pointerId) activePointer.current = null; }}
       >
         <img src={after} alt={afterAlt} className="absolute inset-0 h-full w-full object-cover" draggable={false} />
         <div

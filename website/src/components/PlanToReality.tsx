@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useReducedMotion } from "./Reveal";
 
 /**
@@ -23,11 +23,10 @@ export function PlanToReality({
   const [progress, setProgress] = useState(0); // 0..1..0 curve
   const [manualProgress, setManualProgress] = useState<number | null>(null);
   const inspectedProgress = manualProgress ?? progress;
-  const sliderId = useRef<string | null>(null);
-  if (sliderId.current === null) sliderId.current = `plan-reality-${Math.random().toString(36).slice(2)}`;
+  const sliderId = useId();
 
   useEffect(() => {
-    if (reduced) return;
+    if (reduced || manualProgress !== null) return;
     const el = ref.current;
     if (!el) return;
     let raf = 0;
@@ -45,8 +44,10 @@ export function PlanToReality({
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
     return () => {
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
       cancelAnimationFrame(raf);
     };
   }, [reduced, manualProgress]);
@@ -67,6 +68,7 @@ export function PlanToReality({
   }
 
   return (
+    <div>
     <div
       ref={ref}
       className="relative overflow-hidden rounded-md shadow-soft"
@@ -97,17 +99,18 @@ export function PlanToReality({
           Plan
         </span>
       </div>
+    </div>
       <p className="sr-only">Concept plan and illustrative completed space are examples and may not share exact geometry.</p>
-      <label className="sr-only" htmlFor={sliderId.current}>Inspect concept plan and illustrative completed space</label>
+      <label className="mt-3 block text-sm font-semibold text-ink" htmlFor={sliderId}>Inspect concept plan and illustrative completed space</label>
       <input
-        id={sliderId.current}
+        id={sliderId}
         type="range"
         min="0"
         max="100"
         value={Math.round(inspectedProgress * 100)}
         aria-valuetext={`${Math.round(inspectedProgress * 100)}% concept plan visible`}
         onChange={(e) => setManualProgress(Number(e.target.value) / 100)}
-        className="mt-3 w-full accent-apex"
+        className="min-h-11 w-full accent-apex"
       />
     </div>
   );
