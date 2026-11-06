@@ -1,0 +1,144 @@
+.memory-story {
+  overflow: hidden;
+  padding: clamp(5rem, 10vw, 9.5rem) max(1.25rem, calc((100vw - 78rem) / 2));
+  background: var(--color-ink-deep);
+  color: var(--color-canvas);
+}
+
+.memory-story__intro {
+  width: min(100%, 58rem);
+  margin: 0 auto clamp(2.75rem, 6vw, 5rem);
+  text-align: center;
+}
+
+.memory-story__eyebrow,
+.craft-story__eyebrow {
+  margin: 0 0 1.1rem;
+  color: var(--color-mint);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.memory-story h2,
+.craft-story h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(3.15rem, 7.2vw, 6.8rem);
+  font-weight: 400;
+  letter-spacing: 0.012em;
+  line-height: 0.94;
+  text-wrap: balance;
+}
+
+.memory-story__copy {
+  max-width: 43rem;
+  margin: 1.6rem auto 0;
+  color: rgb(248 249 250 / 0.76);
+  font-size: clamp(1.08rem, 1.6vw, 1.35rem);
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+
+.memory-story__scene {
+  width: min(100%, 82rem);
+  margin: 0 auto;
+}
+
+.memory-story__scene img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.9 / 1;
+  border-radius: 2px;
+  object-fit: cover;
+  object-position: center 54%;
+}
+
+.memory-story__scene figcaption,
+.craft-story__disclosure {
+  margin: 0.8rem 0 0;
+  color: rgb(248 249 250 / 0.58);
+  font-size: 0.78rem;
+  letter-spacing: 0.035em;
+  line-height: 1.5;
+  text-align: right;
+}
+
+.craft-story {
+  overflow: hidden;
+  padding: clamp(5.25rem, 9vw, 9rem) 0 clamp(4rem, 7vw, 6rem);
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+.craft-story__heading {
+  width: min(calc(100% - 2.5rem), 78rem);
+  margin: 0 auto clamp(2.5rem, 5vw, 4rem);
+  text-align: center;
+}
+
+.craft-story__eyebrow {
+  color: var(--color-apex-deep);
+}
+
+.craft-story h2 {
+  max-width: 60rem;
+  margin-inline: auto;
+}
+
+.craft-story__bleed {
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+}
+
+.craft-story__frame {
+  width: var(--craft-width, 78%);
+  height: clamp(17rem, 49vw, 42rem);
+  margin: 0 auto;
+  overflow: hidden;
+  background: var(--color-limestone);
+  will-change: width;
+}
+
+.craft-story__frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 54%;
+}
+
+.craft-story__disclosure {
+  width: min(calc(100% - 2.5rem), 78rem);
+  margin: 0.8rem auto 0;
+  color: rgb(33 41 52 / 0.58);
+}
+
+@media (max-width: 40rem) {
+  .memory-story {
+    padding-inline: 1.25rem;
+  }
+
+  .memory-story__scene img {
+    aspect-ratio: 1.12 / 1;
+    object-position: 44% center;
+  }
+
+  .memory-story__scene figcaption {
+    max-width: 19rem;
+    margin-left: auto;
+  }
+
+  .craft-story__frame {
+    height: clamp(19rem, 78vw, 27rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .craft-story__frame {
+    width: 100%;
+    will-change: auto;
+  }
+}
