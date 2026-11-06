@@ -191,9 +191,26 @@ async function stacked(page, mode) {
     const boundaryPage = await boundaryContext.newPage();
     await boundaryPage.goto(base, { waitUntil: 'networkidle' }); await ready(boundaryPage, 'pinned');
     assert.equal(await boundaryPage.locator('.pin-spacer').count(), 1, '1024x640 desktop pins');
+    await boundaryPage.getByRole('button', { name: 'Show Gathering chapter' }).click();
+    await boundaryPage.waitForFunction(() => document.querySelector('#outdoor-story')?.dataset.activeChapter === 'gathering');
+    const compactCTA = await boundaryPage.locator('.outdoor-story__cta').boundingBox();
+    assert(compactCTA.y >= 76 && compactCTA.y + compactCTA.height <= 640, 'compact desktop CTA fits below navigation');
     await boundaryPage.setViewportSize({ width: 1024, height: 639 }); await ready(boundaryPage, 'static');
     assert.equal(await boundaryPage.locator('.pin-spacer').count(), 0, 'height below 640 uses stacked mode');
     await boundaryContext.close();
+
+    for (const [width, height] of [[1024, 640], [1440, 900]]) {
+      const enlarged = await browser.newContext({ viewport: { width, height } });
+      const ep = await enlarged.newPage(); const cdp = await enlarged.newCDPSession(ep);
+      await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+      await ep.goto(base, { waitUntil: 'networkidle' }); await ready(ep, 'static');
+      assert.equal(await ep.locator('.pin-spacer').count(), 0, '200% text uses a readable stack instead of a clipped pin');
+      const clipped = await ep.locator('.outdoor-story__copy').evaluateAll(copies => copies.filter(copy => copy.scrollWidth > copy.clientWidth + 1 || copy.scrollHeight > copy.clientHeight + 1).length);
+      assert.equal(clipped, 0, 'enlarged chapter copy fits its natural-flow panels');
+      const enlargedCTA = ep.locator('.outdoor-story__cta'); await enlargedCTA.scrollIntoViewIfNeeded();
+      await enlargedCTA.focus(); assert(await enlargedCTA.evaluate(el => el === document.activeElement), 'enlarged CTA remains focusable');
+      await enlarged.close();
+    }
 
     // Repeated viewport mode changes must revert/recreate exactly one pin.
     for (let cycle = 0; cycle < 2; cycle++) {

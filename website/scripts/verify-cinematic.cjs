@@ -172,11 +172,11 @@ async function plannerAndContact(page) {
     }
     const nojs = await browser.newContext({ javaScriptEnabled: false }); const p = await nojs.newPage(); await p.goto(base);
     assert(await p.getByRole('heading', { name: 'Build the backyard. Create the memories.' }).isVisible());
-    assert(await p.getByRole('heading', { name: 'Water', exact: true }).isVisible());
+    assert(await p.getByRole('heading', { name: 'Water gives the backyard its center.', exact: true }).isVisible());
     assert(await p.getByText('A clear pool geometry anchors the space. Its edges shape where you swim, sit, and move through the yard.', { exact: true }).isVisible());
-    assert(await p.getByRole('heading', { name: 'Shade', exact: true }).isVisible());
+    assert(await p.getByRole('heading', { name: 'Shade makes room to stay.', exact: true }).isVisible());
     assert(await p.getByText('A covered outdoor room gives the pool an everyday companion: a place to cool down, cook, and linger beyond the water.', { exact: true }).isVisible());
-    assert(await p.getByRole('heading', { name: 'Gathering', exact: true }).isVisible());
+    assert(await p.getByRole('heading', { name: 'Bring the whole backyard together.', exact: true }).isVisible());
     assert(await p.getByText('Water, shelter, and a place at the table work best as one design. Start with how you want to live outside.', { exact: true }).isVisible());
     assert(await p.getByText('Concept imagery is illustrative. Paired studies may not share exact geometry or depict a single completed project.', { exact: true }).isVisible());
     assert.equal(await p.getByRole('link', { name: 'Design My Backyard', exact: true }).getAttribute('href'), '/planner');
