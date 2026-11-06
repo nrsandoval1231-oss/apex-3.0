@@ -32,6 +32,7 @@ export function PlanToReality({
     if (!el) { setManualProgress(null); return; }
     cancelAnimationFrame(resumeFrame.current);
     const from = manualProgress ?? progress;
+    setManualProgress(null);
     const start = performance.now();
     const animate = (now: number) => {
       const rect = el.getBoundingClientRect();
@@ -40,10 +41,9 @@ export function PlanToReality({
       const t = Math.min(1, (now - start) / 240);
       const eased = t * t * (3 - 2 * t);
       const next = from + (target - from) * eased;
-      setProgress(next);
       setResumeProgress(next);
       if (t < 1) resumeFrame.current = requestAnimationFrame(animate);
-      else { setResumeProgress(null); setManualProgress(null); }
+      else { setProgress(next); setResumeProgress(null); }
     };
     setResumeProgress(from);
     resumeFrame.current = requestAnimationFrame(animate);
@@ -53,9 +53,14 @@ export function PlanToReality({
     setResumeProgress(null);
     setManualProgress((current) => current ?? inspectedProgress);
   };
+  const changeManual = (value: number) => {
+    cancelAnimationFrame(resumeFrame.current);
+    setResumeProgress(null);
+    setManualProgress(value);
+  };
 
   useEffect(() => {
-    if (reduced || manualProgress !== null) return;
+    if (reduced || manualProgress !== null || resumeProgress !== null) return;
     const el = ref.current;
     if (!el) return;
     let raf = 0;
@@ -68,7 +73,7 @@ export function PlanToReality({
         const raw = Math.min(1, Math.max(0, (vh - rect.top) / (vh + rect.height)));
         // triangle curve: in then out
         const tri = raw < 0.5 ? raw * 2 : (1 - raw) * 2;
-        if (manualProgress === null) setProgress(Math.min(1, Math.max(0, tri * 1.15)));
+        setProgress(Math.min(1, Math.max(0, tri * 1.15)));
       });
     };
     onScroll();
@@ -79,9 +84,15 @@ export function PlanToReality({
       window.removeEventListener("resize", onScroll);
       cancelAnimationFrame(raf);
     };
-  }, [reduced, manualProgress]);
+  }, [reduced, manualProgress, resumeProgress]);
 
   useEffect(() => () => cancelAnimationFrame(resumeFrame.current), []);
+  useEffect(() => {
+    if (!reduced) return;
+    cancelAnimationFrame(resumeFrame.current);
+    setResumeProgress(null);
+    setManualProgress(null);
+  }, [reduced]);
 
   if (reduced) {
     return (
@@ -134,7 +145,7 @@ export function PlanToReality({
         aria-valuetext={`${Math.round(inspectedProgress * 100)}% concept plan visible`}
         onFocus={holdManual}
         onPointerDown={holdManual}
-        onChange={(e) => setManualProgress(Number(e.target.value) / 100)}
+        onChange={(e) => changeManual(Number(e.target.value) / 100)}
         onBlur={resumeToScroll}
         onPointerCancel={resumeToScroll}
         className="min-h-11 w-full accent-apex"
