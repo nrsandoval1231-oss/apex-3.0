@@ -1,12 +1,24 @@
 .cinematic-hero {
   position: relative;
   isolation: isolate;
-  display: flex;
-  min-height: 100svh;
-  align-items: center;
-  overflow: hidden;
+  display: block;
+  min-height: 135svh;
+  overflow: visible;
   background: var(--color-ink-deep);
   color: #fff;
+}
+
+.cinematic-hero__stage {
+  position: sticky;
+  top: 0;
+  isolation: isolate;
+  z-index: 0;
+  display: flex;
+  width: 100%;
+  height: 100svh;
+  min-height: 40rem;
+  align-items: center;
+  overflow: hidden;
 }
 
 .cinematic-hero__visual,
@@ -41,7 +53,7 @@
   z-index: 1;
   display: flex;
   width: min(100%, 1440px);
-  min-height: inherit;
+  height: 100%;
   align-items: center;
   margin-inline: auto;
   padding: clamp(7.5rem, 16vh, 11rem) clamp(1.25rem, 6vw, 5.5rem) clamp(4rem, 9vh, 7rem);
@@ -52,16 +64,23 @@
 }
 
 .cinematic-hero__title {
-  max-width: 850px;
+  max-width: 800px;
   margin: 0;
   color: #fff;
-  font-family: var(--font-display);
-  font-size: clamp(3.6rem, 7.4vw, 7.6rem);
+  font-family: var(--font-sans);
+  font-size: clamp(3rem, 5vw, 4rem);
   font-weight: 400;
-  letter-spacing: 0.012em;
-  line-height: 0.9;
+  letter-spacing: -0.025em;
+  line-height: 1;
   text-wrap: balance;
   text-shadow: 0 2px 28px rgb(0 0 0 / 0.18);
+}
+
+.cinematic-hero__rule {
+  width: 3.5rem;
+  height: 3px;
+  margin-top: 1.35rem;
+  background: var(--color-mint);
 }
 
 .cinematic-hero__support {
@@ -152,6 +171,24 @@
   text-shadow: 0 1px 8px rgb(0 0 0 / 0.4);
 }
 
+.cinematic-hero__scroll {
+  position: absolute;
+  z-index: 2;
+  bottom: 2rem;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: rgb(255 255 255 / 0.85);
+  font: 500 0.75rem/1 var(--font-sans);
+  letter-spacing: 0.1em;
+  text-decoration: none;
+  text-transform: uppercase;
+  transform: translateX(-50%);
+}
+
+.cinematic-hero__scroll span:last-child { color: var(--color-mint); font-size: 1rem; }
+
 .cinematic-hero__edge {
   position: absolute;
   z-index: 0;
@@ -165,6 +202,9 @@
 
 @media (max-width: 640px) {
   .cinematic-hero { align-items: flex-end; }
+
+  .cinematic-hero { min-height: 100svh; }
+  .cinematic-hero__stage { position: relative; height: 100svh; min-height: 0; align-items: flex-end; }
 
   .cinematic-hero__image {
     object-position: 62% center;
@@ -183,9 +223,11 @@
 
   .cinematic-hero__title {
     max-width: 540px;
-    font-size: clamp(2.8rem, 11.2vw, 4.25rem);
-    line-height: 0.9;
+    font-size: clamp(2.25rem, 8.7vw, 3.2rem);
+    line-height: 1;
   }
+
+  .cinematic-hero__rule { width: 2.5rem; height: 2px; margin-top: 1rem; }
 
   .cinematic-hero__support {
     max-width: 32rem;
@@ -198,18 +240,19 @@
   .cinematic-hero__primary { min-height: 3.1rem; padding-inline: 1.05rem; }
   .cinematic-hero__secondary { min-height: 2.6rem; }
   .cinematic-hero__disclosure { right: auto; bottom: 0.85rem; left: 1.25rem; font-size: 0.68rem; }
+  .cinematic-hero__scroll { display: none; }
 }
 
 @media (max-height: 740px) and (max-width: 640px) {
   .cinematic-hero__inner { padding-top: 6rem; padding-bottom: 3.5rem; }
-  .cinematic-hero__title { font-size: clamp(2.7rem, 10vw, 3.7rem); }
+  .cinematic-hero__title { font-size: clamp(2.1rem, 8.5vw, 2.8rem); }
   .cinematic-hero__support { margin-top: 0.65rem; font-size: 0.92rem; }
   .cinematic-hero__actions { margin-top: 0.8rem; }
 }
 
 @media (max-width: 360px) {
   .cinematic-hero__inner { padding-inline: 1rem; padding-bottom: 3.5rem; }
-  .cinematic-hero__title { font-size: 2.65rem; }
+  .cinematic-hero__title { font-size: 2.1rem; }
   .cinematic-hero__support { font-size: 0.88rem; }
   .cinematic-hero__actions { gap: 0.45rem 0.85rem; margin-top: 0.75rem; }
   .cinematic-hero__primary, .cinematic-hero__secondary { font-size: 0.88rem; }

@@ -26,8 +26,9 @@ export function CinematicHero() {
 
         const bounds = hero.getBoundingClientRect();
         const progress = Math.min(1, Math.max(0, -bounds.top / Math.max(bounds.height, 1)));
-        const scale = 1.015 + progress * 0.045;
-        const offset = progress * 10;
+        const mobile = window.matchMedia("(max-width: 640px)").matches;
+        const scale = 1.015 + progress * (mobile ? 0.02 : 0.065);
+        const offset = progress * (mobile ? 3 : 14);
         image.style.transform = `translate3d(0, ${offset}px, 0) scale(${scale})`;
         image.style.willChange = "transform";
       });
@@ -81,12 +82,13 @@ export function CinematicHero() {
 
   return (
     <section ref={heroRef} className="cinematic-hero" aria-labelledby="cinematic-hero-title">
+      <div className="cinematic-hero__stage">
       <div className="cinematic-hero__visual" aria-hidden="true">
         <img
           ref={imageRef}
           className="cinematic-hero__image"
           src="/media/living-backyard-hero.webp"
-          srcSet="/media/living-backyard-hero-1280.webp 1280w, /media/living-backyard-hero.webp 2560w"
+          srcSet="/media/living-backyard-hero-1280.webp 1280w, /media/living-backyard-hero.webp 1672w"
           sizes="100vw"
           alt=""
           fetchPriority="high"
@@ -103,6 +105,7 @@ export function CinematicHero() {
           <h1 id="cinematic-hero-title" className="cinematic-hero__title">
             Build the backyard.<br />Create the memories.
           </h1>
+          <div className="cinematic-hero__rule" aria-hidden="true" />
           <p className="cinematic-hero__support">
             Thoughtfully designed pools and outdoor living spaces for the moments that matter most.
           </p>
@@ -119,8 +122,12 @@ export function CinematicHero() {
           </div>
         </div>
       </div>
+      <a className="cinematic-hero__scroll" href="#backyard-story">
+        <span>Scroll to explore</span><span aria-hidden="true">↓</span>
+      </a>
       <p className="cinematic-hero__disclosure">Concept imagery · A vision for your backyard.</p>
       <div className="cinematic-hero__edge" aria-hidden="true" />
+      </div>
     </section>
   );
 }
