@@ -32,7 +32,7 @@ npm run preview  # serve the production build
 | `--color-canvas` | `#f8f9fa` | Light reading background |
 | `--color-limestone` | `#e2e2e2` | Borders/dividers |
 
-Display font: Bebas Neue. Body/UI: Barlow. The supplied full Apex wordmark is used from `public/media/apex-logo-supplied.png`; the separate lion mark remains available as inline SVG in `src/components/Logo.tsx` and as the original `public/media/apex-lion.png` asset.
+Display font: Bebas Neue. Body/UI: Barlow. Every brand placement, including the About page and favicon, uses the unchanged approved wordmark at `public/media/apex-logo-approved.png` through `src/components/Logo.tsx` or a direct asset reference. Preserve its mint panels, charcoal outlines, and white lion.
 
 ## Replacing content
 
@@ -47,7 +47,7 @@ All replaceable content lives in `src/data/` — components contain no business 
 | `company.ts` | Team (placeholder profiles), testimonials (prototype-labeled), process steps, craftsmanship, regional note |
 | `pricing.ts` | Investment tiers, cost factors, financing copy, pricing FAQs |
 | `planner.ts` | Every planner option, label, and the prototype range logic |
-| `poolTypes.ts` | Concrete / fiberglass / renovation / outdoor-living approach pages |
+| `poolTypes.ts` | Concrete / renovation / outdoor-living approach pages |
 
 Before launch, replace: proof-strip numbers flagged `placeholder: true`, prototype testimonials, placeholder team profiles, address/hours/email, and all imagery (see below).
 
@@ -86,7 +86,7 @@ Skip link, semantic headings, labeled controls, focus-visible rings, keyboard/to
 
 Local checkpoint on `master`, based on `a939090`:
 
-- Shared header/footer logo uses `public/media/apex-logo-approved.png`, the owner's final supplied image copied unchanged (308 × 82). Preserve its mint panels, charcoal outlines, and white lion. No inversion, recoloring, or background removal. Responsive width is 160px mobile, 176px small screens, and 192px desktop. Earlier supplied/transparent files are retained as unused source iterations.
+- Shared header/footer logo uses `public/media/apex-logo-approved.png`, the owner's final supplied image copied unchanged (308 × 82). Preserve its mint panels, charcoal outlines, and white lion. No inversion, recoloring, or background removal. Responsive width is 160px mobile, 176px small screens, and 192px desktop. The older supplied/transparent files have since been removed from public assets to prevent reuse.
 - Primary buttons and accents use owner-reference mint `#A1CCCA`; bright green was replaced. Dark mint `#37635F` is a derived shade for readable links and hover states.
 - Source palette verified against https://apexgetsitdone.com/snapshot/snapshot.css: off-white `#F8F9FA`, limestone `#E2E2E2`, mint `#A1CCCA`, charcoal `#383838`, slate `#212934`, and deep charcoal `#1C1C1C`.
 - Reveal content is visible by default, with earlier triggering, no stagger delay, subtle 8px movement over 280ms, reduced-motion support, and an absent-observer fallback.
