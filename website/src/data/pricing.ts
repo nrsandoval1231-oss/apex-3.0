@@ -25,14 +25,14 @@ export const investmentTiers: InvestmentTier[] = [
     description:
       "A well-built pool, honestly specified: quality finish, efficient variable-speed equipment, clean decking, and the engineering done right. The pool first; the environment can grow in phases.",
     includes: [
-      "Concrete or fiberglass pool",
+      "Concrete pool",
       "Engineered structure and plumbing",
       "Variable-speed pump and automation basics",
       "Broom-finish or paver decking",
       "Permits, orientation, and 7-year warranty",
     ],
-    image: "/media/projects/compact-hero.jpg",
-    imageAlt: "Compact fiberglass pool with tanning ledge in a subdivision backyard",
+    image: "/media/projects/courtyard-hero.jpg",
+    imageAlt: "Concept image of a compact concrete courtyard pool with limestone paving",
   },
   {
     name: "Pool & Outdoor Living",

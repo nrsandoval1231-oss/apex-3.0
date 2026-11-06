@@ -47,32 +47,6 @@ export const articles: Article[] = [
     ],
   },
   {
-    slug: "concrete-vs-fiberglass",
-    title: "Concrete vs. Fiberglass: The Real Trade-Offs",
-    excerpt:
-      "Neither is 'better.' Each is honest about different priorities — design freedom versus speed, flexibility versus simplicity.",
-    category: "Design",
-    readingTime: "7 min read",
-    date: "Prototype article",
-    hero: "/media/articles/materials-hero.jpg",
-    heroAlt: "Split view of a formed concrete pool shell and a fiberglass shell being set by crane",
-    pullQuote:
-      "Choose concrete when the design matters most. Choose fiberglass when the calendar and the budget do.",
-    body: [
-      "Ask ten pool builders which material is best and you'll get ten answers, usually matching whatever that builder sells. We build both, so here is the version without an agenda.",
-      "## Concrete (gunite/shotcrete)",
-      "Concrete is formed on-site, which means any shape, any depth, any feature — vanishing edges, integrated spas, tanning ledges of any dimension, benches where you want them. It is the only honest answer for architecturally specific designs, unusual sites, or pools that must align with a house's geometry.",
-      "The trade-offs: construction takes longer (typically 10–20 weeks of on-site work), costs more, and the interior finish will need renovation someday — a quality pebble or quartz finish typically lasts 15–25 years with good water chemistry. Concrete also demands more chemical attention because the surface is slightly alkaline and textured.",
-      "## Fiberglass",
-      "Fiberglass shells are molded in a factory and crane-set into the excavation, often in a single day. The gelcoat surface is smooth, non-porous, and gentle on feet and swimsuits; it resists algae and typically needs less chemical adjustment. Total project timelines compress dramatically — often 4–8 weeks.",
-      "The trade-offs: you choose from a catalog of shapes and sizes, transport limits widths to roughly 16 feet, and site access must accommodate a crane and a wide load. Depths are modest. If your design vision is specific, fiberglass will ask you to compromise — and honest builders will say so before you sign.",
-      "## The Lubbock factor",
-      "Our region adds its own considerations. Expansive soils make structural engineering non-negotiable for concrete — steel schedules and pier design should be engineered, not rule-of-thumb. For fiberglass, proper backfill material and compaction matter enormously on caliche and clay; a cheap backfill job is how shells shift. Wind-driven dust means both types benefit from good circulation design and automation, and our temperature swings make a heater or chiller a near-universal recommendation regardless of shell type.",
-      "## How we advise clients",
-      "In consultation, the question is never 'which is better' but 'which is better for this yard, this design, this budget, this calendar.' Compact lots with HOA constraints often point to fiberglass. Architectural homes, sloped sites, infinity edges, and integrated outdoor rooms point to concrete. Renovations are their own conversation entirely.",
-    ],
-  },
-  {
     slug: "pool-timeline",
     title: "From First Sketch to First Swim: A Realistic Timeline",
     excerpt:
@@ -92,12 +66,12 @@ export const articles: Article[] = [
       "## Permits and preparation: 2–6 weeks",
       "The City of Lubbock and surrounding jurisdictions require permits for pool construction, with barrier and fencing requirements reviewed as part of the process. HOA architectural committees run on their own calendars — monthly meetings are common. Utility locates, easement verification, and any required engineering happen here too. None of it is glamorous; all of it is necessary. We manage this phase for you, but no builder controls a permitting office's calendar.",
       "## Construction: 6–20 weeks",
-      "A fiberglass project can swim in as little as 4–8 weeks of on-site work. A concrete pool typically runs 10–16 weeks; a full outdoor-living environment with structures and kitchens runs 16–24. The sequence is excavation, steel, plumbing, shotcrete, cure time, tile and coping, decking, equipment, interior finish, fill, and startup.",
+      "A concrete pool typically runs 10–16 weeks of on-site work; a full outdoor-living environment with structures and kitchens runs 16–24. The sequence is excavation, steel, plumbing, shotcrete, cure time, tile and coping, decking, equipment, interior finish, fill, and startup.",
       "Expect disruption. There will be a hole in your yard, trucks on your street, dust, and days when weather or inspections pause work. A good builder communicates schedule changes before you have to ask. We send weekly photo updates and you always know what happens next and who is responsible for it.",
       "## Startup and orientation: 1–2 weeks",
       "Filling, water chemistry balancing, equipment commissioning, and a full orientation session — we walk your system with you, label everything, and make sure you can run it confidently. Our 7-year pool warranty and 48-hour warranty-response commitment apply from day one, and seasonal care continues from there.",
       "## The honest total",
-      "From first consultation to first swim, plan on 4–9 months for a custom concrete environment, and 2–4 months for a fiberglass installation. Anyone promising dramatically faster on a custom build is either simplifying the truth or planning to disappoint you — usually at the design or permitting stage, quietly.",
+      "From first consultation to first swim, plan on 4–9 months for a custom concrete environment. Anyone promising dramatically faster on a custom build is either simplifying the truth or planning to disappoint you — usually at the design or permitting stage, quietly.",
     ],
   },
 ];
