@@ -56,7 +56,7 @@ export function MemoryStory() {
   }, []);
 
   return (
-    <section className="memory-story" aria-labelledby="memory-story-heading">
+    <section id="backyard-story" className="memory-story" aria-labelledby="memory-story-heading">
       <figure className="memory-story__scene" ref={sceneRef}>
         <img
           ref={imageRef}

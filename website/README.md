@@ -53,7 +53,7 @@ Before launch, replace: proof-strip numbers flagged `placeholder: true`, prototy
 
 ## Imagery
 
-All photography in `public/media/` is AI-generated prototype imagery (Higgsfield), prompted for West Texas architecture. Replace with real Apex project photography file-for-file — filenames are stable and referenced only from `src/data/`. Regenerate with `bash scripts/gen-images.sh` (requires the Higgsfield CLI).
+Photography in `public/media/` is AI-generated prototype imagery, not completed Apex project evidence. The `living-backyard-hero*.webp` images derive from the owner's approved twilight mockup: OpenAI's built-in image editor removed the embedded logo, navigation, headline, buttons, and scroll cue while preserving the architectural composition. The source edit is 1672 × 941; WebP exports are 1672px and 1280px wide. The approved logo remains a separate, unchanged asset. Other concept imagery was generated with Higgsfield for West Texas architecture. Replace concepts with rights-approved Apex photography before launch. The historical `scripts/gen-images.sh` requires the Higgsfield CLI; it does not reproduce the edited hero.
 
 ## Prototype data handling (important)
 

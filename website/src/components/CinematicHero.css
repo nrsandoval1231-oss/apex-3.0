@@ -15,8 +15,7 @@
   z-index: 0;
   display: flex;
   width: 100%;
-  height: 100svh;
-  min-height: 40rem;
+  min-height: max(100svh, 40rem);
   align-items: center;
   overflow: hidden;
 }
@@ -38,7 +37,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 54%;
+  object-position: 70% 54%;
   transform: scale(1.015);
 }
 
@@ -53,7 +52,7 @@
   z-index: 1;
   display: flex;
   width: min(100%, 1440px);
-  height: 100%;
+  min-height: 100svh;
   align-items: center;
   margin-inline: auto;
   padding: clamp(7.5rem, 16vh, 11rem) clamp(1.25rem, 6vw, 5.5rem) clamp(4rem, 9vh, 7rem);
@@ -204,10 +203,10 @@
   .cinematic-hero { align-items: flex-end; }
 
   .cinematic-hero { min-height: 100svh; }
-  .cinematic-hero__stage { position: relative; height: 100svh; min-height: 0; align-items: flex-end; }
+  .cinematic-hero__stage { position: relative; min-height: 100svh; align-items: flex-end; }
 
   .cinematic-hero__image {
-    object-position: 62% center;
+    object-position: 82% center;
   }
 
   .cinematic-hero__shade {
@@ -260,6 +259,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .cinematic-hero { min-height: 100svh; }
+  .cinematic-hero__stage { position: relative; }
   .cinematic-hero__image { transform: none !important; will-change: auto; }
   .cinematic-hero__primary, .cinematic-hero__secondary, .cinematic-hero__primary svg, .cinematic-hero__secondary span { transition: none; }
 }
