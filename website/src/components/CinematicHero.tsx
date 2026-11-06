@@ -25,7 +25,7 @@ export function CinematicHero() {
         }
 
         const bounds = hero.getBoundingClientRect();
-        const mobile = window.matchMedia("(max-width: 640px)").matches;
+        const mobile = window.matchMedia("(max-width: 640px), (max-height: 500px)").matches;
         const travel = mobile ? bounds.height : Math.max(bounds.height - window.innerHeight, window.innerHeight * 0.35);
         const progress = Math.min(1, Math.max(0, -bounds.top / Math.max(travel, 1)));
         const scale = 1.015 + progress * (mobile ? 0.02 : 0.065);
