@@ -107,6 +107,8 @@ async function plannerAndContact(page) {
       const initial = await page.locator('.cinematic-hero__image').evaluate(e => getComputedStyle(e).transform);
       await scrollTo(page, 400); const moved = await page.locator('.cinematic-hero__image').evaluate(e => getComputedStyle(e).transform);
       assert.notEqual(moved, initial);
+      assert(Math.abs(await page.locator('.cinematic-hero').evaluate(e => e.getBoundingClientRect().top) + 400) < 2, 'header scroll styling must not shift page flow');
+      await page.screenshot({ path: path.join(output, `${name}-reveal.png`) });
       for (const [label, selector] of [['transition', '.memory-story'], ['memory', '.memory-story__scene'], ['craft', '.craft-story']]) {
         const y = await page.locator(selector).evaluate((e, offset) => scrollY + e.getBoundingClientRect().top - offset, label === 'transition' ? height * .35 : 85);
         await scrollTo(page, y); await page.screenshot({ path: path.join(output, `${name}-${label}.png`) });
