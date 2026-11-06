@@ -83,28 +83,30 @@ export function OutdoorLivingStory() {
           root.dataset.outdoorMode = "pinned";
           setPinned(true);
 
-          const timeline = gsap.timeline({
+          let timeline: gsap.core.Timeline;
+          const syncChapter = () => {
+            if (!timeline) return;
+            const time = timeline.time();
+            const index = outdoorChapters.reduce((active, chapter, chapterIndex) =>
+              time + 0.001 >= (timeline.labels[chapter.id] ?? Number.POSITIVE_INFINITY) ? chapterIndex : active, 0);
+            const chapter = outdoorChapters[index];
+            const focusedPanel = panels.find((panel) => panel.contains(document.activeElement));
+            if (focusedPanel && focusedPanel !== panels[index]) {
+              root.querySelector<HTMLButtonElement>(`[data-chapter-control="${chapter.id}"]`)?.focus({ preventScroll: true });
+            }
+            root.dataset.activeChapter = chapter.id;
+            setActiveChapter((current) => current === chapter.id ? current : chapter.id);
+          };
+          timeline = gsap.timeline({
             defaults: { ease: "none" },
+            onUpdate: syncChapter,
             scrollTrigger: {
               trigger: root,
               pin: stage,
-              pinSpacing: false,
               start: "top top",
               end: () => `+=${window.innerHeight * 2}`,
               scrub: 0.2,
               invalidateOnRefresh: true,
-              onUpdate: () => {
-                const time = timeline.time();
-                const index = outdoorChapters.reduce((active, chapter, chapterIndex) =>
-                  time >= (timeline.labels[chapter.id] ?? Number.POSITIVE_INFINITY) ? chapterIndex : active, 0);
-                const chapter = outdoorChapters[index];
-                const focusedPanel = panels.find((panel) => panel.contains(document.activeElement));
-                if (focusedPanel && focusedPanel !== panels[index]) {
-                  root.querySelector<HTMLButtonElement>(`[data-chapter-control="${chapter.id}"]`)?.focus({ preventScroll: true });
-                }
-                root.dataset.activeChapter = chapter.id;
-                setActiveChapter((current) => current === chapter.id ? current : chapter.id);
-              },
             },
           });
 
@@ -118,16 +120,16 @@ export function OutdoorLivingStory() {
           timeline.addLabel(outdoorChapters[0].id, 0);
           timeline.to(stageImages[0], { xPercent: -1.1, duration: 0.22 }, 0.73);
           timeline.to(stageImages[1], { xPercent: 0, duration: 0.22 }, 0.73);
-          timeline.to(copyBlocks[0], { autoAlpha: 0, y: -10, duration: 0.22 }, 0.73);
-          timeline.to(copyBlocks[1], { autoAlpha: 1, y: 0, duration: 0.22 }, 0.73);
+          timeline.to(copyBlocks[0], { autoAlpha: 0, y: -10, duration: 0.1 }, 0.73);
+          timeline.to(copyBlocks[1], { autoAlpha: 1, y: 0, duration: 0.1 }, 0.85);
           timeline.to(panels[0], { autoAlpha: 0, duration: 0.22 }, 0.73);
           timeline.to(panels[1], { autoAlpha: 1, duration: 0.22 }, 0.73);
           timeline.addLabel(outdoorChapters[1].id, 0.95);
 
           timeline.to(stageImages[1], { xPercent: -1.1, duration: 0.25 }, 1.7);
           timeline.fromTo(stageImages[2], { scale: 1.06 }, { scale: 1, duration: 0.25 }, 1.7);
-          timeline.to(copyBlocks[1], { autoAlpha: 0, y: -10, duration: 0.25 }, 1.7);
-          timeline.to(copyBlocks[2], { autoAlpha: 1, y: 0, duration: 0.25 }, 1.7);
+          timeline.to(copyBlocks[1], { autoAlpha: 0, y: -10, duration: 0.11 }, 1.7);
+          timeline.to(copyBlocks[2], { autoAlpha: 1, y: 0, duration: 0.12 }, 1.83);
           timeline.to(panels[1], { autoAlpha: 0, duration: 0.25 }, 1.7);
           timeline.to(panels[2], { autoAlpha: 1, duration: 0.25 }, 1.7);
           timeline.addLabel(outdoorChapters[2].id, 1.95);
@@ -191,8 +193,8 @@ export function OutdoorLivingStory() {
     if (trigger) {
       const timeline = trigger.animation as gsap.core.Timeline | undefined;
       const labelTime = timeline?.labels[id] ?? 0;
-      const progress = timeline?.duration() ? labelTime / timeline.duration() : chapterIndex / (outdoorChapters.length - 1);
-      window.scrollTo(0, trigger.start + (trigger.end - trigger.start) * progress);
+      const progress = timeline?.duration() ? (labelTime + 0.05) / timeline.duration() : chapterIndex / (outdoorChapters.length - 1);
+      window.scrollTo({ top: trigger.start + (trigger.end - trigger.start) * progress, behavior: "instant" as ScrollBehavior });
       return;
     }
 
@@ -204,9 +206,9 @@ export function OutdoorLivingStory() {
       id="outdoor-story"
       ref={rootRef}
       className="outdoor-story"
-      data-outdoor-mode="static"
+      data-outdoor-mode={pinned ? "pinned" : "static"}
       data-story-ready="false"
-      data-active-chapter={outdoorChapters[0].id}
+      data-active-chapter={activeChapter}
       aria-label="Outdoor living story"
     >
       <div ref={stageRef} className="outdoor-story__stage">

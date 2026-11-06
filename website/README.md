@@ -9,6 +9,7 @@ Premium, editorial, conversion-focused website for Apex Designer Pools (a divisi
 - React 18 + TypeScript + Vite
 - Tailwind CSS v4 (brand tokens in `src/index.css` `@theme`)
 - React Router v6 (SPA)
+- GSAP core + ScrollTrigger for the single desktop Water / Shade / Gathering chapter sequence; mobile and reduced motion use stacked, static panels.
 - Bebas Neue + Barlow via `@fontsource` (self-hosted, matching apexgetsitdone.com)
 - No backend — see "Prototype data handling" below
 
@@ -48,6 +49,7 @@ All replaceable content lives in `src/data/` — components contain no business 
 | `pricing.ts` | Investment tiers, cost factors, financing copy, pricing FAQs |
 | `planner.ts` | Every planner option, label, and the prototype range logic |
 | `poolTypes.ts` | Concrete / renovation / outdoor-living approach pages |
+| `outdoorStory.ts` | Water / Shade / Gathering chapter copy and owner-approved concept-image references; separate studies, not one completed project |
 
 Before launch, replace: proof-strip numbers flagged `placeholder: true`, prototype testimonials, placeholder team profiles, address/hours/email, and all imagery (see below).
 
