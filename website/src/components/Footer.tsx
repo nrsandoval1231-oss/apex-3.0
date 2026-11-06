@@ -38,7 +38,6 @@ export function Footer() {
             <h2 className="text-sm font-bold uppercase tracking-[0.15em] text-mint mb-4">Pool Design</h2>
             <ul className="space-y-2.5 text-white/75">
               <li><Link className="hover:text-mint transition-colors" to="/pools/concrete">Concrete Pools</Link></li>
-              <li><Link className="hover:text-mint transition-colors" to="/pools/fiberglass">Fiberglass Pools</Link></li>
               <li><Link className="hover:text-mint transition-colors" to="/pools/renovations">Pool Renovations</Link></li>
               <li><Link className="hover:text-mint transition-colors" to="/pools/outdoor-living">Outdoor Living</Link></li>
               <li><Link className="hover:text-mint transition-colors" to="/planner">Design Your Backyard</Link></li>

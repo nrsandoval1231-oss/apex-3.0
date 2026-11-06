@@ -11,7 +11,6 @@ import NotFound from "./NotFound";
 
 const typeMap: Record<string, string | null> = {
   concrete: "Concrete",
-  fiberglass: "Fiberglass",
   renovations: "Renovation",
   "outdoor-living": null,
 };

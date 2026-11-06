@@ -10,14 +10,14 @@ export default function Pools() {
   return (
     <>
       <Seo
-        title="Pool Design Approaches — Concrete, Fiberglass, Renovations | Apex"
-        description="Concrete, fiberglass, renovations, and complete outdoor living — an honest guide to choosing the right approach for your yard, budget, and calendar."
+        title="Pool Design Approaches — Concrete, Renovations & Outdoor Living | Apex"
+        description="Concrete pools, renovations, and complete outdoor living — an honest guide to planning the right approach for your yard, budget, and calendar."
         path="/pools"
       />
       <PageHero
         eyebrow="Pool design"
-        title="Four approaches. One honest conversation."
-        lede="We build concrete and fiberglass, renovate what deserves saving, and design the outdoor environments around all of it. Here's how to think about which is right for you."
+        title="Three approaches. One honest conversation."
+        lede="We build custom concrete pools, renovate what deserves saving, and design the outdoor environments around it all. Here's how to think about which is right for you."
         image="/media/pools/concrete-hero.jpg"
       />
       <Section>
