@@ -101,6 +101,8 @@ export function PlanToReality({
         max="100"
         value={Math.round(inspectedProgress * 100)}
         aria-valuetext={`${Math.round(inspectedProgress * 100)}% concept plan visible`}
+        onFocus={() => setManualProgress((current) => current ?? inspectedProgress)}
+        onPointerDown={() => setManualProgress((current) => current ?? inspectedProgress)}
         onChange={(e) => setManualProgress(Number(e.target.value) / 100)}
         className="min-h-11 w-full accent-apex"
       />
