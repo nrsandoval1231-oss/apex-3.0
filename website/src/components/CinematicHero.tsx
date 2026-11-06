@@ -24,8 +24,8 @@ export function CinematicHero() {
 
         const bounds = hero.getBoundingClientRect();
         const progress = Math.min(1, Math.max(0, -bounds.top / Math.max(bounds.height, 1)));
-        const scale = 1.055 - progress * 0.025;
-        const offset = progress * 16;
+        const scale = 1.025 + progress * 0.03;
+        const offset = progress * 8;
         image.style.transform = `translate3d(0, ${offset}px, 0) scale(${scale})`;
       });
     };
@@ -83,14 +83,16 @@ export function CinematicHero() {
           </p>
           <div className="cinematic-hero__actions">
             <Link className="cinematic-hero__primary" to="/planner">
-              Design My Backyard <span aria-hidden="true">↗</span>
+              Design My Backyard
+              <svg aria-hidden="true" viewBox="0 0 16 16" fill="none">
+                <path d="M4 12 12 4M5 4h7v7" />
+              </svg>
             </Link>
             <Link className="cinematic-hero__secondary" to="/projects">
               Explore projects <span aria-hidden="true">→</span>
             </Link>
           </div>
         </div>
-        <span className="cinematic-hero__index" aria-hidden="true">01 — 04</span>
       </div>
       <div className="cinematic-hero__edge" aria-hidden="true" />
     </section>
