@@ -37,25 +37,31 @@ export function CraftsmanshipStory() {
     if (!section || !frame) return;
 
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (motion.matches) return;
 
     let raf = 0;
     const update = () => {
+      if (motion.matches) {
+        cancelAnimationFrame(raf);
+        frame.style.setProperty("--craft-inset", "0%");
+        return;
+      }
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
-        const rect = section.getBoundingClientRect();
-        const range = Math.max(1, window.innerHeight * 0.7);
+        const rect = frame.getBoundingClientRect();
+        const range = Math.max(1, window.innerHeight * 0.75);
         const progress = Math.min(1, Math.max(0, (window.innerHeight - rect.top) / range));
-        frame.style.setProperty("--craft-width", `${78 + progress * 22}%`);
+        frame.style.setProperty("--craft-inset", `${11 * (1 - progress)}%`);
       });
     };
 
     update();
     window.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update, { passive: true });
+    motion.addEventListener("change", update);
     return () => {
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
+      motion.removeEventListener("change", update);
       cancelAnimationFrame(raf);
     };
   }, []);
