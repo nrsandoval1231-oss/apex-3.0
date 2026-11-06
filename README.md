@@ -13,3 +13,7 @@ The unified operating system for Apex Designer Pools.
 Foundation scaffold. No production workflows or integrations are active.
 
 See `docs/architecture/README.md` and `docs/product/APEX-3.0-MASTER-BLUEPRINT.md` for architectural and product direction. Recovered evidence and reuse decisions are indexed in `docs/audits/legacy-repository-inventory.md`.
+
+## Marketing website
+
+The standalone website is in [website/](website/), imported from saved website commit 92c5f93. It remains separate from the operating-system app and pnpm workspace. To run it: cd website, npm ci, then npm run dev. To validate it: npm run build from website. This import publishes source to GitHub; it does not deploy the website. Prototype content and local-only form handling remain documented in website/README.md.

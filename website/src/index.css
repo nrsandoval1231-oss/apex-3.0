@@ -1,0 +1,276 @@
+@import "tailwindcss";
+
+@theme {
+  /* Source palette verified against apexgetsitdone.com/snapshot/snapshot.css, 2026-11-05. */
+  --color-ink: #212934; /* Apex charcoal */
+  --color-ink-deep: #1c1c1c; /* source --awb-color7 */
+  --color-charcoal: #383838; /* source --awb-color5 */
+  --color-apex: #a1ccca; /* Primary mint from the owner-provided Apex reference */
+  --color-apex-deep: #37635f; /* derived dark mint for readable links and white-on-color hover states */
+  --color-mint: #a1ccca; /* Apex soft mint */
+  --color-mint-soft: #cfe3e2; /* derived lighter mint */
+  --color-canvas: #f8f9fa; /* source --awb-color2 */
+  --color-limestone: #e2e2e2; /* neutral border */
+  --color-sand: #f2f3f5; /* subtle panel */
+  --color-body: #383838; /* source --awb-color5, readable on light surfaces */
+
+  --font-display: "Bebas Neue", "Arial Narrow", sans-serif;
+  --font-sans: "Barlow", Arial, Helvetica, sans-serif;
+
+  --breakpoint-xs: 26rem;
+
+  --shadow-soft: 0 18px 50px -18px rgb(23 29 36 / 0.28);
+  --shadow-card: 0 8px 30px -12px rgb(23 29 36 / 0.18);
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Focus visibility — keyboard users only */
+:focus-visible {
+  outline: 3px solid var(--color-apex);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* Skip link */
+.skip-link {
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  z-index: 100;
+  background: var(--color-ink);
+  color: #fff;
+  padding: 0.75rem 1.25rem;
+  font-weight: 600;
+}
+.skip-link:focus {
+  left: 1rem;
+  top: 1rem;
+}
+
+/* Editorial display type */
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: 0.015em;
+  line-height: 0.96;
+}
+
+.eyebrow {
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-apex-deep);
+}
+.on-dark .eyebrow {
+  color: var(--color-mint);
+}
+
+/* Reveal-on-scroll */
+.reveal {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.28s var(--ease-out-expo),
+    transform 0.28s var(--ease-out-expo);
+}
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reveal:not(.is-visible) {
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* Cinematic image treatment */
+.img-frame {
+  overflow: hidden;
+  background: var(--color-ink-deep);
+}
+.img-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.img-reveal img {
+  transform: scale(1.06);
+  transition: transform 1.4s var(--ease-out-expo);
+}
+.img-frame.is-visible img,
+.is-visible .img-reveal img {
+  transform: scale(1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .img-reveal img {
+    transform: none;
+    transition: none;
+  }
+}
+
+/* Plan-to-reality mask */
+.plan-layer {
+  clip-path: inset(0 calc(100% - var(--plan-progress, 0%) ) 0 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-layer {
+    clip-path: none;
+  }
+}
+
+/* Underline link accent */
+.link-underline {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 2px;
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  transition: background-size 0.35s var(--ease-out-expo);
+  padding-bottom: 2px;
+}
+.link-underline:hover,
+.link-underline:focus-visible {
+  background-size: 100% 2px;
+}
+
+/* Thin horizontal rule with tick */
+.rule {
+  border: 0;
+  height: 1px;
+  background: var(--color-limestone);
+}
+.on-dark .rule {
+  background: rgb(255 255 255 / 0.14);
+}
+
+/* Form controls */
+.field {
+  width: 100%;
+  border: 1px solid var(--color-limestone);
+  background: #fff;
+  color: var(--color-ink);
+  padding: 0.8rem 1rem;
+  border-radius: 4px;
+  font-size: 1rem; /* prevent iOS zoom */
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.field:focus {
+  border-color: var(--color-apex);
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(161 204 202 / 0.25);
+}
+.field[aria-invalid="true"] {
+  border-color: #c0392b;
+  box-shadow: 0 0 0 3px rgb(192 57 43 / 0.15);
+}
+
+/* Selection cards used by the planner */
+.choice-card {
+  border: 1px solid var(--color-limestone);
+  background: #fff;
+  border-radius: 6px;
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s,
+    transform 0.2s var(--ease-out-expo);
+}
+.choice-card:hover {
+  border-color: var(--color-mint);
+  transform: translateY(-2px);
+}
+.choice-card[data-selected="true"] {
+  border-color: var(--color-apex);
+  box-shadow: 0 0 0 2px var(--color-apex) inset;
+}
+
+/* Custom range slider */
+input[type="range"] {
+  accent-color: var(--color-apex);
+}
+
+/* Before/after divider handle */
+.ba-handle {
+  box-shadow: 0 0 0 2px #fff;
+}
+
+/* Subtle caustic light accent (used sparingly, decorative) */
+.caustic {
+  pointer-events: none;
+  background-image: radial-gradient(
+      ellipse 60% 40% at 20% 10%,
+      rgb(161 204 202 / 0.12),
+      transparent 60%
+    ),
+    radial-gradient(ellipse 50% 35% at 85% 25%, rgb(161 204 202 / 0.08), transparent 60%);
+}
+
+/* Prose defaults for article body */
+.prose-apex > p {
+  margin-bottom: 1.25rem;
+  line-height: 1.75;
+  color: var(--color-body);
+}
+.prose-apex > h2 {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  line-height: 1;
+  color: var(--color-ink);
+  margin: 2.5rem 0 1rem;
+  letter-spacing: 0.015em;
+}
+.prose-apex > h3 {
+  font-weight: 700;
+  font-size: 1.2rem;
+  color: var(--color-ink);
+  margin: 2rem 0 0.75rem;
+}
+.prose-apex ul {
+  list-style: disc;
+  padding-left: 1.4rem;
+  margin-bottom: 1.25rem;
+  color: var(--color-body);
+  line-height: 1.7;
+}
+.prose-apex ul li {
+  margin-bottom: 0.4rem;
+}
+.prose-apex strong {
+  color: var(--color-ink);
+}
