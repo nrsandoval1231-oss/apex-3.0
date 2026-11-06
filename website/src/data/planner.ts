@@ -140,7 +140,7 @@ export function projectTypeLabel(id: string) {
 export function recommendedDirection(s: PlannerState): string {
   if (s.projectType === "renovation") return "A renovation-first assessment: structural review, then a re-formed design within your existing footprint.";
   if (s.size === "compact" || s.setting === "courtyard" || s.priorities.includes("Small-yard optimization"))
-    return "A compact, design-dense pool — likely a fiberglass shell or small-form concrete — where every square foot earns its place.";
+    return "A compact, design-dense concrete pool where every square foot earns its place.";
   if (s.size === "lap" || s.priorities.includes("Exercise"))
     return "A lap-oriented concrete design with honest dimensions for real swimming, plus heating for shoulder seasons.";
   if (s.projectType === "pool-living" || s.features.some((f) => ["Outdoor kitchen", "Shade structure", "Fire features"].includes(f)))

@@ -11,8 +11,8 @@ export default function Insights() {
   return (
     <>
       <Seo
-        title="Insights — Pool Cost, Materials & Process Guides | Apex"
-        description="Honest guides to pool costs in Lubbock, concrete vs. fiberglass trade-offs, and realistic build timelines. The answers most builders won't put in writing."
+        title="Insights — Pool Cost & Process Guides | Apex"
+        description="Honest guides to pool costs in Lubbock and realistic build timelines. The answers most builders won't put in writing."
         path="/insights"
       />
       <PageHero

@@ -52,7 +52,7 @@ export const locations: Location[] = [
       },
       {
         q: "How long does a pool project take in Lubbock?",
-        a: "Plan on 4–9 months from first consultation to first swim for a custom concrete project, including design and permitting. Fiberglass installations are typically 2–4 months. Weather, HOA calendars, and permitting offices all affect the schedule; we communicate changes weekly.",
+        a: "Plan on 4–9 months from first consultation to first swim for a custom concrete project, including design and permitting. Weather, HOA calendars, and permitting offices all affect the schedule; we communicate changes weekly.",
       },
       {
         q: "Can you build in an established neighborhood with tight access?",

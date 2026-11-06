@@ -6,7 +6,7 @@
  * bands, not quotes.
  */
 
-export type PoolType = "Concrete" | "Fiberglass" | "Renovation";
+export type PoolType = "Concrete" | "Renovation";
 export type YardSize = "Compact" | "Standard" | "Estate";
 export type InvestmentBand = "Essential" | "Outdoor Living" | "Signature";
 
@@ -92,7 +92,7 @@ export const projects: Project[] = [
     timeline: "14 weeks from excavation to first swim",
     planNote:
       "The original concept sketch placed the water wall on the east fence. The site study moved it west — the sound matters most where the evening seating is.",
-    relatedInsights: ["concrete-vs-fiberglass", "pool-cost-lubbock"],
+    relatedInsights: ["pool-cost-lubbock"],
   },
   {
     slug: "caprock-horizon",
@@ -266,62 +266,7 @@ export const projects: Project[] = [
     timeline: "22 weeks from excavation to first swim",
     planNote:
       "Drawn as one drawing with the architect's site plan — the pool was detailed like a room of the house because that's what it is.",
-    relatedInsights: ["concrete-vs-fiberglass", "pool-timeline"],
-  },
-  {
-    slug: "compact-resort",
-    title: "The Compact Resort",
-    location: "Lubbock",
-    locationSlug: "lubbock",
-    poolType: "Fiberglass",
-    style: "Organic contemporary",
-    yardSize: "Compact",
-    band: "Essential",
-    features: ["Tanning ledge", "Automated controls", "Shade structure"],
-    hero: "/media/projects/compact-hero.jpg",
-    heroAlt:
-      "Small fiberglass pool in a new Lubbock subdivision yard, tanning ledge and two loungers in shallow water",
-    gallery: [
-      {
-        src: "/media/projects/compact-hero.jpg",
-        alt: "Compact pool with tanning ledge in a new subdivision backyard",
-      },
-      {
-        src: "/media/projects/compact-detail.jpg",
-        alt: "In-water loungers on the tanning ledge with a shade sail beyond",
-      },
-      {
-        src: "/media/detail-water.jpg",
-        alt: "Clear water over a light gelcoat finish at midday",
-      },
-    ],
-    excerpt:
-      "Proof that a standard subdivision lot doesn't limit the experience — only the square footage.",
-    brief:
-      "A young family in a newer south Lubbock subdivision wanted in on pool ownership without pretending they had an acre. The HOA had rules, the lot had a utility easement, and the budget had a ceiling. What they wanted most was the feeling of the boutique hotel pools they'd loved on trips — shallow water, a place to sit in it, and clean lines.",
-    challenge:
-      "A 28-foot buildable width once the easement and setbacks came off the plat. Access through a single side gate. And an HOA submittal that needed to pass the first time.",
-    solution:
-      "A pre-engineered fiberglass shell with a full-width tanning ledge answered the hotel brief exactly, and the crane set it over the fence in one morning — no weeks of excavation chaos in a tight neighborhood. We handled the HOA package with the manufacturer's drawings and a simple landscape plan. Shade sails on steel posts give relief without the cost of a structure, and the equipment pad hides behind a cedar screen that doubles as the yard's one design flourish.",
-    dimensions: "26′ × 11′ fiberglass shell · 9″ tanning ledge · 4′10″ max depth",
-    materials: [
-      { label: "Shell", value: "Fiberglass, silver-grey gelcoat" },
-      { label: "Coping", value: "Poured concrete cantilever edge" },
-      { label: "Decking", value: "Broom-finish concrete, integral color" },
-      { label: "Shade", value: "Dual shade sails on powder-coated steel posts" },
-    ],
-    scope: [
-      "Fiberglass pool, crane-set",
-      "Cantilevered concrete coping",
-      "Shade sails and cedar equipment screen",
-      "HOA submittal package",
-      "Startup, orientation, and first-season care plan",
-    ],
-    investment: "Prototype range: $85,000 – $115,000",
-    timeline: "6 weeks from excavation to first swim",
-    planNote:
-      "The whole design fit on one sheet — shell, easement line, crane path. Simple jobs deserve the same drawing discipline as big ones.",
-    relatedInsights: ["concrete-vs-fiberglass", "pool-cost-lubbock"],
+    relatedInsights: ["pool-timeline"],
   },
   {
     slug: "garden-lap-pool",
@@ -383,11 +328,11 @@ export const projects: Project[] = [
     },
     planNote:
       "The overlay drawing shows what changed and what stayed: same excavation, new geometry, new life.",
-    relatedInsights: ["pool-timeline", "concrete-vs-fiberglass"],
+    relatedInsights: ["pool-timeline"],
   },
 ];
 
-export const poolTypes: PoolType[] = ["Concrete", "Fiberglass", "Renovation"];
+export const poolTypes: PoolType[] = ["Concrete", "Renovation"];
 export const styles = [...new Set(projects.map((p) => p.style))];
 export const yardSizes: YardSize[] = ["Compact", "Standard", "Estate"];
 export const bands: InvestmentBand[] = ["Essential", "Outdoor Living", "Signature"];
