@@ -95,7 +95,8 @@ export function OutdoorLivingStory() {
               invalidateOnRefresh: true,
               onUpdate: () => {
                 const time = timeline.time();
-                const index = time >= 1.95 ? 2 : time >= 0.95 ? 1 : 0;
+                const index = outdoorChapters.reduce((active, chapter, chapterIndex) =>
+                  time >= (timeline.labels[chapter.id] ?? Number.POSITIVE_INFINITY) ? chapterIndex : active, 0);
                 const chapter = outdoorChapters[index];
                 const focusedPanel = panels.find((panel) => panel.contains(document.activeElement));
                 if (focusedPanel && focusedPanel !== panels[index]) {
@@ -110,24 +111,29 @@ export function OutdoorLivingStory() {
           panels.forEach((panel, index) => {
             const isFirst = index === 0;
             gsap.set(panel, { autoAlpha: isFirst ? 1 : 0 });
-            gsap.set(stageImages[index], { scale: 1, yPercent: 0 });
+            gsap.set(stageImages[index], { scale: index === 2 ? 1.06 : 1, xPercent: index === 1 ? 1 : 0 });
             gsap.set(copyBlocks[index], { autoAlpha: isFirst ? 1 : 0, y: isFirst ? 0 : 12 });
           });
 
           timeline.addLabel(outdoorChapters[0].id, 0);
-          timeline.to(stageImages[0], { scale: 1.045, yPercent: -1.25, duration: 0.75 }, 0);
-          timeline.to(copyBlocks[0], { autoAlpha: 0, y: -10, duration: 0.15 }, 0.8);
-          timeline.to(panels[0], { autoAlpha: 0, duration: 0.12 }, 0.88);
-          timeline.to(panels[1], { autoAlpha: 1, duration: 0.12 }, 0.88);
-          timeline.to(copyBlocks[1], { autoAlpha: 1, y: 0, duration: 0.15 }, 0.95);
-          timeline.addLabel(outdoorChapters[1].id, 1);
-          timeline.to(stageImages[1], { scale: 1.045, yPercent: -1.25, duration: 0.75 }, 1);
-          timeline.to(copyBlocks[1], { autoAlpha: 0, y: -10, duration: 0.15 }, 1.8);
-          timeline.to(panels[1], { autoAlpha: 0, duration: 0.12 }, 1.88);
-          timeline.to(panels[2], { autoAlpha: 1, duration: 0.12 }, 1.88);
-          timeline.to(copyBlocks[2], { autoAlpha: 1, y: 0, duration: 0.15 }, 1.95);
-          timeline.addLabel(outdoorChapters[2].id, 2);
-          timeline.to(stageImages[2], { scale: 1.045, yPercent: -1.25, duration: 0.75 }, 2);
+          timeline.to(stageImages[0], { xPercent: -1.1, duration: 0.22 }, 0.73);
+          timeline.to(stageImages[1], { xPercent: 0, duration: 0.22 }, 0.73);
+          timeline.to(copyBlocks[0], { autoAlpha: 0, y: -10, duration: 0.22 }, 0.73);
+          timeline.to(copyBlocks[1], { autoAlpha: 1, y: 0, duration: 0.22 }, 0.73);
+          timeline.to(panels[0], { autoAlpha: 0, duration: 0.22 }, 0.73);
+          timeline.to(panels[1], { autoAlpha: 1, duration: 0.22 }, 0.73);
+          timeline.addLabel(outdoorChapters[1].id, 0.95);
+
+          timeline.to(stageImages[1], { xPercent: -1.1, duration: 0.25 }, 1.7);
+          timeline.fromTo(stageImages[2], { scale: 1.06 }, { scale: 1, duration: 0.25 }, 1.7);
+          timeline.to(copyBlocks[1], { autoAlpha: 0, y: -10, duration: 0.25 }, 1.7);
+          timeline.to(copyBlocks[2], { autoAlpha: 1, y: 0, duration: 0.25 }, 1.7);
+          timeline.to(panels[1], { autoAlpha: 0, duration: 0.25 }, 1.7);
+          timeline.to(panels[2], { autoAlpha: 1, duration: 0.25 }, 1.7);
+          timeline.addLabel(outdoorChapters[2].id, 1.95);
+
+          // Keep the final composition still while its invitation remains available.
+          timeline.to({}, { duration: 0.75 });
 
           let refreshFrame = 0;
           const onResize = () => {
@@ -183,7 +189,9 @@ export function OutdoorLivingStory() {
     const chapterIndex = outdoorChapters.findIndex((chapter) => chapter.id === id);
 
     if (trigger) {
-      const progress = chapterIndex / (outdoorChapters.length - 1);
+      const timeline = trigger.animation as gsap.core.Timeline | undefined;
+      const labelTime = timeline?.labels[id] ?? 0;
+      const progress = timeline?.duration() ? labelTime / timeline.duration() : chapterIndex / (outdoorChapters.length - 1);
       window.scrollTo(0, trigger.start + (trigger.end - trigger.start) * progress);
       return;
     }
