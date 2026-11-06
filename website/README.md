@@ -94,7 +94,7 @@ Local checkpoint on `master`, based on `a939090`:
 
 Verification: TypeScript/Vite build and `git diff --check` passed. Desktop/mobile layouts were inspected in the browser. Independent review covered the main homepage/reveal implementation; the subsequent bounded logo and palette corrections were checked directly and rebuilt.
 
-This checkpoint is saved locally in Git. Nothing has been pushed or deployed. Prototype imagery, claims, testimonials, address, and backend integration still require launch review. Next action: review the current local experience, then replace or verify prototype content before publication.
+The website checkpoint has been pushed to GitHub and deployed to the review preview below. Prototype imagery, claims, testimonials, address, and backend integration still require launch review. Next action: review the current local experience, then replace or verify prototype content before publication.
 
 ## Cloudflare review preview
 
@@ -105,3 +105,34 @@ This is a standalone static-asset Worker, separate from Apex production and the 
 `public/_headers` sends `X-Robots-Tag: noindex, nofollow, noarchive` on this prototype. Remove or revise that policy only for an approved public launch. The preview is publicly accessible by URL; noindex is not access control. Prototype content and local-only form handling remain unchanged.
 
 Verified November 5, 2026: production build; public HTTPS homepage; planner and project direct routes; exact approved logo asset; noindex headers; rendered homepage in the browser. Deployment version: `5e7ff425-d1d1-4f91-9eb5-c753300737b8`.
+
+## Approved cinematic hero concept — November 5, 2026
+
+Owner approved: “They’ll remember these summers.” The emotional story follows one fictional family through a summer day: anticipation, trust, belonging, and closeness. This is AI concept imagery, not actual Apex customers or completed-project evidence. Preserve the approved logo and mint palette.
+
+Proposed page headline: “They’ll remember these summers.” Supporting line: “Custom pools and outdoor living, designed around your family.” Primary action: “Design My Backyard.” Keep headline/action available immediately; no embedded text in video. Plan for silent autoplay, optional sound, mobile framing, a reduced-motion/slow-connection still, and a final held dusk composition. These hero changes are approved in concept but NOT implemented or deployed.
+
+Approved 20-second storyboard:
+
+| Time | Shot |
+| --- | --- |
+| 0–3s | Morning light ripples across water; child pauses at low pool edge; parent waits close in shallow water. |
+| 3–6s | Child makes a small feet-first jump into the parent’s waiting hands; splash and laughter. |
+| 6–10s | Delighted child safely held by parent; older sibling smiles; intimate water-level details. |
+| 10–14s | Late-afternoon patio gathering; grandparent passes watermelon; family connected, children supervised. |
+| 14–17s | Dusk: parent wraps child in a towel; child rests their head on the parent’s shoulder. |
+| 17–20s | Wider view of the same family beside the illuminated pool; warm house light; hold the final composition. |
+
+Setting: believable West Texas backyard, limestone coping, rectangular custom pool, warm brick home, shaded patio, native grasses. Natural skin tones, blue water, candid gestures, gentle camera movement; no exaggerated color grade. Maintain family identities and pool geography. No running on wet decks, diving, unattended children, or peril.
+
+### ElevenLabs attempt and resume details
+
+ElevenLabs flow: https://elevenlabs.io/app/flows/W0OncnLAX1WhjPo0rhe2
+
+Flow ID: `W0OncnLAX1WhjPo0rhe2`. Configured node: `G6KITO0I1oUIH4IViLQa`, labeled “Apex — They'll remember these summers — preliminary 15s”. Seedance 2.5 was unavailable in the connected region. The available MiniMax H3 node was configured for a condensed first cut: `duration_secs: 15`, `resolution: 768p`, `aspect_ratio: 16:9`. Timing: 0–2s anticipation; 2–5s jump/catch; 5–7s reaction; 7–10s gathering; 10–13s towel embrace; 13–15s held wide shot. This shorter cut was proposed as a preliminary treatment, not a completed 20-second film.
+
+The generation request was rejected for insufficient quota: 911 credits available versus 5,453 required (estimate approximately USD 0.99). NO VIDEO WAS GENERATED. No film has been installed in the website. The existing preview remains unchanged. Owner requested saving progress instead of further generation; do not buy credits or initiate another paid render without renewed direction.
+
+Prompt saved on that node: create a photoreal cinematic family-memory montage with one consistent fictional multigenerational family and location; use the timed shots above; natural pool ambience and restrained warm instrumental music if supported, no narration or dialogue; no text, logos, captions, or watermarks in footage. Younger child wears age-appropriate swimwear and a flotation vest, with parent close and ready for the small jump. Prioritize credible anatomy and affectionate gestures over spectacle. Keep key faces center-right and the left side calm for a later website headline overlay.
+
+Next action when generation is authorized again: inspect the saved node and current quota, obtain a fresh estimate, then render once. Review character consistency, physical interactions, and shot timing before any hero integration. Do not treat queued generation as completed media.
