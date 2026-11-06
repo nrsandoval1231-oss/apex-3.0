@@ -199,6 +199,22 @@ async function stacked(page, mode) {
     assert.equal(await boundaryPage.locator('.pin-spacer').count(), 0, 'height below 640 uses stacked mode');
     await boundaryContext.close();
 
+    // Loading may complete after someone has already started reading a later stacked panel.
+    for (const delayed of ['image', 'font']) {
+      const late = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+      const lp = await late.newPage(); let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      await lp.route(delayed === 'image' ? '**/media/projects/pavilion-hero.jpg' : '**/*.{woff,woff2}', async route => { await gate; await route.continue(); });
+      await lp.goto(base, { waitUntil: 'domcontentloaded' });
+      await lp.locator('[data-chapter="shade"]').waitFor();
+      await lp.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; const panel = document.querySelector('[data-chapter="shade"]'); window.scrollTo(0, scrollY + panel.getBoundingClientRect().top); });
+      release(); await ready(lp, 'static');
+      assert.equal(await lp.locator('.pin-spacer').count(), 0, `late ${delayed} does not replace a scene already being read`);
+      assert.equal(await lp.locator('[data-chapter="shade"]').getAttribute('aria-hidden'), 'false');
+      assert.equal(await lp.locator('[data-chapter="shade"]').evaluate(el => el.inert), false);
+      await late.close();
+    }
+
     for (const [width, height] of [[1024, 640], [1440, 900]]) {
       const enlarged = await browser.newContext({ viewport: { width, height } });
       const ep = await enlarged.newPage(); const cdp = await enlarged.newCDPSession(ep);
