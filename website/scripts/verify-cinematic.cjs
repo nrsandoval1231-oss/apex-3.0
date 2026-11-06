@@ -199,7 +199,16 @@ async function plannerAndContact(page) {
       await p5.goto(base, { waitUntil: 'networkidle' });
       const gap = await p5.locator('.memory-story__scene').evaluate(e => e.querySelector('figcaption').getBoundingClientRect().top - e.querySelector('.memory-story__copy').getBoundingClientRect().bottom);
       assert(gap > 20, '200% text disclosure must follow copy without overlap');
-      assert(await p5.locator('.memory-story__scene').evaluate(e => e.getBoundingClientRect().right <= innerWidth), 'enlarged story stays in viewport'); await enlarged.close();
+      assert(await p5.locator('.memory-story__scene').evaluate(e => e.getBoundingClientRect().right <= innerWidth), 'enlarged story stays in viewport');
+      const escapedText = await p5.locator('.cinematic-hero__title, .memory-story h2, .craft-story h2').evaluateAll(headings => headings.flatMap(heading => {
+        const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT); const outside = [];
+        while (walker.nextNode()) {
+          const range = document.createRange(); range.selectNodeContents(walker.currentNode);
+          for (const rect of range.getClientRects()) if (rect.left < -1 || rect.right > innerWidth + 1) outside.push(walker.currentNode.textContent.trim());
+        }
+        return outside;
+      }));
+      assert.deepEqual(escapedText, [], '200% heading text must remain inside the viewport'); await enlarged.close();
     }
     const landscape = await browser.newContext({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
     const lp = await landscape.newPage(); await lp.goto(base, { waitUntil: 'networkidle' });

@@ -63,6 +63,7 @@
 }
 
 .cinematic-hero__title {
+  overflow-wrap: anywhere;
   max-width: 800px;
   margin: 0;
   color: #fff;
