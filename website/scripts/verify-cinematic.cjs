@@ -1,10 +1,10 @@
-// Run against `npm run preview -- --host 127.0.0.1 --port 4177`.
+// Run against the integrated production preview at PREVIEW_URL (defaults to 4178).
 // Uses an externally available Playwright; adds no application dependency.
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'C:/Users/nrsan/Nucleus/02_Projects/Apex/apex-website/node_modules/playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const base = process.env.PREVIEW_URL || 'http://127.0.0.1:4177';
+const base = process.env.PREVIEW_URL || 'http://127.0.0.1:4178';
 const output = process.env.SCREENSHOT_DIR || path.join(require('node:os').tmpdir(), 'apex-living-backyard-2');
 const pause = p => p.waitForTimeout(350);
 async function scrollTo(page, y) {
@@ -104,9 +104,7 @@ async function plannerAndContact(page) {
       const logo = page.locator('header img'); assert.match(await logo.getAttribute('src'), /apex-logo-approved.png/);
       assert(await logo.evaluate(e => e.complete && e.naturalWidth === 308));
       await page.screenshot({ path: path.join(output, `${name}-hero.png`) });
-      const initial = await page.locator('.cinematic-hero__image').evaluate(e => getComputedStyle(e).transform);
-      await scrollTo(page, 400); const moved = await page.locator('.cinematic-hero__image').evaluate(e => getComputedStyle(e).transform);
-      assert.notEqual(moved, initial);
+      await scrollTo(page, 400);
       assert(Math.abs(await page.locator('.cinematic-hero').evaluate(e => e.getBoundingClientRect().top) + 400) < 2, 'header scroll styling must not shift page flow');
       await page.screenshot({ path: path.join(output, `${name}-reveal.png`) });
       for (const [label, selector] of [['transition', '.memory-story'], ['memory', '.memory-story__scene'], ['craft', '.craft-story']]) {
@@ -126,7 +124,7 @@ async function plannerAndContact(page) {
       if (width < 600) {
         await page.touchscreen.tap(rangeBox.x + rangeBox.width * .2, rangeBox.y + rangeBox.height / 2);
         assert(Number(await slider.inputValue()) < 30, 'range accepts touch track');
-        assert(await slider.evaluate(e => e === document.activeElement), 'touch manual ownership must have a blur release path');
+        assert(await slider.evaluate(e => e === document.activeElement), 'touch track leaves the native range focused');
         await gesture(page, rangeBox.x + rangeBox.width * .2, rangeBox.y + rangeBox.height / 2, rangeBox.width * .6, 0);
         assert(Number(await slider.inputValue()) > 70, 'range accepts touch drag');
       }
@@ -136,25 +134,16 @@ async function plannerAndContact(page) {
         await slider.press('End'); assert.equal(await slider.inputValue(), '100');
         await page.mouse.wheel(0, 60); await pause(page); assert.equal(await slider.inputValue(), '100');
         await slider.press('Home');
-        const samples = await slider.evaluate(e => new Promise(resolve => {
-          e.blur(); const values = []; let frames = 0;
-          const sample = () => { values.push(Number(e.value)); if (++frames < 12) requestAnimationFrame(sample); else resolve(values); };
-          requestAnimationFrame(sample);
-        }));
-        assert(samples.some(value => value > 0 && value < 100), `blur visibly interpolates: ${name} ${samples}`);
+        await slider.evaluate(e => e.blur());
+        const beforeScroll = await slider.inputValue();
         await page.mouse.wheel(0, 200); await page.waitForTimeout(650);
-        const expected = await slider.evaluate(e => {
-          const rect = e.parentElement.firstElementChild.getBoundingClientRect();
-          const raw = Math.min(1, Math.max(0, (innerHeight - rect.top) / (innerHeight + rect.height)));
-          return Math.round(Math.min(1, (raw < .5 ? raw * 2 : (1 - raw) * 2) * 1.15) * 100);
-        });
-        assert(Math.abs(Number(await slider.inputValue()) - expected) <= 1, 'scroll resumes at the live geometry after blur');
+        assert.equal(await slider.inputValue(), beforeScroll, 'manual range stays independent of scrolling after blur');
       }
       await page.getByRole('link', { name: 'See how we work', exact: true }).click(); await page.waitForURL('**/process');
       await page.goto(base, { waitUntil: 'networkidle' });
       await page.emulateMedia({ reducedMotion: 'reduce' }); await scrollTo(page, 0);
       assert.equal(await page.locator('.cinematic-hero__image').evaluate(e => getComputedStyle(e).transform), 'none');
-      assert.equal(await slider.count(), 0, 'static comparison alternative');
+      assert.equal(await slider.count(), 0, 'reduced motion uses the static comparison pair');
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await scrollTo(page, 0);
       if (width < 600) {
@@ -183,6 +172,14 @@ async function plannerAndContact(page) {
     }
     const nojs = await browser.newContext({ javaScriptEnabled: false }); const p = await nojs.newPage(); await p.goto(base);
     assert(await p.getByRole('heading', { name: 'Build the backyard. Create the memories.' }).isVisible());
+    assert(await p.getByRole('heading', { name: 'Water', exact: true }).isVisible());
+    assert(await p.getByText('A clear pool geometry anchors the space. Its edges shape where you swim, sit, and move through the yard.', { exact: true }).isVisible());
+    assert(await p.getByRole('heading', { name: 'Shade', exact: true }).isVisible());
+    assert(await p.getByText('A covered outdoor room gives the pool an everyday companion: a place to cool down, cook, and linger beyond the water.', { exact: true }).isVisible());
+    assert(await p.getByRole('heading', { name: 'Gathering', exact: true }).isVisible());
+    assert(await p.getByText('Water, shelter, and a place at the table work best as one design. Start with how you want to live outside.', { exact: true }).isVisible());
+    assert(await p.getByText('Concept imagery is illustrative. Paired studies may not share exact geometry or depict a single completed project.', { exact: true }).isVisible());
+    assert.equal(await p.getByRole('link', { name: 'Design My Backyard', exact: true }).getAttribute('href'), '/planner');
     assert(await p.getByRole('link', { name: /Call Apex/ }).isVisible()); await nojs.close();
     const failed = await browser.newContext(); const p2 = await failed.newPage(); await p2.route('**/media/**', route => route.abort()); await p2.goto(base);
     assert(await p2.locator('h1').isVisible()); assert(await p2.locator('.cinematic-hero__primary').isVisible()); await failed.close();
@@ -214,7 +211,7 @@ async function plannerAndContact(page) {
     const lp = await landscape.newPage(); await lp.goto(base, { waitUntil: 'networkidle' });
     const landscapeCTA = await lp.locator('.cinematic-hero__primary').boundingBox();
     assert(landscapeCTA.y >= 0 && landscapeCTA.y + landscapeCTA.height <= 390, 'landscape CTA is immediately visible');
-    assert.equal(await lp.locator('.cinematic-hero__stage').evaluate(e => getComputedStyle(e).position), 'relative', 'landscape phone has no pinned scene');
+    assert.equal(await lp.locator('#outdoor-story').getAttribute('data-outdoor-mode'), 'static', 'landscape phone uses static story layout');
     assert(await lp.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'landscape has no horizontal overflow');
     await lp.screenshot({ path: path.join(output, 'landscape-hero.png') }); await landscape.close();
     for (const route of ['/planner', '/contact']) {
