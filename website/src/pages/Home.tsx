@@ -4,13 +4,15 @@ import { site } from "../data/site";
 import { projects } from "../data/projects";
 import { articles } from "../data/articles";
 import { testimonials, processSteps, craftsmanship, regionalNote } from "../data/company";
-import { Reveal } from "../components/Reveal";
+import { Reveal, StaticReveals } from "../components/Reveal";
 import { MediaImage } from "../components/MediaImage";
 import { PlanToReality } from "../components/PlanToReality";
 import { CinematicHero } from "../components/CinematicHero";
 import { MemoryStory, CraftsmanshipStory } from "../components/HomeStory";
+import { OutdoorLivingStory } from "../components/OutdoorLivingStory";
 import { CtaSection } from "../components/CtaSection";
 import { ButtonLink, Eyebrow, Section, SectionHeader, Stat } from "../components/Ui";
+import "./Home.css";
 
 export default function Home() {
   const featured = projects.slice(0, 4);
@@ -44,12 +46,15 @@ export default function Home() {
         jsonLd={localBusinessLd}
       />
 
-      <CinematicHero />
-      <MemoryStory />
-      <CraftsmanshipStory />
+      <StaticReveals>
+        <div className="quiet-home">
+          <CinematicHero />
+          <OutdoorLivingStory />
+          <MemoryStory />
+          <CraftsmanshipStory />
 
       {/* D. PLAN-TO-REALITY SIGNATURE */}
-      <Section dark caustic className="home-plan-story !bg-[#1c1c1c] border-t border-white/[0.06]">
+      <Section dark className="home-plan-story !bg-[#1c1c1c] border-t border-white/[0.06]">
         <div className="grid gap-12 lg:grid-cols-12 lg:items-center">
           <Reveal className="lg:col-span-5">
             <Eyebrow>Design accountability</Eyebrow>
@@ -82,6 +87,7 @@ export default function Home() {
               imageAlt="Illustrative infinity-edge pool at sunset"
               plan="/media/plan-concept.jpg"
               planAlt="Illustrative architectural backyard concept plan"
+              scrollLinked={false}
             />
             <p className="mt-4 max-w-2xl border-l-2 border-mint/60 pl-4 text-sm leading-relaxed text-white/65">
               Concept study and illustrative finished space shown for exploration. These prototype images are separate studies and do not depict the same project or exact geometry.
@@ -215,8 +221,8 @@ export default function Home() {
       <Section>
         <SectionHeader
           eyebrow="Craftsmanship"
-          title="Quality you can see. Quality you can't."
-          lede="Finishes make the first impression. Engineering helps them last."
+          title="Engineering behind the finish."
+          lede="Soil, structure, circulation, and drainage guide the details that help a design last."
         />
         <div className="grid gap-x-12 gap-y-8 md:grid-cols-2 lg:grid-cols-3">
           {craftsmanship.map((c, i) => (
@@ -349,6 +355,8 @@ export default function Home() {
 
       {/* L. FINAL CONSULTATION CLOSE */}
       <CtaSection />
+        </div>
+      </StaticReveals>
     </>
   );
 }

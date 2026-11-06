@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+
+const StaticRevealContext = createContext(false);
+
+/** Keeps a page's content in the normal document flow without reveal observation or motion. */
+export function StaticReveals({ children }: { children: ReactNode }) {
+  return <StaticRevealContext.Provider value>{children}</StaticRevealContext.Provider>;
+}
 
 /** Adds a brief entrance when the element enters the viewport. Content stays visible by default. */
 export function Reveal({
@@ -11,10 +18,12 @@ export function Reveal({
   delay?: number;
   as?: "div" | "section" | "figure" | "li" | "span";
 }) {
+  const staticMode = useContext(StaticRevealContext);
   const ref = useRef<HTMLElement | null>(null);
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
+    if (staticMode) return;
     const el = ref.current;
     if (!el) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -38,7 +47,11 @@ export function Reveal({
     );
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [staticMode]);
+
+  if (staticMode) {
+    return <Tag className={`reveal-static ${className}`}>{children}</Tag>;
+  }
 
   return (
     <Tag
