@@ -163,6 +163,11 @@
 }
 
 @media (max-width: 640px) {
+  .cinematic-hero__visual {
+    bottom: auto;
+    height: 72%;
+  }
+
   .cinematic-hero {
     min-height: calc(100svh - 4rem);
   }
@@ -172,9 +177,12 @@
   }
 
   .cinematic-hero__shade {
-    background:
-      linear-gradient(90deg, rgb(16 23 30 / 0.34), rgb(16 23 30 / 0.1)),
-      linear-gradient(0deg, rgb(14 19 25 / 0.74) 0%, rgb(14 19 25 / 0.42) 38%, rgb(14 19 25 / 0.06) 82%);
+    background: linear-gradient(
+      0deg,
+      var(--color-ink-deep) 0%,
+      rgb(14 19 25 / 0.16) 55%,
+      transparent 85%
+    );
   }
 
   .cinematic-hero__inner {
