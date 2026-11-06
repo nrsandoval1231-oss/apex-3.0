@@ -13,35 +13,48 @@ export function CinematicHero() {
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
+    let isVisible = false;
 
     const paint = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         if (reducedMotion.matches) {
           image.style.transform = "none";
+          image.style.willChange = "auto";
           return;
         }
 
         const bounds = hero.getBoundingClientRect();
         const progress = Math.min(1, Math.max(0, -bounds.top / Math.max(bounds.height, 1)));
-        const scale = 1.025 + progress * 0.03;
-        const offset = progress * 8;
+        const scale = 1.018 + progress * 0.018;
+        const offset = progress * 5;
         image.style.transform = `translate3d(0, ${offset}px, 0) scale(${scale})`;
+        image.style.willChange = "transform";
       });
     };
 
-    if (!reducedMotion.matches) {
-      window.addEventListener("scroll", paint, { passive: true });
-      window.addEventListener("resize", paint);
-      paint();
-    }
+    const observer = new IntersectionObserver(([entry]) => {
+      isVisible = entry.isIntersecting;
+      if (isVisible && !reducedMotion.matches) {
+        window.addEventListener("scroll", paint, { passive: true });
+        window.addEventListener("resize", paint);
+        paint();
+      } else {
+        window.removeEventListener("scroll", paint);
+        window.removeEventListener("resize", paint);
+        cancelAnimationFrame(frame);
+        image.style.willChange = "auto";
+      }
+    });
+    observer.observe(hero);
 
     const onMotionPreferenceChange = (event: MediaQueryListEvent) => {
-      if (event.matches) {
+      if (event.matches || !isVisible) {
         window.removeEventListener("scroll", paint);
         window.removeEventListener("resize", paint);
         cancelAnimationFrame(frame);
         image.style.transform = "none";
+        image.style.willChange = "auto";
       } else {
         window.addEventListener("scroll", paint, { passive: true });
         window.addEventListener("resize", paint);
@@ -52,6 +65,7 @@ export function CinematicHero() {
 
     return () => {
       cancelAnimationFrame(frame);
+      observer.disconnect();
       window.removeEventListener("scroll", paint);
       window.removeEventListener("resize", paint);
       reducedMotion.removeEventListener("change", onMotionPreferenceChange);
@@ -68,13 +82,15 @@ export function CinematicHero() {
           alt=""
           fetchPriority="high"
           decoding="async"
+          onError={(event) => {
+            event.currentTarget.style.display = "none";
+          }}
         />
         <div className="cinematic-hero__shade" />
       </div>
 
       <div className="cinematic-hero__inner">
         <div className="cinematic-hero__copy">
-          <p className="cinematic-hero__eyebrow">Apex Designer Pools · South Plains, Texas</p>
           <h1 id="cinematic-hero-title" className="cinematic-hero__title">
             Build the backyard.<br />Create the memories.
           </h1>
