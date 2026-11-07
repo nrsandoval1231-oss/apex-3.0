@@ -1,24 +1,28 @@
 # ADR-0001: APEX 3.0 Brand Foundation
 
 Date: 2026-11-05  
-Status: Accepted by owner review  
-Supersedes: earlier audit text that lists the forest-green value and typography as unresolved
+Status: Accepted by owner review; updated from the owner-supplied brand kit on 2026-11-06
+
+Supersedes: the earlier forest-green/Cormorant Garamond/Inter application direction and audit text that lists brand values as unresolved
 
 ## Decision
 
-- Deep forest green: `#173F35`.
-- Charcoal: `#383838`.
-- Restrained gold: `#B88F52`.
-- Display typography: Cormorant Garamond with an appropriate serif fallback.
-- Body/interface typography: Inter with system sans-serif fallbacks.
-- Commission a geometric lion brand asset consistent with the luxury architectural direction.
+- Designer Pools primary accent, APEX Blue: `#078CCC`.
+- Concrete Coating division, APEX Gold: `#B58C50`.
+- Design & Renovation division, APEX Aqua: `#A6D0D0`.
+- Charcoal primary background: `#2B2B2B`; Stone: `#6B6B6B`.
+- Light Gray: `#D9D9D9`; Off-white: `#F5F5F5`; White: `#FFFFFF`.
+- Headlines, interface labels, and logo-adjacent typography: Montserrat.
+- Body, paragraphs, and digital copy: Open Sans.
+- Tagline: “APEX GETS IT DONE.”
+- Use the geometric lion and APEX Designer Pools division lockup shown in the supplied brand kit. Keep clear space around the artwork and preserve its proportions.
 
-The existing recovered neutral, spacing, radius and control-height tokens remain valid. Font files are not vendored by this decision; implementation must use properly licensed font delivery and sensible fallbacks.
+The owner supplied the kit image and explicitly requested its integration. The application uses Designer Pools blue; gold and aqua retain their documented division associations rather than replacing the app accent. Derived surface and text tints support contrast without redefining the brand palette. Existing spacing, radius, and control-height tokens remain valid. Fonts are bundled locally through the corresponding Fontsource packages with sensible sans-serif fallbacks.
 
-## Geometric lion acceptance gate
+## Artwork source and limitation
 
-“Commission geometric lion” does not mean an approved production asset already exists. Before brand implementation, the owner must approve delivered vector artwork, clear-space and minimum-size rules, and monochrome/reversed variants. No substitute lion was generated or imported.
+`apps/web/public/brand/apex-brand-kit.jpg` preserves the owner-supplied sheet. The application displays the Designer Pools lockup directly from that raster source, without inventing or generating replacement artwork. A standalone original vector/high-resolution division logo remains desirable for sharper large-format and print use. The earlier aqua legacy logo is not used as the Designer Pools identity.
 
 ## Consequences
 
-`packages/ui/tokens.css` may now define the approved forest color and font-family tokens. Dark operational surfaces, light architectural customer documents, semantic color use and accessibility requirements remain as specified in the blueprint.
+`packages/ui/tokens.css` owns the kit palette and font-family tokens. Dark operational surfaces, semantic status colors, visible focus, accessible contrast, and responsive navigation remain requirements. The historical blueprint's forest-green and serif references are superseded by this decision.

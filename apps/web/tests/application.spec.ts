@@ -1,5 +1,50 @@
 import { expect, test } from "@playwright/test";
 
+test("approved brand kit loads local fonts, division logo, and palette", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(async () => {
+    const heading = getComputedStyle(document.querySelector("h1")!);
+    const body = getComputedStyle(document.body);
+    await Promise.all([
+      document.fonts.load(
+        `${heading.fontWeight} ${heading.fontSize} ${heading.fontFamily}`,
+      ),
+      document.fonts.load(
+        `${body.fontWeight} ${body.fontSize} ${body.fontFamily}`,
+      ),
+    ]);
+    await document.fonts.ready;
+  });
+  await expect(
+    page.getByRole("img", { name: "APEX Designer Pools", exact: true }),
+  ).toBeVisible();
+  const brand = await page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    return {
+      blue: root.getPropertyValue("--brand-blue").trim().toLowerCase(),
+      charcoal: root.getPropertyValue("--brand-charcoal").trim().toLowerCase(),
+      body: getComputedStyle(document.body).fontFamily,
+      background: getComputedStyle(document.body).backgroundColor,
+      heading: getComputedStyle(document.querySelector("h1")!).fontFamily,
+      navigation: getComputedStyle(document.querySelector("nav")!).fontFamily,
+      bodyLoaded: document.fonts.check('14px "Open Sans"'),
+      headingLoaded: document.fonts.check("500 32px Montserrat"),
+    };
+  });
+  expect(brand.blue).toBe("#078ccc");
+  expect(brand.charcoal).toBe("#2b2b2b");
+  expect(brand.background).toBe("rgb(43, 43, 43)");
+  expect(brand.body).toContain("Open Sans");
+  expect(brand.heading).toContain("Montserrat");
+  expect(brand.navigation).toContain("Montserrat");
+  expect(brand.bodyLoaded && brand.headingLoaded).toBe(true);
+  const artwork = await page.request.get("/brand/apex-brand-kit.jpg");
+  expect(artwork.ok()).toBe(true);
+  expect(artwork.headers()["content-type"]).toContain("image/jpeg");
+});
+
 test("primary destinations, demonstration disclosure and responsive layout", async ({
   page,
 }, testInfo) => {
@@ -30,11 +75,14 @@ test("primary destinations, demonstration disclosure and responsive layout", asy
     await expect(
       page.getByText("DEMONSTRATION MODE", { exact: false }),
     ).toBeVisible();
+    const dimensions = await page.evaluate(() => ({
+      document: document.documentElement.scrollWidth,
+      viewport: window.innerWidth,
+    }));
     expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth,
-      ),
-    ).toBe(true);
+      dimensions.document,
+      `${route} fits ${dimensions.viewport}px`,
+    ).toBeLessThanOrEqual(dimensions.viewport);
     const navigation = page.getByRole("navigation", {
       name:
         testInfo.project.name === "1440px"
@@ -72,6 +120,11 @@ test("opportunity search, combined filters, empty state, sorting and detail", as
     page.getByRole("link", { name: /Hill Country Lap Pool/ }),
   ).toHaveCount(0);
   await page.getByLabel("Stage", { exact: true }).selectOption("Estimate");
+  expect(
+    await page
+      .getByLabel("Stage", { exact: true })
+      .evaluate((element) => getComputedStyle(element).fontFamily),
+  ).toContain("Montserrat");
   await expect(
     page.getByRole("heading", { name: "No opportunities match" }),
   ).toBeVisible();
@@ -189,6 +242,36 @@ test("project filters, detail sections and unknown record handling", async ({
   await expect(page.getByRole("main")).toContainText(
     "Utility locate confirmed",
   );
+  const scheduleLink = page.getByRole("link", {
+    name: "Open this date in Calendar",
+    exact: true,
+  });
+  const contrast = await scheduleLink.evaluate((element) => {
+    const luminance = (color: string) => {
+      const channels = color
+        .match(/[\d.]+/g)!
+        .slice(0, 3)
+        .map(Number)
+        .map((value) => {
+          const channel = value / 255;
+          return channel <= 0.04045
+            ? channel / 12.92
+            : ((channel + 0.055) / 1.055) ** 2.4;
+        });
+      return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+    };
+    const text = luminance(getComputedStyle(element).color);
+    const panel = luminance(
+      getComputedStyle(element.closest(".panel")!).backgroundColor,
+    );
+    return (Math.max(text, panel) + 0.05) / (Math.min(text, panel) + 0.05);
+  });
+  expect(contrast).toBeGreaterThanOrEqual(4.5);
+  expect(
+    await projectTabs.evaluate(
+      (element) => getComputedStyle(element).fontFamily,
+    ),
+  ).toContain("Montserrat");
   await projectTabs
     .getByRole("link", { name: "Documents", exact: true })
     .click();
@@ -214,6 +297,11 @@ test("calendar date navigation, view switching and keyboard event inspection", a
   ).toBeVisible();
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await page.getByRole("button", { name: "Week", exact: true }).click();
+  expect(
+    await page
+      .getByRole("button", { name: "Week", exact: true })
+      .evaluate((element) => getComputedStyle(element).fontFamily),
+  ).toContain("Montserrat");
   await expect(
     page.getByRole("button", { name: "Week", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
@@ -409,11 +497,14 @@ test("calendar follows same-route date changes and browser history", async ({
 });
 
 test("tablet navigation breakpoint does not overflow", async ({ page }) => {
-  await page.setViewportSize({ width: 851, height: 950 });
-  await page.goto("/");
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
+  for (const width of [851, 1000, 1001, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 950 });
+    await page.goto("/");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+      `Header and page fit at ${width}px`,
+    ).toBe(true);
+  }
 });

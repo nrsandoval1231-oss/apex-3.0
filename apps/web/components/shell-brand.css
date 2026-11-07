@@ -1,0 +1,43 @@
+.brand-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 1 220px;
+  min-width: 0;
+  height: 60px;
+  padding: 4px 7px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--brand-charcoal);
+}
+
+.brand-logo-art {
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  height: auto;
+  flex: none;
+  aspect-ratio: 286 / 92;
+}
+
+@media (max-width: 1050px) {
+  .brand-logo {
+    flex-basis: 192px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .brand-logo {
+    flex-basis: 170px;
+    height: 50px;
+    padding: 3px 5px;
+  }
+}
+
+@media (max-width: 390px) {
+  .brand-logo {
+    flex-basis: 156px;
+    height: 46px;
+    padding: 3px 4px;
+  }
+}

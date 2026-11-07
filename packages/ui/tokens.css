@@ -1,26 +1,37 @@
-/* Recovered charcoal/gold/neutral values from
-   apex-operating-system/apps/apex-os/src/design-tokens.css.
-   Gold was sampled from the official Concrete Coating asset in APEX 2.0.
-   Forest and typography approved by owner on 2026-11-05; see ADR-0001.
-   Geometric-lion artwork remains a separate delivery/approval gate. */
 :root {
-  --brand-forest: #173f35;
-  --brand-charcoal: #383838;
-  --brand-gold: #b88f52;
-  --brand-gold-bright: #dfbb85;
-  --font-display: "Cormorant Garamond", Georgia, serif;
-  --font-body: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --ground: #171819;
-  --panel: #222324;
-  --panel-2: #2b2c2d;
-  --rule: #414244;
-  --rule-bright: #606163;
-  --ink: #f5f3ef;
-  --ink-2: #c1bdb6;
-  --ink-3: #aaa59e;
-  --focus-ring: #f1ce98;
-  --space-1: 4px; --space-2: 8px; --space-3: 12px;
-  --space-4: 16px; --space-5: 24px; --space-6: 28px;
-  --radius-control: 5px; --radius-panel: 10px; --radius-pill: 28px;
-  --control-height: 48px; --shell-width: 1440px;
+  --brand-blue: #078ccc;
+  --brand-aqua: #a6d0d0;
+  --brand-gold: #b58c50;
+  --brand-charcoal: #2b2b2b;
+  --brand-stone: #6b6b6b;
+  --brand-light-gray: #d9d9d9;
+  --brand-off-white: #f5f5f5;
+  --brand-white: #ffffff;
+  --brand-accent: var(--brand-blue);
+  --accent-ink: #111111;
+  --accent-muted: #8bc9e1;
+
+  --font-display: "Montserrat", Arial, sans-serif;
+  --font-ui: "Montserrat", Arial, sans-serif;
+  --font-body: "Open Sans", Arial, sans-serif;
+  --ground: var(--brand-charcoal);
+  --panel: #333333;
+  --panel-2: #3a3a3a;
+  --rule: #4b4b4b;
+  --rule-bright: #6b6b6b;
+  --ink: var(--brand-off-white);
+  --ink-2: #d9d9d9;
+  --ink-3: #b8b8b8;
+  --focus-ring: var(--brand-aqua);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 28px;
+  --radius-control: 5px;
+  --radius-panel: 10px;
+  --radius-pill: 28px;
+  --control-height: 48px;
+  --shell-width: 1440px;
 }
