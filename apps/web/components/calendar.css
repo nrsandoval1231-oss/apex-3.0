@@ -34,8 +34,8 @@
 .icon-button {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border: 1px solid var(--rule);
   border-radius: var(--radius-control);
   background: transparent;
@@ -87,9 +87,9 @@
   color: var(--ink);
 }
 .calendar-mode button.selected {
-  background: var(--panel-2);
+  background: color-mix(in srgb, var(--brand-blue) 18%, var(--panel));
   color: var(--ink);
-  box-shadow: 0 1px 3px #0005;
+  box-shadow: inset 0 0 0 1px var(--brand-blue);
 }
 .calendar-board {
   padding: 0 24px;
@@ -135,8 +135,8 @@
   color: var(--ink-3);
 }
 .calendar-day.is-selected {
-  background: color-mix(in srgb, var(--brand-forest) 24%, var(--panel));
-  box-shadow: inset 0 0 0 1px var(--brand-forest);
+  background: color-mix(in srgb, var(--brand-blue) 16%, var(--panel));
+  box-shadow: inset 0 0 0 1px var(--brand-blue);
 }
 .calendar-day.is-today .calendar-date-number {
   display: grid;
@@ -144,8 +144,8 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--brand-gold);
-  color: #191918;
+  background: var(--brand-blue);
+  color: var(--accent-ink);
   font-weight: 700;
 }
 .calendar-date {
@@ -166,7 +166,7 @@
   font-variant-numeric: tabular-nums;
 }
 .today-label {
-  color: var(--brand-gold-bright);
+  color: var(--accent-muted);
   font-size: 10px;
   font-weight: 600;
 }
@@ -193,14 +193,14 @@
   font: inherit;
 }
 .calendar-event.milestone {
-  background: #173f352e;
-  border-color: #356d5a55;
-  color: #b8d5c9;
+  background: color-mix(in srgb, var(--brand-blue) 18%, var(--panel));
+  border-color: color-mix(in srgb, var(--brand-blue) 45%, transparent);
+  color: var(--ink);
 }
 .calendar-event.follow-up {
-  background: #b88f5220;
-  border-color: #b88f5247;
-  color: #e5c99d;
+  background: color-mix(in srgb, var(--brand-aqua) 20%, var(--panel));
+  border-color: color-mix(in srgb, var(--brand-aqua) 55%, transparent);
+  color: var(--ink);
 }
 .calendar-event:hover {
   border-color: currentColor;
@@ -240,7 +240,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  color: var(--brand-gold-bright);
+  color: var(--accent-muted);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -280,10 +280,10 @@
   width: 3px;
   height: 30px;
   border-radius: 3px;
-  background: var(--brand-gold);
+  background: var(--brand-aqua);
 }
 .agenda-marker.milestone {
-  background: #6eaa90;
+  background: var(--brand-blue);
 }
 .agenda-event-time {
   display: flex;
@@ -320,7 +320,7 @@
 }
 .agenda-event:hover .agenda-arrow {
   transform: translateX(3px);
-  color: var(--brand-gold-bright);
+  color: var(--accent-muted);
 }
 .calendar-empty {
   display: grid;
@@ -357,7 +357,7 @@
   font-size: 11px;
 }
 .summary-separator {
-  color: var(--brand-gold);
+  color: var(--brand-blue);
 }
 .event-dialog {
   position: fixed;
@@ -386,15 +386,15 @@
   text-transform: uppercase;
 }
 .event-kind-label.milestone {
-  color: #9bc4ae;
+  color: var(--accent-muted);
 }
 .event-kind-label.follow-up {
-  color: var(--brand-gold-bright);
+  color: var(--brand-aqua);
 }
 .event-dialog-title {
   margin: 0 0 9px;
   font-family: var(--font-display);
-  font-size: 29px;
+  font-size: clamp(22px, 7vw, 29px);
   font-weight: 500;
   line-height: 1.1;
 }
@@ -447,6 +447,7 @@
 @media (max-width: 760px) {
   .calendar-toolbar {
     align-items: flex-start;
+    gap: 10px;
     padding: 16px 14px;
   }
   .calendar-range {
@@ -455,7 +456,7 @@
     gap: 11px;
   }
   .calendar-range h2 {
-    font-size: 26px;
+    font-size: clamp(18px, 5vw, 22px);
   }
   .calendar-board {
     padding: 0 10px;
@@ -501,10 +502,10 @@
     font-size: 0;
   }
   .calendar-event.milestone {
-    background: #6eaa90;
+    background: var(--brand-blue);
   }
   .calendar-event.follow-up {
-    background: var(--brand-gold);
+    background: var(--brand-aqua);
   }
   .calendar-event .event-time,
   .calendar-event .event-title {
@@ -517,7 +518,7 @@
     opacity: 0.56;
   }
   .calendar-day.is-selected {
-    box-shadow: inset 0 0 0 2px var(--brand-forest);
+    box-shadow: inset 0 0 0 2px var(--brand-blue);
   }
   .calendar-board.week-view .calendar-weekdays {
     display: none;
@@ -559,12 +560,12 @@
     font-size: inherit;
   }
   .calendar-board.week-view .calendar-event.milestone {
-    border-color: #356d5a55;
-    background: #173f352e;
+    border-color: color-mix(in srgb, var(--brand-blue) 45%, transparent);
+    background: color-mix(in srgb, var(--brand-blue) 18%, var(--panel));
   }
   .calendar-board.week-view .calendar-event.follow-up {
-    border-color: #b88f5247;
-    background: #b88f5220;
+    border-color: color-mix(in srgb, var(--brand-aqua) 55%, transparent);
+    background: color-mix(in srgb, var(--brand-aqua) 20%, var(--panel));
   }
   .calendar-board.week-view .calendar-event .event-time {
     display: inline;
