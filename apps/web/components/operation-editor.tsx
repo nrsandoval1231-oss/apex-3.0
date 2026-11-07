@@ -21,12 +21,24 @@ type EditorProps =
 export function OperationEditor(props: EditorProps) {
   const { data, mutate } = useOperations();
   const router = useRouter();
-  const { register, handleSubmit, reset } = useForm<Record<string, string>>({
+  const {
+    register,
+    handleSubmit,
+    reset,
+    watch,
+    setValue,
+    formState: { dirtyFields },
+  } = useForm<Record<string, string>>({
     shouldUnregister: true,
   });
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const selectedProject =
+    watch("projectId") ||
+    props.projectId ||
+    (props.record && "projectId" in props.record && props.record.projectId) ||
+    data?.projects[0]?.id;
   if (!data) return null;
   const { kind, record } = props;
   const title = record
@@ -40,7 +52,12 @@ export function OperationEditor(props: EditorProps) {
     <label key={name}>
       {label}
       <input
-        {...register(name)}
+        {...register(name, {
+          onChange:
+            name === "projectId"
+              ? () => setValue("milestoneId", "", { shouldDirty: true })
+              : undefined,
+        })}
         type={type}
         defaultValue={r?.[name] ?? ""}
         maxLength={
@@ -64,7 +81,12 @@ export function OperationEditor(props: EditorProps) {
       <label htmlFor={`edit-${kind}-${name}`}>{label}</label>
       <select
         id={`edit-${kind}-${name}`}
-        {...register(name)}
+        {...register(name, {
+          onChange:
+            name === "projectId"
+              ? () => setValue("milestoneId", "", { shouldDirty: true })
+              : undefined,
+        })}
         defaultValue={r?.[name] ?? (empty ? "" : items[0]?.id)}
         required={!empty}
       >
@@ -81,7 +103,11 @@ export function OperationEditor(props: EditorProps) {
   async function submit(fields: Record<string, string>) {
     setError("");
     setPending(true);
-    const value: Record<string, unknown> = { ...fields };
+    const value: Record<string, unknown> = record
+      ? Object.fromEntries(
+          Object.entries(fields).filter(([key]) => dirtyFields[key]),
+        )
+      : { ...fields };
     for (const key of [
       "customerId",
       "managerId",
@@ -95,7 +121,7 @@ export function OperationEditor(props: EditorProps) {
       "plannedDate",
     ])
       if (key in value && value[key] === "") value[key] = null;
-    if (kind !== "project" && props.projectId)
+    if (!record && kind !== "project" && props.projectId)
       value.projectId = props.projectId;
     try {
       const saved = await mutate(
@@ -117,7 +143,16 @@ export function OperationEditor(props: EditorProps) {
       open={open}
       onOpenChange={(value) => {
         if (!pending) {
-          reset();
+          reset(
+            value
+              ? Object.fromEntries(
+                  Object.entries(record ?? {}).map(([key, value]) => [
+                    key,
+                    value ?? "",
+                  ]),
+                )
+              : undefined,
+          );
           setOpen(value);
           setError("");
         }
@@ -205,8 +240,7 @@ export function OperationEditor(props: EditorProps) {
                       "milestoneId",
                       "Milestone",
                       data.milestones.filter(
-                        (m) =>
-                          m.projectId === (props.projectId || r?.projectId),
+                        (m) => m.projectId === selectedProject,
                       ),
                       "No milestone",
                     )}

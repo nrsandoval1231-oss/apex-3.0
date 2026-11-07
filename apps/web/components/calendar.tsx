@@ -4,6 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowLeft, ArrowRight, CalendarDays, Clock3, X } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { calendarEvents } from "../lib/operations";
 import { useOperations } from "./operations-provider";
 import { todayKey } from "./operations-views";
 import type { CalendarEvent } from "../lib/calendar";
@@ -60,30 +61,7 @@ export function Calendar({
 }) {
   const { data } = useOperations();
   const currentDate = todayKey();
-  const events: CalendarEvent[] = [
-    ...(data?.tasks ?? [])
-      .filter((t) => t.status !== "complete" && t.dueDate)
-      .map((t) => ({
-        id: t.id,
-        title: t.title,
-        date: t.dueDate!,
-        time: "",
-        kind: "task" as const,
-        recordId: t.id,
-        description: t.description || "Scheduled project task",
-      })),
-    ...(data?.milestones ?? [])
-      .filter((m) => m.status !== "complete" && m.plannedDate)
-      .map((m) => ({
-        id: m.id,
-        title: m.name,
-        date: m.plannedDate!,
-        time: "",
-        kind: "milestone" as const,
-        recordId: m.projectId,
-        description: "Project milestone",
-      })),
-  ];
+  const events = data ? calendarEvents(data) : [];
   const [mode, setMode] = useState<CalendarMode>("month");
   const [cursor, setCursor] = useState(() => parseCalendarDate(initialDate));
   const [selected, setSelected] = useState(initialDate);

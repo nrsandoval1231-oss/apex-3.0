@@ -47,6 +47,8 @@ STUB
 chmod +x "$TEMP_ROOT/stubs/corepack"
 export PATH="$TEMP_ROOT/stubs:$PATH"
 export CI_PNPM_LOG="$TEMP_ROOT/pnpm.log"
+# Database commands are stubbed: this value satisfies the explicit CI prerequisite.
+export DATABASE_URL="postgres://localhost/apex_ci_ref_test"
 
 # A true single-branch clone lacks origin/main. CI must fetch it, then pass the
 # documentation guard after the package-manager commands (which are stubbed).
@@ -60,7 +62,7 @@ if git -C "$TEMP_ROOT/code-only" show-ref --verify --quiet refs/remotes/origin/m
 fi
 (cd "$TEMP_ROOT/code-only" && bash scripts/ci.sh)
 git -C "$TEMP_ROOT/code-only" show-ref --verify --quiet refs/remotes/origin/main
-if [[ "$(wc -l <"$CI_PNPM_LOG")" -ne 4 ]] || grep -Fq 'baseline=MISSING' "$CI_PNPM_LOG"; then
+if [[ "$(wc -l <"$CI_PNPM_LOG")" -ne 5 ]] || grep -Fq 'baseline=MISSING' "$CI_PNPM_LOG"; then
   echo "CI did not run all checks after resolving the documentation base" >&2
   exit 1
 fi
@@ -99,7 +101,7 @@ if (cd "$TEMP_ROOT/docs-change" && bash scripts/ci.sh); then
   exit 1
 fi
 grep -Fq "pnpm install --frozen-lockfile" "$CI_PNPM_LOG"
-if [[ "$(wc -l <"$CI_PNPM_LOG")" -ne 4 ]] || grep -Fq 'baseline=MISSING' "$CI_PNPM_LOG"; then
+if [[ "$(wc -l <"$CI_PNPM_LOG")" -ne 5 ]] || grep -Fq 'baseline=MISSING' "$CI_PNPM_LOG"; then
   echo "CI did not validate through the documentation guard against origin/main" >&2
   exit 1
 fi
