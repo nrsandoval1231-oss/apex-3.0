@@ -111,7 +111,7 @@
 }
 .record-primary-link:hover {
   text-decoration: underline;
-  text-decoration-color: var(--brand-gold);
+  text-decoration-color: var(--brand-blue);
   text-underline-offset: 4px;
 }
 .record-primary-link span {
@@ -210,7 +210,7 @@
 }
 .record-tabs a[aria-current="page"] {
   color: var(--ink);
-  border-color: var(--brand-gold);
+  border-color: var(--brand-blue);
 }
 .schedule-event {
   display: flex;
@@ -334,6 +334,14 @@
   display: none;
 }
 @media (max-width: 700px) {
+  .records-filter {
+    min-width: 0;
+  }
+  .records-filter select {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
   .records-mobile-sort {
     display: flex;
     align-items: center;

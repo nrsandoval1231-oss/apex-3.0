@@ -7,12 +7,12 @@
   font-size: 0.9rem;
 }
 .project-blockers li::marker {
-  color: var(--brand-gold);
+  color: var(--brand-blue);
 }
 .schedule-calendar-link {
   display: inline-flex;
   margin-top: 8px;
-  color: var(--brand-gold-bright);
+  color: var(--accent-muted);
   font-size: 0.8rem;
   text-underline-offset: 3px;
 }
