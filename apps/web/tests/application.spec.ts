@@ -88,3 +88,97 @@ test("member permissions are reflected in project controls", async ({
     page.getByRole("button", { name: "Create project", exact: true }),
   ).toHaveCount(0);
 });
+
+test("background refresh failures preserve drafts and authentication rejection clears them", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/projects");
+  await page
+    .getByRole("button", { name: "Create project", exact: true })
+    .click();
+  await page
+    .getByLabel("Project name", { exact: true })
+    .fill("Unsaved refresh regression");
+  for (const failure of ["json", "html", "network"]) {
+    await page.route("**/api/operations", (route) =>
+      failure === "network"
+        ? route.abort("failed")
+        : route.fulfill({
+            status: 503,
+            contentType: failure === "json" ? "application/json" : "text/html",
+            body:
+              failure === "json"
+                ? JSON.stringify({ error: "Temporary outage" })
+                : "Unavailable",
+          }),
+    );
+    const failed =
+      failure === "network"
+        ? page.waitForEvent("requestfailed", {
+            predicate: (request) => request.url().endsWith("/api/operations"),
+          })
+        : page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/operations") &&
+              response.status() === 503,
+          );
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await failed;
+    await expect(page.locator(".workspace-refresh-error")).toContainText(
+      "Showing last loaded data",
+    );
+    await expect(page.getByLabel("Project name", { exact: true })).toHaveValue(
+      "Unsaved refresh regression",
+    );
+    await page.unroute("**/api/operations");
+  }
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("button", { name: "Retry workspace refresh", exact: true })
+    .click();
+  await expect(page.locator(".workspace-refresh-error")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Create project", exact: true })
+    .click();
+  await page.route("**/api/operations", (route) =>
+    route.fulfill({
+      status: 401,
+      contentType: "text/plain",
+      body: "Session expired",
+    }),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(
+    page.getByRole("heading", { name: "Welcome to APEX", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("successful sign-out clears cached workspace across tabs during an outage", async ({
+  page,
+}) => {
+  await signIn(page);
+  const other = await page.context().newPage();
+  await other.goto("/");
+  await expect(
+    other.getByRole("heading", { name: "Today", exact: true }),
+  ).toBeVisible();
+  await page
+    .context()
+    .route("**/api/operations", (route) =>
+      route.fulfill({ status: 503, json: { error: "Temporary outage" } }),
+    );
+  await page
+    .getByRole("button", { name: "Open account menu", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Welcome to APEX", exact: true }),
+  ).toBeVisible();
+  await expect(
+    other.getByRole("heading", { name: "Welcome to APEX", exact: true }),
+  ).toBeVisible();
+  expect((await page.request.get("/api/operations")).status()).toBe(401);
+  await other.close();
+});
