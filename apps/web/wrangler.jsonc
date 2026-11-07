@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "apex-3-0",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-07",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // Replace this placeholder with a provisioned Hyperdrive ID before any deployment.
+  // The local connection is a disposable development PostgreSQL database only.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "00000000000000000000000000000000",
+      "localConnectionString": "postgres://apex:apex_local_only@127.0.0.1:5432/apex_dev",
+    },
+  ],
+}

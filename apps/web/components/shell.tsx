@@ -7,7 +7,7 @@ import {
   Menu,
   MoreHorizontal,
   Search,
-  Sparkles,
+  ListChecks,
   Users,
   X,
 } from "lucide-react";
@@ -16,17 +16,18 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { opportunities, projects } from "../lib/demo";
+import { useOperations, WorkspaceGate } from "./operations-provider";
 import { BrandLogo } from "./brand-logo";
 const destinations = [
   { label: "Today", href: "/", icon: LayoutDashboard },
-  { label: "Opportunities", href: "/opportunities", icon: Users },
+  { label: "Tasks", href: "/tasks", icon: ListChecks },
   { label: "Projects", href: "/projects", icon: FolderKanban },
   { label: "Calendar", href: "/calendar", icon: CalendarDays },
   { label: "More", href: "/more", icon: MoreHorizontal },
 ];
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const { data, refresh } = useOperations();
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [navOpen, setNavOpen] = useState(false);
@@ -43,22 +44,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const matches = [
-    ...opportunities.map((record) => ({
-      ...record,
-      href: `/opportunities/${record.id}`,
-      kind: "Opportunity",
-    })),
-    ...projects.map((record) => ({
+  const matches = (data?.projects ?? [])
+    .map((record) => ({
       ...record,
       href: `/projects/${record.id}`,
       kind: "Project",
-    })),
-  ].filter((item) =>
-    `${item.name} ${item.customer} ${item.property}`
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
-  );
+      customer:
+        data?.customers.find((c) => c.id === record.customerId)?.name ?? "",
+    }))
+    .filter((item) =>
+      `${item.name} ${item.customer} ${item.address}`
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+    );
   const current =
     destinations.find((item) => item.href === pathname) ??
     destinations.find(
@@ -100,8 +98,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   Search records
                 </Dialog.Title>
                 <Dialog.Description className="sr-only">
-                  Search fictional demonstration opportunities and projects by
-                  name, customer, or property.
+                  Search your workspace projects by name, customer, or address.
                 </Dialog.Description>
                 <div className="search-input-wrap">
                   <Search size={18} />
@@ -109,8 +106,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     autoFocus
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Search opportunities and projects…"
-                    aria-label="Search opportunities and projects"
+                    placeholder="Search projects…"
+                    aria-label="Search projects"
                   />
                   <Dialog.Close asChild>
                     <button aria-label="Close search" className="icon-button">
@@ -145,12 +142,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     ))
                   ) : (
                     <p className="search-empty">
-                      No demonstration records match that search.
+                      No projects match that search.
                     </p>
                   )}
                 </div>
                 <div className="search-foot">
-                  <span>Fictional demo records</span>
+                  <span>Workspace projects</span>
                   <span>ESC to close</span>
                 </div>
               </Dialog.Content>
@@ -162,8 +159,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="account-trigger"
                 aria-label="Open account menu"
               >
-                <span className="avatar">DO</span>
-                <span className="account-name">Demo Owner</span>
+                <span className="avatar">
+                  {data?.currentUser.name.slice(0, 2).toUpperCase() || "AP"}
+                </span>
+                <span className="account-name">
+                  {data?.currentUser.name || "Sign in"}
+                </span>
                 <ChevronDown size={14} />
               </button>
             </DropdownMenu.Trigger>
@@ -174,12 +175,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 sideOffset={8}
               >
                 <div className="menu-user">
-                  <strong>Demo Owner</strong>
-                  <span>Owner · local demonstration</span>
+                  <strong>{data?.currentUser.name || "APEX"}</strong>
+                  <span>{data?.role || "Private workspace"}</span>
                 </div>
                 <DropdownMenu.Separator className="menu-rule" />
                 <div className="menu-note">
-                  <Sparkles size={14} /> No live account is connected.
+                  {data ? (
+                    <DropdownMenu.Item asChild>
+                      <button
+                        onClick={async () => {
+                          await fetch("/api/auth/sign-out", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: "{}",
+                          });
+                          await refresh();
+                        }}
+                      >
+                        Sign out
+                      </button>
+                    </DropdownMenu.Item>
+                  ) : (
+                    "Sign in to access project operations."
+                  )}
                 </div>
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
@@ -229,13 +247,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </div>
       )}
-      <div className="demo-strip">
-        <span className="demo-indicator" /> DEMONSTRATION MODE{" "}
-        <span className="demo-divider">·</span> All records and amounts are
-        fictional
-      </div>
       <main id="main-content" className="main-content" tabIndex={-1}>
-        {children}
+        <WorkspaceGate>{children}</WorkspaceGate>
       </main>
       <nav className="bottom-nav" aria-label="Mobile primary navigation">
         {destinations.map((item) => {

@@ -41,6 +41,11 @@ corepack enable --install-directory "$CI_BIN_DIR"
 export PATH="$CI_BIN_DIR:$PATH"
 
 pnpm install --frozen-lockfile
+if [[ -z "${DATABASE_URL:-}" ]]; then
+  echo "CI: DATABASE_URL must point to a disposable local PostgreSQL database for integration checks" >&2
+  exit 1
+fi
+pnpm --filter @apex/web db:migrate
 pnpm run typecheck
 pnpm run test
 pnpm run build
