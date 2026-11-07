@@ -1,3 +1,7 @@
 # Tests
 
-Unit tests for pricing and geometry; integration tests for persistence and permissions; end-to-end tests for lead-to-project and billing workflows. Add tests alongside real functionality.
+`bash scripts/ci.sh` installs the locked dependencies, requires an explicit local `DATABASE_URL`, applies migrations, checks types, runs Vitest unit/integration tests, builds Next.js, and enforces documentation controls. PostgreSQL integration tests create isolated random tenants and clean up their records. Running Vitest without `DATABASE_URL` explicitly skips persistence tests; a skipped suite is not database verification.
+
+`corepack pnpm --filter @apex/web test:e2e` runs Playwright against a production build at 375, 390, 768, and 1440 pixels. Explicitly seed local fixtures first (see the root README). Tests cover sign-in, customer/project/task/milestone creation, assignment and due dates, Calendar deep links, Today, completion synchronization, member controls, keyboard dialogs, focus restoration, sign-out, navigation, and horizontal overflow. Screenshots are written to Playwright test results; selected before/after images are in `apps/web/tests/screenshots/phase-2/`.
+
+The domain suite also protects pricing/lifecycle/geometry behavior. API integration covers signed sessions, forged cookies and tenant headers, cross-origin writes, roles, cross-tenant reads/mutations/references, date validation, stable completion timestamps, reopening, and atomic activity rollback. Deployment is excluded from these checks: live Cloudflare/Hyperdrive smoke testing remains a controlled pre-production step.

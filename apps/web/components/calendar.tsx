@@ -4,7 +4,10 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowLeft, ArrowRight, CalendarDays, Clock3, X } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { demoToday, events, type DemoEvent } from "../lib/demo";
+import { calendarEvents } from "../lib/operations";
+import { useOperations } from "./operations-provider";
+import { todayKey } from "./operations-views";
+import type { CalendarEvent } from "../lib/calendar";
 import {
   eventsForDate,
   formatCalendarDate,
@@ -39,6 +42,7 @@ const fullCompactDate = new Intl.DateTimeFormat("en-US", {
 });
 
 function timeLabel(time: string) {
+  if (!time) return "All day";
   const [hour, minute] = time.split(":").map(Number);
   return new Intl.DateTimeFormat("en-US", {
     hour: "numeric",
@@ -46,19 +50,22 @@ function timeLabel(time: string) {
   }).format(new Date(2020, 0, 1, hour, minute));
 }
 
-function eventHref(event: DemoEvent) {
+function eventHref(event: CalendarEvent) {
   return getRecordHref(event);
 }
 
 export function Calendar({
-  initialDate = demoToday,
+  initialDate = todayKey(),
 }: {
   initialDate?: string;
 }) {
+  const { data } = useOperations();
+  const currentDate = todayKey();
+  const events = data ? calendarEvents(data) : [];
   const [mode, setMode] = useState<CalendarMode>("month");
   const [cursor, setCursor] = useState(() => parseCalendarDate(initialDate));
   const [selected, setSelected] = useState(initialDate);
-  const [inspected, setInspected] = useState<DemoEvent | null>(null);
+  const [inspected, setInspected] = useState<CalendarEvent | null>(null);
   const openerRef = useRef<HTMLButtonElement | null>(null);
   const grid = mode === "month" ? getMonthGrid(cursor) : getWeekDays(cursor);
   const selectedDate = parseCalendarDate(selected);
@@ -100,9 +107,9 @@ export function Calendar({
   }
 
   function goToday() {
-    const today = parseCalendarDate(demoToday);
+    const today = parseCalendarDate(currentDate);
     setCursor(today);
-    setSelected(demoToday);
+    setSelected(currentDate);
   }
 
   return (
@@ -188,7 +195,7 @@ export function Calendar({
               const key = formatCalendarDate(date);
               const dayEvents = eventsForDate(events, date);
               const inMonth = date.getMonth() === cursor.getMonth();
-              const isToday = key === demoToday;
+              const isToday = key === currentDate;
               return (
                 <div
                   className={`calendar-day ${!inMonth && mode === "month" ? "outside-month" : ""} ${key === selected ? "is-selected" : ""} ${isToday ? "is-today" : ""}`}
@@ -274,7 +281,7 @@ export function Calendar({
                     <small>
                       {event.kind === "milestone"
                         ? "Project milestone"
-                        : "Opportunity follow-up"}
+                        : "Project task"}
                     </small>
                   </span>
                   <ArrowRight size={16} className="agenda-arrow" />
@@ -287,9 +294,7 @@ export function Calendar({
                 <CalendarDays size={19} />
               </span>
               <p>No events scheduled for this day.</p>
-              <span>
-                Choose another date to view its milestones and follow-ups.
-              </span>
+              <span>Choose another date to view its milestones and tasks.</span>
             </div>
           )}
         </aside>
@@ -307,8 +312,8 @@ export function Calendar({
         </span>
         <span className="summary-separator">·</span>
         <span>
-          {visibleEvents.filter((event) => event.kind === "follow-up").length}{" "}
-          opportunity follow-ups
+          {visibleEvents.filter((event) => event.kind === "task").length}{" "}
+          scheduled tasks
         </span>
       </div>
 
@@ -332,7 +337,7 @@ export function Calendar({
                 <span className={`event-kind-label ${inspected.kind}`}>
                   {inspected.kind === "milestone"
                     ? "Project milestone"
-                    : "Opportunity follow-up"}
+                    : "Project task"}
                 </span>
                 <Dialog.Close asChild>
                   <button
@@ -362,9 +367,7 @@ export function Calendar({
                 href={eventHref(inspected)}
                 onClick={() => setInspected(null)}
               >
-                {inspected.kind === "milestone"
-                  ? "Open project"
-                  : "Open opportunity"}{" "}
+                {inspected.kind === "milestone" ? "Open project" : "Open task"}{" "}
                 <ArrowRight size={16} />
               </Link>
             </Dialog.Content>

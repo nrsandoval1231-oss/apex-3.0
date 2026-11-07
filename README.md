@@ -10,6 +10,31 @@ The unified operating system for Apex Designer Pools.
 - Protect customer data, audit financial changes, and test critical calculations.
 
 ## Status
-Foundation scaffold. No production workflows or integrations are active.
+Persisted project operations foundation: authenticated, tenant-scoped projects, tasks, milestones, customer references, activity, Calendar, and Today. PostgreSQL is required; application routes never load demonstration fixtures. Production Cloudflare deployment and live Hyperdrive validation remain outstanding.
 
 See `docs/architecture/README.md` and `docs/product/APEX-3.0-MASTER-BLUEPRINT.md` for architectural and product direction. Recovered evidence and reuse decisions are indexed in `docs/audits/legacy-repository-inventory.md`.
+
+
+## Local development
+
+Use Node 22+ (required by the Cloudflare Wrangler tooling) and the pinned pnpm 9.15.4 through Corepack. Validation used Node 24.22.1. Start disposable PostgreSQL with `docker compose up -d`, then:
+
+```sh
+corepack pnpm install --frozen-lockfile
+export DATABASE_URL='postgres://apex:apex_local_only@127.0.0.1:5432/apex_dev'
+export BETTER_AUTH_URL='http://127.0.0.1:3100'
+export BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
+corepack pnpm --filter @apex/web db:migrate
+APEX_ALLOW_DEV_FIXTURES=1 corepack pnpm --filter @apex/web db:seed
+corepack pnpm --filter @apex/web dev --hostname 127.0.0.1 --port 3100
+```
+
+The seed is opt-in and loopback-only. Local fixture sign-in: `manager@apex.local` / `Apex-local-2026!`. It creates two isolated workspaces for authorization testing; no projects/tasks are preloaded. Production account/workspace provisioning is an administrator operation; public signup is disabled. See [database instructions](packages/database/README.md) for schema and role policy.
+
+## Validation and Cloudflare
+
+With the same local database environment exported, run `bash scripts/ci.sh`. Run `corepack pnpm --filter @apex/web test:e2e` after installing Playwright Chromium. To use a system Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium`. Browser acceptance builds and starts the app on port 3100; stop other servers there first. Browser fixtures must be explicitly seeded before this command.
+
+`corepack pnpm --filter @apex/web build:worker` generates the OpenNext Cloudflare Worker. `preview:worker` runs it locally. To reproduce the Worker acceptance and screenshots, set local `BETTER_AUTH_URL=http://127.0.0.1:3102` and a generated secret in ignored `apps/web/.dev.vars`, start `wrangler dev --local --port 3102` from `apps/web` with `DATABASE_URL` unset, then run `APEX_ALLOW_DEV_FIXTURES=1 corepack pnpm --filter @apex/web test:worker` (set the system Chromium variable if needed). This opt-in test uses the seeded outsider workspace and archives only its previous named smoke fixture. Before a controlled deployment, replace the placeholder Hyperdrive ID in `apps/web/wrangler.jsonc`, configure `BETTER_AUTH_URL` to the HTTPS deployment origin and set `BETTER_AUTH_SECRET` using Wrangler secrets. The production Worker uses `HYPERDRIVE`; do not configure a direct `DATABASE_URL` there. No deployment runs automatically. Live Hyperdrive, secure session cookies, and Sentry must be verified before production use.
+
+This slice supports one workspace membership per user, UTC daily-priority boundaries, date-only deadlines, and the latest 100 activity entries. It does not include account administration, multi-user realtime subscriptions, timed scheduling, or external integrations. Changes synchronize across views and browser tabs in the same session; other users refresh or refocus to load changes.

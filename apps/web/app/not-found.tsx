@@ -6,12 +6,12 @@ export default function NotFound() {
     <div className="state-page">
       <PageHeader
         title="Page not found"
-        description="This destination isn’t available in the demonstration."
+        description="This destination is unavailable."
       />
       <EmptyState
         kind="search"
         title="No matching page"
-        description="The address may be out of date, or the requested demonstration record does not exist."
+        description="The address may be out of date, or the requested record does not exist."
         action={
           <Link href="/" className="button button-secondary">
             <ArrowLeft size={15} /> Return to Today

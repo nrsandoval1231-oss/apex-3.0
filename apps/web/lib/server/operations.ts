@@ -1,0 +1,405 @@
+import { and, eq, desc } from "drizzle-orm";
+import { z } from "zod";
+import * as s from "../../../../packages/database/src/schema";
+import { getDatabase, withDatabase, type Database } from "./db";
+import { getAuth } from "./auth";
+import {
+  projectInput,
+  taskInput,
+  milestoneInput,
+  type Snapshot,
+} from "../operations";
+export class OperationError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+export type Context = {
+  tenantId: string;
+  userId: string;
+  role: "admin" | "manager" | "member";
+};
+export async function authorize(
+  request: Request,
+): Promise<{ db: Database; context: Context }> {
+  if (!request.headers.get("cookie"))
+    throw new OperationError(401, "Sign in to continue");
+  const authSession = await (
+    await getAuth()
+  ).api.getSession({ headers: request.headers });
+  if (!authSession) throw new OperationError(401, "Sign in to continue");
+  const db = await getDatabase();
+  const [membership] = await db
+    .select()
+    .from(s.memberships)
+    .where(eq(s.memberships.userId, authSession.user.id));
+  if (!membership || !["admin", "manager", "member"].includes(membership.role))
+    throw new OperationError(403, "No workspace access has been assigned");
+  return {
+    db,
+    context: {
+      tenantId: membership.tenantId,
+      userId: membership.userId,
+      role: membership.role as Context["role"],
+    },
+  };
+}
+function publicRow<T extends { tenantId: string }>(
+  row: T,
+): Omit<T, "tenantId"> {
+  const { tenantId: _, ...rest } = row;
+  return rest;
+}
+export async function getSnapshot(
+  db: Database,
+  context: Context,
+): Promise<Snapshot> {
+  const tenantId = context.tenantId;
+  const [projects, tasks, milestones, activity, users, customers] =
+    await Promise.all([
+      db.select().from(s.projects).where(eq(s.projects.tenantId, tenantId)),
+      db.select().from(s.tasks).where(eq(s.tasks.tenantId, tenantId)),
+      db.select().from(s.milestones).where(eq(s.milestones.tenantId, tenantId)),
+      db
+        .select()
+        .from(s.activity)
+        .where(eq(s.activity.tenantId, tenantId))
+        .orderBy(desc(s.activity.createdAt))
+        .limit(100),
+      db
+        .select({ id: s.user.id, name: s.user.name, email: s.user.email })
+        .from(s.memberships)
+        .innerJoin(s.user, eq(s.memberships.userId, s.user.id))
+        .where(eq(s.memberships.tenantId, tenantId)),
+      db
+        .select({ id: s.customers.id, name: s.customers.name })
+        .from(s.customers)
+        .where(eq(s.customers.tenantId, tenantId)),
+    ]);
+  const currentUser = users.find((u) => u.id === context.userId);
+  if (!currentUser)
+    throw new OperationError(403, "Workspace membership unavailable");
+  return {
+    projects: projects.map(publicRow),
+    tasks: tasks.map((t) => ({
+      ...publicRow(t),
+      completedAt: t.completedAt?.toISOString() ?? null,
+    })),
+    milestones: milestones.map((m) => ({
+      ...publicRow(m),
+      completedAt: m.completedAt?.toISOString() ?? null,
+    })),
+    activity: activity.map((a) => ({
+      ...publicRow(a),
+      createdAt: a.createdAt.toISOString(),
+    })),
+    users,
+    customers,
+    currentUser,
+    role: context.role,
+  } as Snapshot;
+}
+export type Resource = "projects" | "tasks" | "milestones";
+const uuid = z.string().uuid();
+export async function mutate(
+  db: Database,
+  context: Context,
+  resource: Resource,
+  body: unknown,
+  id?: string,
+) {
+  if (id && !uuid.safeParse(id).success)
+    throw new OperationError(404, "Record not found");
+  if (resource !== "tasks" && context.role === "member")
+    throw new OperationError(
+      403,
+      "A project manager is required for this change",
+    );
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    throw new OperationError(400, "Expected an object");
+  return db.transaction(async (tx) => {
+    const table = s[resource];
+    const existing = id
+      ? (
+          await tx
+            .select()
+            .from(table)
+            .where(and(eq(table.tenantId, context.tenantId), eq(table.id, id)))
+            .for("update")
+        )[0]
+      : undefined;
+    if (id && !existing) throw new OperationError(404, "Record not found");
+    if (
+      existing &&
+      "projectId" in existing &&
+      "projectId" in body &&
+      existing.projectId !== (body as { projectId: unknown }).projectId
+    )
+      throw new OperationError(400, "A record cannot move between projects");
+    const previous = existing ? publicRow(existing) : {};
+    const {
+      id: _id,
+      completedAt: _completedAt,
+      ...editable
+    } = previous as Record<string, unknown>;
+    const schema =
+      resource === "projects"
+        ? projectInput
+        : resource === "tasks"
+          ? taskInput
+          : milestoneInput;
+    const parsed = schema.safeParse({ ...editable, ...body });
+    if (!parsed.success)
+      throw new OperationError(
+        400,
+        parsed.error.issues
+          .map((i) => `${i.path.join(".")}: ${i.message}`)
+          .join("; "),
+      );
+    const data = parsed.data;
+    const owner =
+      "managerId" in data
+        ? data.managerId
+        : "ownerId" in data
+          ? data.ownerId
+          : null;
+    if (
+      owner &&
+      !(
+        await tx
+          .select()
+          .from(s.memberships)
+          .where(
+            and(
+              eq(s.memberships.tenantId, context.tenantId),
+              eq(s.memberships.userId, owner),
+            ),
+          )
+      )[0]
+    )
+      throw new OperationError(400, "Owner must belong to this workspace");
+    if (
+      "customerId" in data &&
+      data.customerId &&
+      !(
+        await tx
+          .select()
+          .from(s.customers)
+          .where(
+            and(
+              eq(s.customers.tenantId, context.tenantId),
+              eq(s.customers.id, data.customerId),
+            ),
+          )
+      )[0]
+    )
+      throw new OperationError(400, "Customer must belong to this workspace");
+    if (
+      "projectId" in data &&
+      !(
+        await tx
+          .select()
+          .from(s.projects)
+          .where(
+            and(
+              eq(s.projects.tenantId, context.tenantId),
+              eq(s.projects.id, data.projectId),
+            ),
+          )
+      )[0]
+    )
+      throw new OperationError(404, "Project not found");
+    if (
+      "milestoneId" in data &&
+      data.milestoneId &&
+      !(
+        await tx
+          .select()
+          .from(s.milestones)
+          .where(
+            and(
+              eq(s.milestones.tenantId, context.tenantId),
+              eq(s.milestones.projectId, data.projectId),
+              eq(s.milestones.id, data.milestoneId),
+            ),
+          )
+      )[0]
+    )
+      throw new OperationError(
+        400,
+        "Milestone must belong to the same project",
+      );
+    const recordId = id ?? crypto.randomUUID();
+    const completed =
+      resource === "projects"
+        ? {}
+        : {
+            completedAt:
+              data.status === "complete"
+                ? (("completedAt" in (existing ?? {})
+                    ? (existing as { completedAt: Date | null }).completedAt
+                    : null) ?? new Date())
+                : null,
+          };
+    if (resource === "projects") {
+      const values = data as typeof s.projects.$inferInsert;
+      if (id)
+        await tx
+          .update(s.projects)
+          .set(values)
+          .where(
+            and(
+              eq(s.projects.id, id),
+              eq(s.projects.tenantId, context.tenantId),
+            ),
+          );
+      else
+        await tx
+          .insert(s.projects)
+          .values({ ...values, id: recordId, tenantId: context.tenantId });
+    } else if (resource === "tasks") {
+      const values = { ...data, ...completed } as typeof s.tasks.$inferInsert;
+      if (id)
+        await tx
+          .update(s.tasks)
+          .set(values)
+          .where(
+            and(eq(s.tasks.id, id), eq(s.tasks.tenantId, context.tenantId)),
+          );
+      else
+        await tx
+          .insert(s.tasks)
+          .values({ ...values, id: recordId, tenantId: context.tenantId });
+    } else {
+      const values = {
+        ...data,
+        ...completed,
+      } as typeof s.milestones.$inferInsert;
+      if (id)
+        await tx
+          .update(s.milestones)
+          .set(values)
+          .where(
+            and(
+              eq(s.milestones.id, id),
+              eq(s.milestones.tenantId, context.tenantId),
+            ),
+          );
+      else
+        await tx
+          .insert(s.milestones)
+          .values({ ...values, id: recordId, tenantId: context.tenantId });
+    }
+    const changed = Object.entries(data)
+      .filter(
+        ([key, value]) =>
+          JSON.stringify(editable[key]) !== JSON.stringify(value),
+      )
+      .map(([key, value]) => `${key}: ${value ?? "cleared"}`);
+    const title = "title" in data ? data.title : data.name;
+    if (!id || changed.length)
+      await tx
+        .insert(s.activity)
+        .values({
+          id: crypto.randomUUID(),
+          tenantId: context.tenantId,
+          projectId: "projectId" in data ? data.projectId : recordId,
+          actorId: context.userId,
+          eventType: `${resource}.${id ? "updated" : "created"}`,
+          summary: `${id ? "Updated" : "Created"} ${resource.slice(0, -1)} “${title}”${id ? ` — ${changed.join("; ")}` : ""}`,
+        });
+    return { id: recordId };
+  });
+}
+async function handleRequest(
+  request: Request,
+  resource?: Resource | "customers",
+  id?: string,
+) {
+  try {
+    if (request.method !== "GET") {
+      const origin = request.headers.get("origin");
+      if (
+        !origin ||
+        origin !== new URL(process.env.BETTER_AUTH_URL ?? request.url).origin
+      )
+        throw new OperationError(403, "Request origin is not allowed");
+    }
+    const { db, context } = await authorize(request);
+    if (!resource)
+      return Response.json(await getSnapshot(db, context), {
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    const contentLength = Number(request.headers.get("content-length") ?? 0);
+    if (contentLength > 32768)
+      throw new OperationError(413, "Request is too large");
+    const raw = await request.text();
+    if (raw.length > 32768)
+      throw new OperationError(413, "Request is too large");
+    let body: unknown;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      throw new OperationError(400, "Invalid JSON");
+    }
+    return Response.json(
+      resource === "customers"
+        ? await createCustomer(db, context, body)
+        : await mutate(db, context, resource, body, id),
+      { status: id ? 200 : 201 },
+    );
+  } catch (error) {
+    if (error instanceof OperationError)
+      return Response.json({ error: error.message }, { status: error.status });
+    console.error(
+      "Operations unavailable",
+      error instanceof Error ? error.message : "unknown",
+    );
+    return Response.json(
+      {
+        error:
+          "Operations are unavailable. Check server configuration and database connectivity.",
+      },
+      { status: 503 },
+    );
+  }
+}
+
+export function handle(
+  request: Request,
+  resource?: Resource | "customers",
+  id?: string,
+) {
+  return withDatabase(() => handleRequest(request, resource, id));
+}
+
+export async function createCustomer(
+  db: Database,
+  context: Context,
+  body: unknown,
+) {
+  if (context.role === "member")
+    throw new OperationError(
+      403,
+      "A project manager is required for this change",
+    );
+  const parsed = z
+    .object({ name: z.string().trim().min(1).max(200) })
+    .strict()
+    .safeParse(body);
+  if (!parsed.success)
+    throw new OperationError(
+      400,
+      "Provide a customer name of 1–200 characters",
+    );
+  const record = {
+    id: crypto.randomUUID(),
+    tenantId: context.tenantId,
+    name: parsed.data.name,
+  };
+  await db.insert(s.customers).values(record);
+  return { id: record.id, name: record.name };
+}

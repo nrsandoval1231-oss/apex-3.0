@@ -81,8 +81,8 @@ export default function MorePage() {
         <div>
           <strong>Modules are being built</strong>
           <p>
-            These capabilities are unavailable in this local demonstration. They
-            will become accessible when implemented.
+            These capabilities are not implemented. They will become accessible
+            when implemented.
           </p>
         </div>
       </section>
