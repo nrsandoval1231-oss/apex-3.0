@@ -10,5 +10,13 @@
     "pg": "^8.23.1",
     "better-auth": "^1.7.18"
   },
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.15.6"
+  }
 }
