@@ -17,6 +17,7 @@ import { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { opportunities, projects } from "../lib/demo";
+import { BrandLogo } from "./brand-logo";
 const destinations = [
   { label: "Today", href: "/", icon: LayoutDashboard },
   { label: "Opportunities", href: "/opportunities", icon: Users },
@@ -70,11 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         Skip to content
       </a>
       <header className="topbar">
-        <Link href="/" className="wordmark" aria-label="APEX home">
-          <span className="wordmark-glyph">A</span>
-          <span>APEX</span>
-          <small>DESIGNER POOLS</small>
-        </Link>
+        <BrandLogo />
         <nav className="desktop-nav" aria-label="Primary navigation">
           {destinations.map((item) => (
             <Link
