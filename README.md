@@ -17,7 +17,7 @@ See `docs/architecture/README.md` and `docs/product/APEX-3.0-MASTER-BLUEPRINT.md
 
 ## Local development
 
-Use Node 20.9+ and the pinned pnpm 9.15.4 through Corepack. Start disposable PostgreSQL with `docker compose up -d`, then:
+Use Node 22+ (required by the Cloudflare Wrangler tooling) and the pinned pnpm 9.15.4 through Corepack. Validation used Node 24.22.1. Start disposable PostgreSQL with `docker compose up -d`, then:
 
 ```sh
 corepack pnpm install --frozen-lockfile
