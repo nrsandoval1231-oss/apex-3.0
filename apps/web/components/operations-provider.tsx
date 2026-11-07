@@ -18,6 +18,7 @@ type OperationsContext = {
   loading: boolean;
   error: string;
   refresh: () => Promise<void>;
+  clearSession: () => void;
   mutate: (
     path: string,
     method: string,
@@ -36,26 +37,40 @@ export function OperationsProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
   const generation = useRef(0);
   const channel = useRef<BroadcastChannel | null>(null);
+  const clearLocalSession = useCallback(() => {
+    ++generation.current;
+    setData(null);
+    setError("Sign in to your workspace.");
+    setLoading(false);
+  }, []);
+  const clearSession = () => {
+    clearLocalSession();
+    channel.current?.postMessage("signed-out");
+  };
   const refresh = useCallback(async () => {
     const request = ++generation.current;
     try {
       const response = await fetch("/api/operations", { cache: "no-store" });
-      const result = await response.json();
       if (request !== generation.current) return;
-      if (!response.ok) {
+      if (response.status === 401 || response.status === 403) {
         setData(null);
         setError(
           response.status === 401
             ? "Sign in to your workspace."
-            : result.error || "Workspace unavailable.",
+            : "Workspace access denied.",
         );
+        return;
+      }
+      const result = await response.json();
+      if (request !== generation.current) return;
+      if (!response.ok) {
+        setError(result?.error || "Workspace unavailable.");
       } else {
         setData(result);
         setError("");
       }
     } catch {
       if (request === generation.current) {
-        setData(null);
         setError("Unable to connect. Check your connection and retry.");
       }
     } finally {
@@ -65,14 +80,17 @@ export function OperationsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refresh();
     channel.current = new BroadcastChannel("apex-operations");
-    channel.current.onmessage = () => void refresh();
+    channel.current.onmessage = (event) => {
+      if (event.data === "signed-out") clearLocalSession();
+      else void refresh();
+    };
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     return () => {
       channel.current?.close();
       window.removeEventListener("focus", onFocus);
     };
-  }, [refresh]);
+  }, [refresh, clearLocalSession]);
   const mutate = async (path: string, method: string, value: unknown) => {
     const response = await fetch(path, {
       method,
@@ -87,7 +105,9 @@ export function OperationsProvider({ children }: { children: ReactNode }) {
     return result;
   };
   return (
-    <Context.Provider value={{ data, loading, error, refresh, mutate }}>
+    <Context.Provider
+      value={{ data, loading, error, refresh, mutate, clearSession }}
+    >
       {children}
     </Context.Provider>
   );
@@ -96,7 +116,22 @@ export function WorkspaceGate({ children }: { children: ReactNode }) {
   const { data, loading, error, refresh } = useOperations();
   if (loading) return <p role="status">Loading workspace…</p>;
   if (!data) return <Login error={error} onSuccess={refresh} />;
-  return <>{children}</>;
+  return (
+    <>
+      {error && (
+        <div
+          className="panel operations-section workspace-refresh-error"
+          role="alert"
+        >
+          <p>Showing last loaded data. {error}</p>
+          <Button onClick={() => void refresh()}>
+            Retry workspace refresh
+          </Button>
+        </div>
+      )}
+      {children}
+    </>
+  );
 }
 function Login({
   error,

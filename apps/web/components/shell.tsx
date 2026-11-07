@@ -27,7 +27,7 @@ const destinations = [
 ];
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { data, refresh } = useOperations();
+  const { data, refresh, clearSession } = useOperations();
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [navOpen, setNavOpen] = useState(false);
@@ -184,12 +184,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <DropdownMenu.Item asChild>
                       <button
                         onClick={async () => {
-                          await fetch("/api/auth/sign-out", {
+                          const response = await fetch("/api/auth/sign-out", {
                             method: "POST",
                             headers: { "Content-Type": "application/json" },
                             body: "{}",
                           });
-                          await refresh();
+                          if (response.ok) clearSession();
+                          else await refresh();
                         }}
                       >
                         Sign out
