@@ -1,16 +1,5 @@
 import { test, expect } from "@playwright/test";
-async function signIn(
-  page: import("@playwright/test").Page,
-  email = "manager@apex.local",
-) {
-  await page.goto("/");
-  await page.getByLabel("Email", { exact: true }).fill(email);
-  await page.getByLabel("Password", { exact: true }).fill("Apex-local-2026!");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Today", exact: true }),
-  ).toBeVisible();
-}
+import { signIn } from "./helpers";
 test("private workspace denies unauthenticated reads and never renders fictional records", async ({
   page,
   request,
@@ -81,7 +70,7 @@ test("keyboard dialogs, search, sign out and responsive navigation", async ({
   await page
     .getByRole("button", { name: "Open account menu", exact: true })
     .click();
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Welcome to APEX" }),
   ).toBeVisible();

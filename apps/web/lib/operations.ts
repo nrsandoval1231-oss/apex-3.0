@@ -192,3 +192,43 @@ export function scheduleFindings(
   }
   return findings;
 }
+
+/** Calendar uses the same active-project boundary as daily schedule findings. */
+export function calendarEvents(
+  snapshot: Pick<Snapshot, "projects" | "tasks" | "milestones">,
+): import("./calendar").CalendarEvent[] {
+  const active = new Set(
+    snapshot.projects
+      .filter((p) => !["complete", "cancelled"].includes(p.status))
+      .map((p) => p.id),
+  );
+  return [
+    ...snapshot.tasks
+      .filter(
+        (t) => active.has(t.projectId) && t.status !== "complete" && t.dueDate,
+      )
+      .map((t) => ({
+        id: t.id,
+        title: t.title,
+        date: t.dueDate!,
+        time: "",
+        kind: "task" as const,
+        recordId: t.id,
+        description: t.description || "Scheduled project task",
+      })),
+    ...snapshot.milestones
+      .filter(
+        (m) =>
+          active.has(m.projectId) && m.status !== "complete" && m.plannedDate,
+      )
+      .map((m) => ({
+        id: m.id,
+        title: m.name,
+        date: m.plannedDate!,
+        time: "",
+        kind: "milestone" as const,
+        recordId: m.projectId,
+        description: "Project milestone",
+      })),
+  ];
+}
