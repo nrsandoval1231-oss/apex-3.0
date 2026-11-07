@@ -15,7 +15,11 @@ export async function getAuth() {
     secret: process.env.BETTER_AUTH_SECRET,
     baseURL: process.env.BETTER_AUTH_URL,
     emailAndPassword: { enabled: true, disableSignUp: true },
-    advanced: { database: { generateId: () => crypto.randomUUID() } },
+    advanced: {
+      database: { generateId: () => crypto.randomUUID() },
+      // Cloudflare owns this header; do not trust a caller-supplied X-Forwarded-For.
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+    },
     session: { expiresIn: 60 * 60 * 24 * 7 },
     trustedOrigins: [process.env.BETTER_AUTH_URL],
   });

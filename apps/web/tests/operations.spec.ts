@@ -110,12 +110,27 @@ test("persisted project, task, calendar and Today stay consistent", async ({
   await page
     .getByRole("link", { name: `Inspection ${suffix}`, exact: true })
     .click();
+  const synchronizedTab = await page.context().newPage();
+  await synchronizedTab.goto("/");
+  await expect(
+    synchronizedTab.getByRole("link", {
+      name: `Inspection ${suffix}`,
+      exact: true,
+    }),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Mark complete", exact: true })
     .click();
   await expect(
     page.getByText("complete", { exact: true }).first(),
   ).toBeVisible();
+  await expect(
+    synchronizedTab.getByRole("link", {
+      name: `Inspection ${suffix}`,
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await synchronizedTab.close();
   await page.goto("/");
   await expect(
     page.getByRole("link", { name: `Inspection ${suffix}`, exact: true }),

@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { Socket } from "node:net";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "../../../../packages/database/src/schema";
@@ -12,6 +13,7 @@ export async function getDatabase() {
   const request = requestDatabase.getStore();
   if (request?.db) return request.db;
   let connectionString = process.env.DATABASE_URL;
+  const usingHyperdrive = !connectionString;
   if (!connectionString) {
     const { getCloudflareContext } = await import("@opennextjs/cloudflare");
     const { env } = await getCloudflareContext({ async: true });
@@ -25,6 +27,9 @@ export async function getDatabase() {
   const pool = request
     ? new Pool({
         connectionString,
+        // Hyperdrive handles upstream TLS. Native nodejs_compat sockets avoid
+        // pg-cloudflare's pending-reader failure during request pool teardown.
+        ...(usingHyperdrive ? { stream: () => new Socket() } : {}),
         max: 5,
         connectionTimeoutMillis: 5000,
         idleTimeoutMillis: 10000,
