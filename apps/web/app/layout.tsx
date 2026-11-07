@@ -9,20 +9,22 @@ import "@fontsource/open-sans/500.css";
 import "@fontsource/open-sans/600.css";
 import "@fontsource/open-sans/700.css";
 import "./globals.css";
+import { OperationsProvider } from "../components/operations-provider";
 import { AppShell } from "../components/shell";
 export const metadata: Metadata = {
   title: {
     default: "APEX 3.0 · Apex Designer Pools",
     template: "%s · APEX 3.0",
   },
-  description:
-    "Apex Designer Pools operational workspace. This environment contains fictional demonstration data.",
+  description: "Apex Designer Pools project operations workspace.",
 };
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body>
-        <AppShell>{children}</AppShell>
+        <OperationsProvider>
+          <AppShell>{children}</AppShell>
+        </OperationsProvider>
       </body>
     </html>
   );

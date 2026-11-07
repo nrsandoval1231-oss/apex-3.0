@@ -1,0 +1,200 @@
+"use client";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type FormEvent,
+} from "react";
+import type { Snapshot } from "../lib/operations";
+import { Button, EmptyState } from "./ui";
+import "./operations.css";
+
+type OperationsContext = {
+  data: Snapshot | null;
+  loading: boolean;
+  error: string;
+  refresh: () => Promise<void>;
+  clearSession: () => void;
+  mutate: (
+    path: string,
+    method: string,
+    value: unknown,
+  ) => Promise<{ id?: string }>;
+};
+const Context = createContext<OperationsContext | null>(null);
+export function useOperations() {
+  const context = useContext(Context);
+  if (!context) throw new Error("Operations provider missing");
+  return context;
+}
+export function OperationsProvider({ children }: { children: ReactNode }) {
+  const [data, setData] = useState<Snapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const generation = useRef(0);
+  const channel = useRef<BroadcastChannel | null>(null);
+  const clearLocalSession = useCallback(() => {
+    ++generation.current;
+    setData(null);
+    setError("Sign in to your workspace.");
+    setLoading(false);
+  }, []);
+  const clearSession = () => {
+    clearLocalSession();
+    channel.current?.postMessage("signed-out");
+  };
+  const refresh = useCallback(async () => {
+    const request = ++generation.current;
+    try {
+      const response = await fetch("/api/operations", { cache: "no-store" });
+      if (request !== generation.current) return;
+      if (response.status === 401 || response.status === 403) {
+        setData(null);
+        setError(
+          response.status === 401
+            ? "Sign in to your workspace."
+            : "Workspace access denied.",
+        );
+        return;
+      }
+      const result = await response.json();
+      if (request !== generation.current) return;
+      if (!response.ok) {
+        setError(result?.error || "Workspace unavailable.");
+      } else {
+        setData(result);
+        setError("");
+      }
+    } catch {
+      if (request === generation.current) {
+        setError("Unable to connect. Check your connection and retry.");
+      }
+    } finally {
+      if (request === generation.current) setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    void refresh();
+    channel.current = new BroadcastChannel("apex-operations");
+    channel.current.onmessage = (event) => {
+      if (event.data === "signed-out") clearLocalSession();
+      else void refresh();
+    };
+    const onFocus = () => void refresh();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      channel.current?.close();
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [refresh, clearLocalSession]);
+  const mutate = async (path: string, method: string, value: unknown) => {
+    const response = await fetch(path, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(value),
+    });
+    const result = await response.json();
+    if (!response.ok)
+      throw new Error(result.error || "Unable to save. Please retry.");
+    await refresh();
+    channel.current?.postMessage("changed");
+    return result;
+  };
+  return (
+    <Context.Provider
+      value={{ data, loading, error, refresh, mutate, clearSession }}
+    >
+      {children}
+    </Context.Provider>
+  );
+}
+export function WorkspaceGate({ children }: { children: ReactNode }) {
+  const { data, loading, error, refresh } = useOperations();
+  if (loading) return <p role="status">Loading workspace…</p>;
+  if (!data) return <Login error={error} onSuccess={refresh} />;
+  return (
+    <>
+      {error && (
+        <div
+          className="panel operations-section workspace-refresh-error"
+          role="alert"
+        >
+          <p>Showing last loaded data. {error}</p>
+          <Button onClick={() => void refresh()}>
+            Retry workspace refresh
+          </Button>
+        </div>
+      )}
+      {children}
+    </>
+  );
+}
+function Login({
+  error,
+  onSuccess,
+}: {
+  error: string;
+  onSuccess: () => Promise<void>;
+}) {
+  const [message, setMessage] = useState("");
+  const [pending, setPending] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setPending(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/auth/sign-in/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: form.get("email"),
+          password: form.get("password"),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "Sign in failed.");
+      await onSuccess();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Sign in failed.");
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <section className="panel login-panel">
+      <h1>Welcome to APEX</h1>
+      <p>Sign in to manage your projects and daily work.</p>
+      <p role="status">{error}</p>
+      <form onSubmit={submit} className="operation-form">
+        <label>
+          Email
+          <input name="email" type="email" autoComplete="username" required />
+        </label>
+        <label>
+          Password
+          <input
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+          />
+        </label>
+        {message && <p role="alert">{message}</p>}
+        <Button variant="primary" disabled={pending}>
+          {pending ? "Signing in…" : "Sign in"}
+        </Button>
+      </form>
+      <EmptyState
+        kind="locked"
+        title="Private workspace"
+        description="Accounts and workspace access are provisioned by your administrator. A database connection and authentication configuration are required."
+      />
+      <Button onClick={() => void onSuccess()}>Retry connection</Button>
+    </section>
+  );
+}

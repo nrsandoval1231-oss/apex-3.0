@@ -5,7 +5,7 @@ export default function Loading() {
       <EmptyState
         kind="loading"
         title="Loading workspace"
-        description="Preparing the current demonstration view."
+        description="Preparing your workspace."
       />
     </div>
   );

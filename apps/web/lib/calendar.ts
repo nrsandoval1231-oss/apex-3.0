@@ -1,4 +1,12 @@
-import type { DemoEvent } from "./demo";
+export type CalendarEvent = {
+  id: string;
+  title: string;
+  date: string;
+  time: string;
+  kind: "milestone" | "task" | "follow-up";
+  recordId: string;
+  description: string;
+};
 
 export type CalendarMode = "month" | "week";
 
@@ -93,7 +101,10 @@ export function shiftCalendarDate(
   return shifted;
 }
 
-export function eventsForDate(events: DemoEvent[], date: Date): DemoEvent[] {
+export function eventsForDate(
+  events: CalendarEvent[],
+  date: Date,
+): CalendarEvent[] {
   const key = formatCalendarDate(date);
   return events
     .filter((event) => event.date === key)
@@ -101,8 +112,9 @@ export function eventsForDate(events: DemoEvent[], date: Date): DemoEvent[] {
 }
 
 export function getRecordHref(
-  event: Pick<DemoEvent, "kind" | "recordId">,
+  event: Pick<CalendarEvent, "kind" | "recordId">,
 ): string {
+  if (event.kind === "task") return `/tasks/${event.recordId}`;
   return event.kind === "milestone"
     ? `/projects/${event.recordId}`
     : `/opportunities/${event.recordId}`;
