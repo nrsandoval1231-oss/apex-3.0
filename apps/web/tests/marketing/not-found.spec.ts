@@ -5,6 +5,12 @@ test("unknown public URLs show a branded accessible 404 without workspace reques
   page,
 }) => {
   const workspaceRequests: string[] = [];
+  const hydrationErrors: string[] = [];
+  page.on("pageerror", (error) => hydrationErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && /hydration|server rendered/i.test(message.text()))
+      hydrationErrors.push(message.text());
+  });
   page.on("request", (request) => {
     if (new URL(request.url()).pathname.startsWith("/api/"))
       workspaceRequests.push(request.url());
@@ -17,6 +23,7 @@ test("unknown public URLs show a branded accessible 404 without workspace reques
   ]) {
     const response = await page.goto(path);
     expect(response?.status()).toBe(404);
+    expect(await response!.text()).toContain('class="marketing-site"');
     await expect(
       page.getByRole("heading", { name: "Page not found", exact: true }),
     ).toBeVisible();
@@ -30,6 +37,7 @@ test("unknown public URLs show a branded accessible 404 without workspace reques
     ).toHaveAttribute("href", "/");
   }
   expect(workspaceRequests).toEqual([]);
+  expect(hydrationErrors).toEqual([]);
   const results = await new AxeBuilder({ page })
     .withTags([
       "wcag2a",
