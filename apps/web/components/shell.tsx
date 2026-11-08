@@ -19,7 +19,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useOperations, WorkspaceGate } from "./operations-provider";
 import { BrandLogo } from "./brand-logo";
 const destinations = [
-  { label: "Today", href: "/", icon: LayoutDashboard },
+  { label: "Today", href: "/today", icon: LayoutDashboard },
   { label: "Tasks", href: "/tasks", icon: ListChecks },
   { label: "Projects", href: "/projects", icon: FolderKanban },
   { label: "Calendar", href: "/calendar", icon: CalendarDays },
@@ -60,7 +60,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const current =
     destinations.find((item) => item.href === pathname) ??
     destinations.find(
-      (item) => pathname.startsWith(item.href) && item.href !== "/",
+      (item) => pathname.startsWith(item.href) && item.href !== "/today",
     ) ??
     destinations[0];
   return (
@@ -231,7 +231,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
       )}
-      {pathname !== "/" && (
+      {pathname !== "/today" && (
         <div className="context-nav">
           <span>{current.label}</span>
           {pathname.startsWith("/projects/") && (

@@ -13,7 +13,7 @@ export default function NotFound() {
         title="No matching page"
         description="The address may be out of date, or the requested record does not exist."
         action={
-          <Link href="/" className="button button-secondary">
+          <Link href="/today" className="button button-secondary">
             <ArrowLeft size={15} /> Return to Today
           </Link>
         }

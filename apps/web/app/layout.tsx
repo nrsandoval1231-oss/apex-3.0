@@ -9,8 +9,7 @@ import "@fontsource/open-sans/500.css";
 import "@fontsource/open-sans/600.css";
 import "@fontsource/open-sans/700.css";
 import "./globals.css";
-import { OperationsProvider } from "../components/operations-provider";
-import { AppShell } from "../components/shell";
+import { SiteBoundary } from "../components/site-boundary";
 export const metadata: Metadata = {
   title: {
     default: "APEX 3.0 · Apex Designer Pools",
@@ -22,9 +21,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body>
-        <OperationsProvider>
-          <AppShell>{children}</AppShell>
-        </OperationsProvider>
+        <SiteBoundary>{children}</SiteBoundary>
       </body>
     </html>
   );

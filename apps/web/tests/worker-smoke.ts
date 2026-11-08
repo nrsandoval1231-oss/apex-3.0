@@ -109,7 +109,7 @@ async function main() {
     for (const width of [390, 768, 1440]) {
       await page.setViewportSize({ width, height: 950 });
       for (const [view, path, title] of [
-        ["today", "/", "Today"],
+        ["today", "/today", "Today"],
         ["project", `/projects/${project.id}`, name],
         ["calendar", `/calendar?date=${today}`, "Calendar"],
       ]) {
@@ -142,7 +142,7 @@ async function main() {
     );
     assert(end.tasks.find((record) => record.id === task.id)?.completedAt);
     assert(end.activity.some((event) => event.eventType === "tasks.updated"));
-    await page.goto(origin + "/");
+    await page.goto(origin + "/today");
     await expect(
       page.getByRole("link", {
         name: "Confirm inspection window",
