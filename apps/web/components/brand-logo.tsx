@@ -4,7 +4,7 @@ import "./shell-brand.css";
 /** Displays the approved Designer Pools logo directly from the supplied brand sheet. */
 export function BrandLogo() {
   return (
-    <Link href="/" className="brand-logo" aria-label="APEX Designer Pools home">
+    <Link href="/today" className="brand-logo" aria-label="APEX Designer Pools home">
       <svg
         className="brand-logo-art"
         viewBox="974 164 286 92"

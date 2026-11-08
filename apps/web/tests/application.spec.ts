@@ -160,7 +160,7 @@ test("successful sign-out clears cached workspace across tabs during an outage",
 }) => {
   await signIn(page);
   const other = await page.context().newPage();
-  await other.goto("/");
+  await other.goto("/today");
   await expect(
     other.getByRole("heading", { name: "Today", exact: true }),
   ).toBeVisible();

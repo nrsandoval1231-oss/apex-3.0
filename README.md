@@ -12,6 +12,8 @@ The unified operating system for Apex Designer Pools.
 ## Status
 Persisted project operations foundation: authenticated, tenant-scoped projects, tasks, milestones, customer references, activity, Calendar, and Today. PostgreSQL is required; application routes never load demonstration fixtures. Production Cloudflare deployment and live Hyperdrive validation remain outstanding.
 
+The public APEX website is served at `/`, with division pages at `/designer-pools`, `/concrete-coating`, and `/design-renovation`. Team members enter the private operations workspace at `/today`. The website uses locally hosted, commercially licensed stock photography; `apps/web/assets/image-manifest.json` centralizes image variants, sources, licenses, and replacement keys. Retained license evidence and original logo provenance are alongside it. The inspiration gallery explicitly identifies stock imagery.
+
 See `docs/architecture/README.md` and `docs/product/APEX-3.0-MASTER-BLUEPRINT.md` for architectural and product direction. Recovered evidence and reuse decisions are indexed in `docs/audits/legacy-repository-inventory.md`.
 
 
@@ -34,6 +36,8 @@ The seed is opt-in and loopback-only. Local fixture sign-in: `manager@apex.local
 ## Validation and Cloudflare
 
 With the same local database environment exported, run `bash scripts/ci.sh`. Run `corepack pnpm --filter @apex/web test:e2e` after installing Playwright Chromium. To use a system Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium`. Browser acceptance builds and starts the app on port 3100; stop other servers there first. Browser fixtures must be explicitly seeded before this command.
+
+Public website acceptance runs with `corepack pnpm --filter @apex/web test:marketing` after installing Playwright Chromium and Firefox. The system Chromium variable above is supported. Set `PLAYWRIGHT_WEBKIT=1` to include WebKit when its runtime is installed. The suite builds and starts the production app, or reuses an existing server with `PLAYWRIGHT_REUSE_SERVER=1`. With a production server running on port 3100, `corepack pnpm --filter @apex/web test:performance` audits the parent and three division pages on mobile and desktop and records results in `apps/web/tests/verification/lighthouse.json`.
 
 `corepack pnpm --filter @apex/web build:worker` generates the OpenNext Cloudflare Worker. `preview:worker` runs it locally. To reproduce the Worker acceptance and screenshots, set local `BETTER_AUTH_URL=http://127.0.0.1:3102` and a generated secret in ignored `apps/web/.dev.vars`, start `wrangler dev --local --port 3102` from `apps/web` with `DATABASE_URL` unset, then run `APEX_ALLOW_DEV_FIXTURES=1 corepack pnpm --filter @apex/web test:worker` (set the system Chromium variable if needed). This opt-in test uses the seeded outsider workspace and archives only its previous named smoke fixture. Before a controlled deployment, replace the placeholder Hyperdrive ID in `apps/web/wrangler.jsonc`, configure `BETTER_AUTH_URL` to the HTTPS deployment origin and set `BETTER_AUTH_SECRET` using Wrangler secrets. The production Worker uses `HYPERDRIVE`; do not configure a direct `DATABASE_URL` there. No deployment runs automatically. Live Hyperdrive, secure session cookies, and Sentry must be verified before production use.
 

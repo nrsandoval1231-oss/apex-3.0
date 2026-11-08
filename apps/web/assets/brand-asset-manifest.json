@@ -1,0 +1,22 @@
+{
+  "repository": "https://github.com/nrsandoval1231-oss/apex-3.0",
+  "sourceCommit": "a33a5b7b3bd79dfe7536ca50b1ac4920d6def36f",
+  "assets": [
+    {
+      "localPath": "/brand/apex-lion.png",
+      "sourcePath": "website/brand-assets/apex-lion.png",
+      "treatment": "Original unchanged PNG. White inverse via CSS filter; official division colors via CSS mask. No mockup extraction or redraw."
+    },
+    {
+      "localPath": "/brand/apex-original-logo.png",
+      "sourcePath": "website/brand-assets/apex-logo.png",
+      "treatment": "Original unchanged PNG. Wordmark displayed through an SVG viewport with white inverse CSS treatment, omitting surrounding panels. No mockup extraction or redraw."
+    }
+  ],
+  "contactVerification": {
+    "source": "https://apexgetsitdone.com/",
+    "verifiedAt": "2026-11-07",
+    "phone": "+18066050502",
+    "email": "travis@apexgetsitdone.com"
+  }
+}

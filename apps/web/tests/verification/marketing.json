@@ -1,0 +1,130 @@
+{
+  "verifiedAt": "2026-11-08T00:02:51.459182+00:00",
+  "clientTimezone": "America/Chicago",
+  "baseRevision": "8f215a3f7dcbaac061a4743dae35e792d45a76fa",
+  "branch": "feat/approved-apex-parent-homepage",
+  "unitAndDatabaseIntegration": {
+    "passed": 37,
+    "skipped": 0,
+    "domain": 12,
+    "web": 25,
+    "realPostgreSQLIntegration": 10,
+    "command": "pnpm run test with local PostgreSQL and test auth configuration"
+  },
+  "operationsBrowserRegression": {
+    "passed": 32,
+    "skipped": 0,
+    "widths": [
+      375,
+      390,
+      768,
+      1440
+    ],
+    "command": "corepack pnpm --filter @apex/web test:e2e"
+  },
+  "marketingBrowserAcceptance": [
+    {
+      "suite": "Chromium and Firefox",
+      "statistics": {
+        "startTime": "2026-11-07T23:58:12.600Z",
+        "duration": 90987.118,
+        "expected": 40,
+        "skipped": 0,
+        "unexpected": 0,
+        "flaky": 0
+      },
+      "projects": [
+        "1440px",
+        "375px",
+        "390px",
+        "768px",
+        "Firefox-desktop"
+      ]
+    },
+    {
+      "suite": "WebKit mobile emulation",
+      "statistics": {
+        "startTime": "2026-11-07T23:59:54.061Z",
+        "duration": 35258.318,
+        "expected": 8,
+        "skipped": 0,
+        "unexpected": 0,
+        "flaky": 0
+      },
+      "projects": [
+        "WebKit-mobile"
+      ]
+    }
+  ],
+  "accessibility": {
+    "tool": "axe-core 4.14.0 / @axe-core/playwright",
+    "tags": [
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa",
+      "wcag22a",
+      "wcag22aa"
+    ],
+    "routes": [
+      "/",
+      "/designer-pools",
+      "/concrete-coating",
+      "/design-renovation",
+      "/inspiration",
+      "/company",
+      "/contact",
+      "/image-credits"
+    ],
+    "violations": 0,
+    "scope": "Automated scans plus keyboard, focus restoration, short landscape menu, same-page anchor, reduced-motion and carousel interaction checks. Not a formal accessibility certification."
+  },
+  "builds": {
+    "typecheck": "passed for all workspace packages",
+    "nextProductionBuild": "passed",
+    "openNextCloudflareWorkerBuild": "passed; .open-next/worker.js generated",
+    "pnpmVersion": "9.15.4",
+    "nodeVersion": "24.22.1",
+    "nextVersion": "15.5.29",
+    "openNextVersion": "1.20.16"
+  },
+  "photography": {
+    "uniqueStockPhotos": 9,
+    "provider": "Pexels",
+    "sourceLicenseManifest": "apps/web/assets/image-manifest.json",
+    "retainedEvidence": "apps/web/assets/stock-license-evidence.json",
+    "originalBrandSources": "apps/web/assets/brand-asset-manifest.json",
+    "responsiveFormats": [
+      "AVIF",
+      "WebP",
+      "JPEG fallback"
+    ],
+    "landscapeWidths": [
+      640,
+      768,
+      960,
+      1600,
+      2560
+    ],
+    "heroPortraitWidths": [
+      480,
+      768,
+      960
+    ],
+    "originalHashesVerified": 9,
+    "brokenImages": 0,
+    "externallyHotlinkedImageRequests": 0
+  },
+  "performance": "apps/web/tests/verification/lighthouse.json",
+  "screenshots": "apps/web/tests/screenshots/marketing/",
+  "review": {
+    "method": "Independent static code review; reported issues corrected and browser regressions added",
+    "remainingConcreteIssues": 0
+  },
+  "limitations": [
+    "Inquiry flow prepares a mailto message; the visitor must send it from an email app. No CRM submission or confirmed booking is claimed.",
+    "WebKit tested in the official Playwright v1.65.0-noble container using mobile emulation, not on a physical iPhone.",
+    "Lighthouse results are local lab measurements, not production field Core Web Vitals.",
+    "No merge or deployment performed. Live Cloudflare/Hyperdrive production runtime remains unverified."
+  ]
+}
