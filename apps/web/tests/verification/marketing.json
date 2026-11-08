@@ -126,5 +126,39 @@
     "WebKit tested in the official Playwright v1.65.0-noble container using mobile emulation, not on a physical iPhone.",
     "Lighthouse results are local lab measurements, not production field Core Web Vitals.",
     "No merge or deployment performed. Live Cloudflare/Hyperdrive production runtime remains unverified."
-  ]
+  ],
+  "pr13FollowUp": {
+    "verifiedAt": "2026-11-08T01:39:09.523804+00:00",
+    "previousHead": "d450909f7ccb924f16de921f3c0b7df557832337",
+    "behavior": [
+      "Unknown public URLs return branded HTTP 404 without workspace API requests; Back to APEX returns home.",
+      "All six operations namespaces retain authentication and workspace 404 recovery.",
+      "Sign-out completed after public navigation invalidates other-tab workspace caches during an API outage."
+    ],
+    "typechecks": "passed",
+    "unitAndDatabaseIntegration": {
+      "passed": 39,
+      "realPostgreSQLIntegration": 10
+    },
+    "productionBuild": "passed",
+    "cloudflareWorkerBuild": "passed",
+    "operationsBrowserTests": {
+      "passed": 40,
+      "widths": [
+        375,
+        390,
+        768,
+        1440
+      ]
+    },
+    "marketingBrowserTests": {
+      "chromiumAndFirefoxPassed": 45,
+      "webkitMobilePassed": 9,
+      "webkitNote": "Initial final navigation timeout; complete rerun against dedicated production server passed all 9 checks."
+    },
+    "accessibility": "Zero axe WCAG 2.2 AA violations on existing public pages and new public 404 across all six browser projects.",
+    "docstringCoverage": "CodeRabbit internal advisory only: existing GitHub CodeRabbit check succeeded; no standalone failing docstring check or repository enforcement configuration found. Rulesets empty; branch protection administration unavailable to integration.",
+    "preserved": "Approved design CSS, photography, original brand assets, and existing screenshot baselines unchanged. New public-404 screenshots retained.",
+    "performance": "Existing Lighthouse receipt is the original homepage baseline, not a new follow-up run."
+  }
 }

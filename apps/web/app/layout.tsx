@@ -11,6 +11,7 @@ import "@fontsource/open-sans/700.css";
 import "./globals.css";
 import { SiteBoundary } from "../components/site-boundary";
 export const metadata: Metadata = {
+  icons: { icon: "/brand/apex-lion.png" },
   title: {
     default: "APEX 3.0 · Apex Designer Pools",
     template: "%s · APEX 3.0",

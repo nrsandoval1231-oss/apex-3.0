@@ -2,22 +2,13 @@
 import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
+import { isOperationsPath } from "../lib/site-routes";
 const OperationsLayout = dynamic(() => import("./operations-layout"));
-const publicRoutes = new Set([
-  "/",
-  "/designer-pools",
-  "/concrete-coating",
-  "/design-renovation",
-  "/inspiration",
-  "/company",
-  "/contact",
-  "/image-credits",
-]);
 export function SiteBoundary({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  return publicRoutes.has(pathname) ? (
-    children
-  ) : (
+  return isOperationsPath(pathname) ? (
     <OperationsLayout>{children}</OperationsLayout>
+  ) : (
+    children
   );
 }
