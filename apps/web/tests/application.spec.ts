@@ -186,6 +186,12 @@ test("successful sign-out clears cached workspace across tabs during an outage",
 test("operations namespaces keep authentication and workspace not-found recovery", async ({
   page,
 }) => {
+  const hydrationErrors: string[] = [];
+  page.on("pageerror", (error) => hydrationErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && /hydration|server rendered/i.test(message.text()))
+      hydrationErrors.push(message.text());
+  });
   for (const path of [
     "/today",
     "/tasks",
@@ -193,9 +199,14 @@ test("operations namespaces keep authentication and workspace not-found recovery
     "/calendar",
     "/more",
     "/opportunities",
+    "/calendar/missing",
     "/projects/missing/deep",
   ]) {
-    await page.goto(path);
+    const response = await page.goto(path);
+    if (path.endsWith("/missing") || path.endsWith("/missing/deep")) {
+      expect(response?.status()).toBe(404);
+      expect(await response!.text()).not.toContain('class="marketing-site"');
+    }
     await expect(
       page.getByRole("heading", { name: "Welcome to APEX", exact: true }),
     ).toBeVisible();
@@ -203,14 +214,17 @@ test("operations namespaces keep authentication and workspace not-found recovery
     await expect(page.locator(".marketing-header")).toHaveCount(0);
   }
   await signIn(page);
-  const response = await page.goto("/projects/missing/deep");
-  expect(response?.status()).toBe(404);
-  await expect(
-    page.getByRole("heading", { name: "Page not found", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "Return to Today", exact: true }),
-  ).toHaveAttribute("href", "/today");
+  for (const path of ["/calendar/missing", "/projects/missing/deep"]) {
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(404);
+    expect(await response!.text()).not.toContain('class="marketing-site"');
+    await expect(
+      page.getByRole("heading", { name: "Page not found", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Return to Today", exact: true }),
+    ).toHaveAttribute("href", "/today");
+  }
   await page
     .getByRole("link", { name: "Return to Today", exact: true })
     .click();
@@ -222,6 +236,7 @@ test("operations namespaces keep authentication and workspace not-found recovery
     page.getByRole("link", { name: "Back to APEX", exact: true }),
   ).toHaveAttribute("href", "/");
   await expect(page.locator(".app-frame")).toHaveCount(0);
+  expect(hydrationErrors).toEqual([]);
 });
 
 test("late sign-out after returning to the public site clears the other tab during an outage", async ({

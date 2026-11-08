@@ -160,5 +160,69 @@
     "docstringCoverage": "CodeRabbit internal advisory only: existing GitHub CodeRabbit check succeeded; no standalone failing docstring check or repository enforcement configuration found. Rulesets empty; branch protection administration unavailable to integration.",
     "preserved": "Approved design CSS, photography, original brand assets, and existing screenshot baselines unchanged. New public-404 screenshots retained.",
     "performance": "Existing Lighthouse receipt is the original homepage baseline, not a new follow-up run."
+  },
+  "workspace404HydrationFix": {
+    "typechecks": "passed",
+    "marketingBrowserTests": {
+      "flaky": 0,
+      "passed": 54,
+      "failed": 0,
+      "host": "Windows browsers against the exact Linux Next production build; WebKit uses mobile emulation.",
+      "skipped": 0,
+      "projects": [
+        "375px",
+        "390px",
+        "768px",
+        "1440px",
+        "Firefox-desktop",
+        "WebKit-mobile"
+      ]
+    },
+    "focusedRuntimeChecks": {
+      "result": "All passed: HTTP 404, noindex, correct initial shell, zero hydration/page errors, working recovery links.",
+      "public404WithoutJavaScript": 2,
+      "realAuthenticatedRecoveryJourneys": 8,
+      "widths": [
+        390,
+        1440
+      ],
+      "runtimes": [
+        "Next production server",
+        "local OpenNext Worker"
+      ],
+      "coldWarm404PageVisits": 32
+    },
+    "localWorkerSmoke": "Passed real signed sessions, tenant isolation, persisted operations, completion synchronization and responsive checks against disposable PostgreSQL through local Hyperdrive emulation.",
+    "preserved": "Approved design CSS, original brand assets, photography, contact form behavior and tracked screenshot baselines unchanged.",
+    "unitAndDatabaseIntegration": {
+      "passed": 39,
+      "realPostgreSQLIntegration": 10,
+      "skipped": 0
+    },
+    "cloudflareWorkerBuild": "passed with OpenNext 1.20.16",
+    "behavior": [
+      "Shared unmatched-route fallback waits for the request before selecting the existing public or workspace view.",
+      "Seven public marketing pages remain explicitly static; contact remains dynamic and retains division query preselection.",
+      "Private routes are now request-rendered; authentication, authorization, original loading boundaries and recovery links remain in place."
+    ],
+    "accessibility": "Public-page and public-404 axe checks passed in all six marketing browser projects with zero automated violations.",
+    "verifiedAt": "2026-11-08T12:07:30.6762825Z",
+    "previousHead": "ceef50076e597ec372d94b917a6332b2d6fe2874",
+    "operationsBrowserTests": {
+      "passed": 40,
+      "widths": [
+        375,
+        390,
+        768,
+        1440
+      ],
+      "skipped": 0,
+      "flaky": 0,
+      "failed": 0
+    },
+    "deployment": "No merge or deployment performed for this fix. Production and the existing ceef500 dev preview remain unchanged.",
+    "regressionProof": "Original source failed the strengthened workspace 404 browser test with two React #418 hydration errors. Rejected catch-all attempts produced soft 404s and were removed.",
+    "productionBuild": "passed on Linux with Node 22.22.1 and pnpm 9.15.4",
+    "buildId": "Fxj9HOJVE8ZftcqihQlQc"
   }
 }
