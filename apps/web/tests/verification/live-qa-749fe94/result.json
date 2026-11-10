@@ -1,0 +1,204 @@
+{
+  "credentialsIncluded": false,
+  "environment": "isolated development preview",
+  "workerVersion": "d015adb8-0e9b-418a-8504-2fba6ed5ff86",
+  "scope": "One clearly fictional project through the existing customer/project/task/milestone workflow; not a production qualification.",
+  "origin": "https://apex-pr13-dev.nicksandoval201121.workers.dev",
+  "productionChanged": false,
+  "journey": {
+    "projectName": "DEMO QA — Start-to-Finish Pool Build 2682",
+    "customerName": "DEMO QA — Fictional Customer 2682",
+    "startedAt": "2026-11-10T00:32:44.987Z",
+    "steps": [
+      {
+        "name": "Real manager UI login",
+        "at": "2026-11-10T00:32:50.353Z"
+      },
+      {
+        "name": "Create fictional customer through UI",
+        "at": "2026-11-10T00:32:51.696Z"
+      },
+      {
+        "name": "Invalid planned dates rejected without creating project",
+        "at": "2026-11-10T00:32:52.669Z"
+      },
+      {
+        "name": "Create planned project and verify reload persistence",
+        "at": "2026-11-10T00:32:54.818Z"
+      },
+      {
+        "name": "Start project and record actual start",
+        "at": "2026-11-10T00:32:56.600Z"
+      },
+      {
+        "name": "Plan three assigned milestones",
+        "at": "2026-11-10T00:33:00.905Z"
+      },
+      {
+        "name": "Create three assigned tasks linked to milestones",
+        "at": "2026-11-10T00:33:07.669Z"
+      },
+      {
+        "name": "Today and Calendar expose the same saved work",
+        "at": "2026-11-10T00:33:09.831Z"
+      },
+      {
+        "name": "Complete stage 1: task plus milestone, synchronized to other tab",
+        "at": "2026-11-10T00:33:17.414Z"
+      },
+      {
+        "name": "Complete stage 2: task plus milestone, synchronized to other tab",
+        "at": "2026-11-10T00:33:23.488Z"
+      },
+      {
+        "name": "Complete stage 3: task plus milestone, synchronized to other tab",
+        "at": "2026-11-10T00:33:29.648Z"
+      },
+      {
+        "name": "Finish project with actual dates, all tasks and milestones complete, and activity history",
+        "at": "2026-11-10T00:33:31.838Z"
+      },
+      {
+        "name": "Completed project filter and search work",
+        "at": "2026-11-10T00:35:22.645Z"
+      },
+      {
+        "name": "Completed work cleared from Today and Calendar",
+        "at": "2026-11-10T00:35:22.931Z"
+      },
+      {
+        "name": "390px completed project and edit-dialog layout, cancel and focus recovery",
+        "at": "2026-11-10T00:35:24.119Z"
+      },
+      {
+        "name": "Completed project survives a brand-new authenticated session",
+        "at": "2026-11-10T00:35:27.046Z"
+      }
+    ],
+    "pageErrors": [],
+    "serverErrors": [],
+    "mutationResponses": [
+      {
+        "path": "/api/customers",
+        "status": 201
+      },
+      {
+        "path": "/api/projects",
+        "status": 400
+      },
+      {
+        "path": "/api/projects",
+        "status": 201
+      },
+      {
+        "path": "/api/projects/a4ed4466-0274-443f-9a9a-553d730c2fd9",
+        "status": 200
+      },
+      {
+        "path": "/api/milestones",
+        "status": 201
+      },
+      {
+        "path": "/api/milestones",
+        "status": 201
+      },
+      {
+        "path": "/api/milestones",
+        "status": 201
+      },
+      {
+        "path": "/api/tasks",
+        "status": 201
+      },
+      {
+        "path": "/api/tasks",
+        "status": 201
+      },
+      {
+        "path": "/api/tasks",
+        "status": 201
+      },
+      {
+        "path": "/api/tasks/fa86a6b3-1f02-4538-85c5-2c5621ac5783",
+        "status": 200
+      },
+      {
+        "path": "/api/tasks/fa86a6b3-1f02-4538-85c5-2c5621ac5783",
+        "status": 200
+      },
+      {
+        "path": "/api/milestones/1138b62b-970b-4df1-8fca-c49c077bdc3d",
+        "status": 200
+      },
+      {
+        "path": "/api/tasks/7eebdadf-06eb-440b-a51a-f7a5b156367a",
+        "status": 200
+      },
+      {
+        "path": "/api/tasks/7eebdadf-06eb-440b-a51a-f7a5b156367a",
+        "status": 200
+      },
+      {
+        "path": "/api/milestones/8e60ca78-79dc-4223-8fc4-f70852bce540",
+        "status": 200
+      },
+      {
+        "path": "/api/tasks/a1044d6c-4073-45aa-b8a8-aea48447d40c",
+        "status": 200
+      },
+      {
+        "path": "/api/tasks/a1044d6c-4073-45aa-b8a8-aea48447d40c",
+        "status": 200
+      },
+      {
+        "path": "/api/milestones/8eb6d29a-548e-44c2-bc4d-1ebe78247977",
+        "status": 200
+      },
+      {
+        "path": "/api/projects/a4ed4466-0274-443f-9a9a-553d730c2fd9",
+        "status": 200
+      }
+    ],
+    "stage": "Completed project survives a brand-new authenticated session",
+    "projectId": "a4ed4466-0274-443f-9a9a-553d730c2fd9",
+    "projectUrl": "https://apex-pr13-dev.nicksandoval201121.workers.dev/projects/a4ed4466-0274-443f-9a9a-553d730c2fd9",
+    "taskIds": [
+      "fa86a6b3-1f02-4538-85c5-2c5621ac5783",
+      "7eebdadf-06eb-440b-a51a-f7a5b156367a",
+      "a1044d6c-4073-45aa-b8a8-aea48447d40c"
+    ],
+    "milestoneIds": [
+      "1138b62b-970b-4df1-8fca-c49c077bdc3d",
+      "8e60ca78-79dc-4223-8fc4-f70852bce540",
+      "8eb6d29a-548e-44c2-bc4d-1ebe78247977"
+    ],
+    "result": "PASS",
+    "final": {
+      "projectStatus": "complete",
+      "tasksCompleted": 3,
+      "milestonesCompleted": 3,
+      "activityEntries": 18,
+      "actualStart": "2026-11-10",
+      "actualEnd": "2026-11-10",
+      "remainingScheduleEvents": 0
+    },
+    "automationNotes": [
+      {
+        "stage": "final views",
+        "firstAttempt": "Exact Status label selector did not match the native select because its wrapping label includes option text.",
+        "resolution": "Used the unique visible status combobox and resumed the same completed project; no product code or data repair."
+      }
+    ],
+    "finishedAt": "2026-11-10T00:35:27.046Z"
+  },
+  "automationNotes": [
+    {
+      "stage": "final views",
+      "firstAttempt": "Exact Status label selector did not match the native select because its wrapping label includes option text.",
+      "resolution": "Used the unique visible status combobox and resumed the same completed project; no product code or data repair."
+    }
+  ],
+  "clientTimezone": "America/Chicago",
+  "evidenceBundleSha256": "6c1c88dfa51265743ffa6d0965f3d79af22476ffe9b277c304c6863cc82bb68b",
+  "applicationHead": "749fe94bf23f874d2818b50ea46d6998b500946a"
+}
