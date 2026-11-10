@@ -43,13 +43,13 @@ export function HeroCarousel() {
   function onKey(event: KeyboardEvent) {
     const next =
       event.key === "ArrowRight" || event.key === "ArrowDown"
-        ? (active + 1) % 4
+        ? (active + 1) % scenes.length
         : event.key === "ArrowLeft" || event.key === "ArrowUp"
-          ? (active + 3) % 4
+          ? (active + scenes.length - 1) % scenes.length
           : event.key === "Home"
             ? 0
             : event.key === "End"
-              ? 3
+              ? scenes.length - 1
               : null;
     if (next !== null) {
       event.preventDefault();
@@ -77,7 +77,7 @@ export function HeroCarousel() {
           start !== null &&
           Math.abs(start - e.changedTouches[0].clientX) > 65
         )
-          select((active + (start > e.changedTouches[0].clientX ? 1 : 3)) % 4);
+          select((active + (start > e.changedTouches[0].clientX ? 1 : scenes.length - 1)) % scenes.length);
         touchStart.current = null;
       }}
     >
@@ -164,7 +164,7 @@ export function HeroCarousel() {
           ))}
         </div>
         <span className="scene-count">
-          0{active + 1} <span>/ 04</span>
+          {String(active + 1).padStart(2, "0")} <span>/ {String(scenes.length).padStart(2, "0")}</span>
         </span>
       </div>
       <span className="hero-stock-label">

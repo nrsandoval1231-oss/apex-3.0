@@ -133,7 +133,7 @@ const inspirations: {
 }[] = [
   {
     name: "An everyday escape",
-    image: "pools",
+    image: "ranch-pool",
     category: "Designer Pools",
     href: "/designer-pools",
     copy: "Water, light, and room to unwind.",
@@ -193,7 +193,7 @@ export function InspirationGallery({ full = false }: { full?: boolean }) {
         )}
       </div>
       <p className="stock-disclosure">
-        A collection of licensed stock photography to spark ideas. These spaces
+        A collection of stock photography and supplied illustrative imagery to spark ideas. These spaces
         are inspiration, not completed APEX projects.
       </p>
       <div className="inspiration-grid">

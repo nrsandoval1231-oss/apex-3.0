@@ -56,14 +56,15 @@ describe("stock image supply chain", () => {
 
 describe("supplied image provenance", () => {
   it("retains the exact supplied original and local responsive derivatives", () => {
-    const image = supplied["sunset-pool"];
-    const original = readFileSync(resolve(image.sourceFile));
-    expect(createHash("sha256").update(original).digest("hex"))
-      .toBe(image.sourceSha256);
-    expect(image).not.toHaveProperty("licenseUrl");
-    for (const path of [image.src, ...Object.values(image.variants).flatMap(Object.values),
-      ...Object.values(image.mobileVariants).flatMap(Object.values)]) {
-      expect(statSync(resolve("public", path.slice(1))).size).toBeGreaterThan(1000);
+    for (const image of Object.values(supplied)) {
+      const original = readFileSync(resolve(image.sourceFile));
+      expect(createHash("sha256").update(original).digest("hex"))
+        .toBe(image.sourceSha256);
+      expect(image).not.toHaveProperty("licenseUrl");
+      for (const path of [image.src, ...Object.values(image.variants).flatMap(Object.values),
+        ...Object.values(image.mobileVariants).flatMap(Object.values)]) {
+        expect(statSync(resolve("public", path.slice(1))).size).toBeGreaterThan(1000);
+      }
     }
   });
 });

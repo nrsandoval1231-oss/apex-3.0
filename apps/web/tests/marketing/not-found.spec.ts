@@ -58,6 +58,6 @@ test("unknown public URLs show a branded accessible 404 without workspace reques
   await page.getByRole("link", { name: "Back to APEX", exact: true }).click();
   await expect(page).toHaveURL("http://127.0.0.1:3100/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Transforming Spaces. Enhancing Everyday Life.",
+    "Build the Backyard. Create the Memories.",
   );
 });

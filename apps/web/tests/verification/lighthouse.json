@@ -7,34 +7,35 @@
       "mode": "mobile",
       "lighthouseVersion": "13.6.0",
       "scores": {
-        "performance": 89,
+        "performance": 100,
         "accessibility": 100,
         "best-practices": 100,
         "seo": 100
       },
       "metrics": {
         "first-contentful-paint": {
-          "value": 904.2927999999999,
+          "value": 907.2935,
           "display": "0.9\u00a0s"
         },
         "largest-contentful-paint": {
-          "value": 3797.7320000000004,
-          "display": "3.8\u00a0s"
+          "value": 907.2935,
+          "display": "0.9\u00a0s"
         },
         "speed-index": {
-          "value": 1983.4927745891387,
-          "display": "2.0\u00a0s"
+          "value": 1349.633157987811,
+          "display": "1.3\u00a0s"
         },
         "total-blocking-time": {
-          "value": 23,
-          "display": "20\u00a0ms"
+          "value": 31.5,
+          "display": "30\u00a0ms"
         },
         "cumulative-layout-shift": {
-          "value": 0.022218208490576357,
-          "display": "0.022"
+          "value": 0.00047520278718433235,
+          "display": "0"
         }
       },
-      "consoleErrors": []
+      "consoleErrors": [],
+      "testedAt": "2026-11-10T20:47:49.319543+00:00"
     },
     {
       "page": "/",
@@ -48,27 +49,28 @@
       },
       "metrics": {
         "first-contentful-paint": {
-          "value": 244.9876,
+          "value": 247.1184,
           "display": "0.2\u00a0s"
         },
         "largest-contentful-paint": {
-          "value": 864.9876000000002,
-          "display": "0.9\u00a0s"
+          "value": 827.1184,
+          "display": "0.8\u00a0s"
         },
         "speed-index": {
-          "value": 363.70095541906556,
-          "display": "0.4\u00a0s"
+          "value": 483.86320851702806,
+          "display": "0.5\u00a0s"
         },
         "total-blocking-time": {
           "value": 0,
           "display": "0\u00a0ms"
         },
         "cumulative-layout-shift": {
-          "value": 0.04086717347025876,
-          "display": "0.041"
+          "value": 0.005347414679400571,
+          "display": "0.005"
         }
       },
-      "consoleErrors": []
+      "consoleErrors": [],
+      "testedAt": "2026-11-10T20:47:49.319543+00:00"
     },
     {
       "page": "/designer-pools",
@@ -274,5 +276,6 @@
       },
       "consoleErrors": []
     }
-  ]
+  ],
+  "homepageRetest": "Homepage entries retested after switching the opening hero to the supplied sunset pool image and removing the APEX scene. Other route results retain their original test date."
 }
