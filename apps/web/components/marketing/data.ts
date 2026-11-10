@@ -108,29 +108,16 @@ export const divisions = [
   },
 ] as const;
 export type Division = (typeof divisions)[number];
-export const scenes = [
-  {
-    name: "APEX",
-    theme: "parent",
-    image: "parent" as ImageKey,
-    eyebrow: "ONE COMPANY. THREE SPECIALTIES.",
-    headline: "Transforming Spaces. Enhancing Everyday Life.",
-    description:
-      "From custom pools and premium surfaces to thoughtful renovations and complete outdoor living, APEX brings your vision to life.",
-    cta: "Explore Our Services",
-    href: "#services",
-  },
-  ...divisions.map((d) => ({
-    name: d.short,
-    theme: d.theme,
-    image: d.theme === "pools" ? ("sunset-pool" as ImageKey) : d.image,
-    eyebrow: `APEX ${d.name.toUpperCase()}`,
-    headline: d.headline,
-    description: d.description,
-    cta: `Explore ${d.name}`,
-    href: `/${d.slug}`,
-  })),
-];
+export const scenes = divisions.map((d) => ({
+  name: d.short,
+  theme: d.theme,
+  image: d.theme === "pools" ? ("sunset-pool" as ImageKey) : d.image,
+  eyebrow: `APEX ${d.name.toUpperCase()}`,
+  headline: d.headline,
+  description: d.description,
+  cta: `Explore ${d.name}`,
+  href: `/${d.slug}`,
+}));
 export const contact = {
   phone: "(806) 605-0502",
   phoneHref: "tel:+18066050502",

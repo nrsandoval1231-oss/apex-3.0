@@ -51,5 +51,40 @@
       "avifQuality": 55,
       "mobileAvifQuality": 52
     }
+  },
+  "ranch-pool": {
+    "src": "/media/supplied/modern-ranch-poolside-1600.jpg",
+    "width": 1672,
+    "height": 941,
+    "alt": "Modern ranch-style home with a broad swimming pool, in-water loungers, and a covered timber patio. Supplied illustrative imagery.",
+    "position": "center 57%",
+    "variants": {
+      "640": {
+        "avif": "/media/supplied/modern-ranch-poolside-640.avif",
+        "webp": "/media/supplied/modern-ranch-poolside-640.webp"
+      },
+      "768": {
+        "avif": "/media/supplied/modern-ranch-poolside-768.avif",
+        "webp": "/media/supplied/modern-ranch-poolside-768.webp"
+      },
+      "960": {
+        "avif": "/media/supplied/modern-ranch-poolside-960.avif",
+        "webp": "/media/supplied/modern-ranch-poolside-960.webp"
+      },
+      "1600": {
+        "avif": "/media/supplied/modern-ranch-poolside-1600.avif",
+        "webp": "/media/supplied/modern-ranch-poolside-1600.webp"
+      }
+    },
+    "mobileVariants": {},
+    "sourceFile": "assets/supplied/modern-ranch-poolside.png",
+    "originalFilename": "Modern Ranch Poolside Retreat.png",
+    "source": "User attachment supplied as replacement pool-gallery imagery on 2026-11-10",
+    "sourceSha256": "19f4bec63bcfbd715b7e3f491b35786f3992e80badff510c931f96e25f9c6b6c",
+    "provenance": "User supplied illustrative image; creator and license not independently verified. Not represented as completed APEX work.",
+    "suppliedAt": "2026-11-10",
+    "encoding": {
+      "avifQuality": 55
+    }
   }
 }

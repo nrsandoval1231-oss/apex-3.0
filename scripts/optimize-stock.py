@@ -61,7 +61,7 @@ def main():
                     quality = asset.get('encoding', {}).get('avifQuality', 58) if fmt == 'avif' else 78
                     resized.save(OUTPUT / path.lstrip('/'), format=fmt.upper(), quality=quality)
             image.resize((min(1600, image.width), round(image.height * min(1600, image.width) / image.width)), Image.Resampling.LANCZOS).save(OUTPUT / asset['src'].lstrip('/'), quality=84, optimize=True)
-        if 'mobileVariants' in asset:
+        if asset.get('mobileVariants'):
             crop_width = round(original.height * 9 / 16)
             focal_x = asset['mobileCrop']['focalX']
             left = max(0, min(original.width - crop_width, round(original.width * focal_x - crop_width / 2)))

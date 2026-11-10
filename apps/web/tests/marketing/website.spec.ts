@@ -1,23 +1,25 @@
 import { test, expect } from "@playwright/test";
 
-test("four scenes, deliberate selection, pause, reduced motion and keyboard navigation", async ({
+test("three scenes, deliberate selection, pause, reduced motion and keyboard navigation", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   const hero = page.getByRole("region", { name: "APEX possibilities" });
   await expect(hero.getByRole("heading", { level: 1 })).toHaveText(
-    "Transforming Spaces. Enhancing Everyday Life.",
+    "Build the Backyard. Create the Memories.",
   );
   await expect(
     hero.getByRole("button", { name: "Play slideshow" }),
   ).toBeVisible();
+  await expect(hero.locator(".scene-selector button")).toHaveCount(3);
+  await expect(hero.getByRole("button", { name: "Show APEX scene" })).toHaveCount(0);
   const activeImage = hero.locator(".hero-image.is-active img");
   await expect(activeImage).toHaveAttribute("alt", "");
   const mobileViewport = page.viewportSize()!.width <= 760;
   await expect
     .poll(() => activeImage.evaluate((image: HTMLImageElement) => image.currentSrc))
-    .toContain(mobileViewport ? "parent-portrait-" : "parent-");
+    .toContain(mobileViewport ? "sunset-backyard-pool-portrait-" : "sunset-backyard-pool-");
   if (!mobileViewport) {
     await expect
       .poll(() => activeImage.evaluate((image: HTMLImageElement) => image.currentSrc))
@@ -35,7 +37,6 @@ test("four scenes, deliberate selection, pause, reduced motion and keyboard navi
     ["Pools", "Build the Backyard. Create the Memories."],
     ["Coatings", "Exceptional Surfaces. Built for Real Life."],
     ["Renovation", "Reimagine What’s Possible."],
-    ["APEX", "Transforming Spaces. Enhancing Everyday Life."],
   ]) {
     await hero
       .getByRole("button", { name: `Show ${name} scene`, exact: true })
@@ -63,16 +64,17 @@ test("four scenes, deliberate selection, pause, reduced motion and keyboard navi
     }
   }
   await hero
-    .getByRole("button", { name: "Show APEX scene", exact: true })
+    .getByRole("button", { name: "Show Pools scene", exact: true })
     .focus();
+  await page.keyboard.press("Home");
   await page.keyboard.press("ArrowRight");
-  await expect(hero.getByRole("heading", { level: 1 })).toHaveText(
-    "Build the Backyard. Create the Memories.",
-  );
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Exceptional Surfaces. Built for Real Life.");
   await page.keyboard.press("End");
-  await expect(hero.getByRole("heading", { level: 1 })).toHaveText(
-    "Reimagine What’s Possible.",
-  );
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Reimagine What\u2019s Possible.");
+  await page.keyboard.press("ArrowRight");
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Build the Backyard. Create the Memories.");
+  await page.keyboard.press("ArrowLeft");
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Reimagine What\u2019s Possible.");
 });
 
 test("mobile hero stock disclosure stays readable and clear of controls", async ({
@@ -85,7 +87,7 @@ test("mobile hero stock disclosure stays readable and clear of controls", async 
     const hero = page.getByRole("region", { name: "APEX possibilities" });
     const disclosure = hero.locator(".hero-stock-label");
     const sceneHeights: number[] = [];
-    for (const scene of ["APEX", "Pools", "Coatings", "Renovation"]) {
+    for (const scene of ["Pools", "Coatings", "Renovation"]) {
       await hero.getByRole("button", { name: `Show ${scene} scene` }).click();
       sceneHeights.push(
         await hero.evaluate((element) => element.getBoundingClientRect().height),
@@ -219,6 +221,7 @@ test("public routes, local imagery, stock disclosure and responsive layout", asy
   }
   await page.goto("/");
   await expect(page.locator(".division-card")).toHaveCount(3);
+  await expect(page.locator(".inspiration-tile").first().locator("img")).toHaveAttribute("src", /modern-ranch-poolside/);
   await preparePhotographyCapture();
   await page.screenshot({
     path: `tests/screenshots/marketing/home-${test.info().project.name}.jpg`,
@@ -292,13 +295,13 @@ test("autoplay advances, pauses, and manual navigation stops rotation", async ({
   await page.mouse.move(0, 900);
   await page.clock.fastForward(7100);
   await expect(hero.getByRole("heading", { level: 1 })).toHaveText(
-    "Build the Backyard. Create the Memories.",
+    "Exceptional Surfaces. Built for Real Life.",
   );
   await hero.getByRole("button", { name: "Pause slideshow" }).click();
   await page.mouse.move(0, 900);
   await page.clock.fastForward(15000);
   await expect(hero.getByRole("heading", { level: 1 })).toHaveText(
-    "Build the Backyard. Create the Memories.",
+    "Exceptional Surfaces. Built for Real Life.",
   );
   await hero
     .getByRole("button", { name: "Show Renovation scene", exact: true })
