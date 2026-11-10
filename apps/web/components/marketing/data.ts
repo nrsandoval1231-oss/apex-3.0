@@ -20,12 +20,12 @@ export const divisions = [
     services: [
       {
         name: "Pool Design",
-        image: "ranch-pool" as ImageKey,
+        image: "pool-sketch" as ImageKey,
         copy: "A pool shaped around your property, your style, and the way you want to spend your days.",
       },
       {
         name: "Outdoor Living",
-        image: "mediterranean-pool" as ImageKey,
+        image: "ranch-pool" as ImageKey,
         copy: "Create a place to gather with thoughtful spaces for dining, relaxing, and entertaining.",
       },
       {
