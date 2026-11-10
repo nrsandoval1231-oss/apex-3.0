@@ -193,7 +193,7 @@ export function InspirationGallery({ full = false }: { full?: boolean }) {
         )}
       </div>
       <p className="stock-disclosure">
-        A collection of stock photography and supplied or generated illustrative imagery to spark ideas. These spaces
+        A collection of stock photography and supplied illustrative imagery to spark ideas. These spaces
         are inspiration, not completed APEX projects.
       </p>
       <div className="inspiration-grid">
@@ -321,7 +321,7 @@ export function DivisionExperience({ division }: { division: Division }) {
         </div>
         <span className="hero-stock-label">
           {division.theme === "coatings"
-            ? "Generated illustrative imagery"
+            ? "Supplied image"
             : division.theme === "pools"
             ? "Illustrative imagery \u00b7 Supplied images"
             : "Architectural inspiration \u00b7 Stock photography"}

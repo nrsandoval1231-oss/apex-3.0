@@ -260,5 +260,90 @@
       "avifQuality": 58,
       "mobileAvifQuality": 55
     }
+  },
+  "surface-preparation": {
+    "src": "/media/supplied/surface-preparation-1152.jpg",
+    "width": 1152,
+    "height": 864,
+    "alt": "Black-and-white supplied photograph of concrete surface preparation with a floor grinding machine.",
+    "position": "center 62%",
+    "variants": {
+      "640": {
+        "avif": "/media/supplied/surface-preparation-640.avif",
+        "webp": "/media/supplied/surface-preparation-640.webp"
+      },
+      "768": {
+        "avif": "/media/supplied/surface-preparation-768.avif",
+        "webp": "/media/supplied/surface-preparation-768.webp"
+      },
+      "960": {
+        "avif": "/media/supplied/surface-preparation-960.avif",
+        "webp": "/media/supplied/surface-preparation-960.webp"
+      },
+      "1152": {
+        "avif": "/media/supplied/surface-preparation-1152.avif",
+        "webp": "/media/supplied/surface-preparation-1152.webp"
+      }
+    },
+    "mobileVariants": {
+      "480": {
+        "avif": "/media/supplied/surface-preparation-portrait-480.avif",
+        "webp": "/media/supplied/surface-preparation-portrait-480.webp"
+      },
+      "648": {
+        "avif": "/media/supplied/surface-preparation-portrait-648.avif",
+        "webp": "/media/supplied/surface-preparation-portrait-648.webp"
+      }
+    },
+    "sourceFile": "assets/supplied/surface-preparation.png",
+    "sourceSha256": "5006ce913a069fdd8cce62e4e3a954009c119c34e2e5a7fc2c8409ecf53b6733",
+    "originalFilename": "codex-clipboard-15f81303-38e3-41d4-b606-ef42bc7547ae.png",
+    "source": "User supplied replacement coatings imagery on 2026-11-10",
+    "provenance": "User supplied; creator, license and project attribution not independently verified. No stock-license claim.",
+    "suppliedAt": "2026-11-10",
+    "encoding": {
+      "avifQuality": 55,
+      "mobileAvifQuality": 52
+    },
+    "mobileCrop": {
+      "aspectRatio": "9:16",
+      "focalX": 0.48
+    }
+  },
+  "finished-garage": {
+    "src": "/media/supplied/finished-garage-1600.jpg",
+    "width": 1800,
+    "height": 860,
+    "alt": "Supplied photograph of a finished flake-coated garage floor.",
+    "position": "center 62%",
+    "variants": {
+      "640": {
+        "avif": "/media/supplied/finished-garage-640.avif",
+        "webp": "/media/supplied/finished-garage-640.webp"
+      },
+      "768": {
+        "avif": "/media/supplied/finished-garage-768.avif",
+        "webp": "/media/supplied/finished-garage-768.webp"
+      },
+      "960": {
+        "avif": "/media/supplied/finished-garage-960.avif",
+        "webp": "/media/supplied/finished-garage-960.webp"
+      },
+      "1600": {
+        "avif": "/media/supplied/finished-garage-1600.avif",
+        "webp": "/media/supplied/finished-garage-1600.webp"
+      }
+    },
+    "mobileVariants": {},
+    "sourceFile": "assets/supplied/finished-garage.jpg",
+    "sourceSha256": "31f4f6a95c2502bccf7f6204f47e4ce0f046dcf7317f9b51f7b590305ce0f725",
+    "originalFilename": "After-1-DT.jpg",
+    "source": "User supplied replacement coatings imagery on 2026-11-10",
+    "provenance": "User supplied; creator, license and project attribution not independently verified. No stock-license claim.",
+    "suppliedAt": "2026-11-10",
+    "encoding": {
+      "avifQuality": 55,
+      "mobileAvifQuality": 52
+    }
   }
 }

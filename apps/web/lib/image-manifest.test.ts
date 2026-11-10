@@ -8,7 +8,7 @@ import images from "../assets/image-manifest.json";
 import evidence from "../assets/stock-license-evidence.json";
 describe("stock image supply chain", () => {
   it("ships local responsive files and retained license evidence for every photograph", () => {
-    expect(Object.keys(images)).toHaveLength(9);
+    expect(Object.keys(images)).toHaveLength(10);
     for (const [key, image] of Object.entries(images)) {
       expect(image.commercialUse).toBe(true);
       expect(image.licenseUrl).toBe("https://www.pexels.com/license/");
