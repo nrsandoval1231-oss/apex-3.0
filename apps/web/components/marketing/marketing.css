@@ -356,19 +356,18 @@
 }
 .hero-image.is-active img {
   animation: hero-drift 12s ease-out both;
-  object-position: 62% 48% !important;
 }
 .hero-shade {
   z-index: 1;
   background:
     linear-gradient(
       90deg,
-      #061013e8 0%,
-      #071014c9 28%,
-      #07101444 61%,
-      #0710140d 86%
+      #061013e6 0%,
+      #071014c4 30%,
+      #07101452 58%,
+      #07101412 84%
     ),
-    linear-gradient(0deg, #071015a6, transparent 42%, #0003);
+    linear-gradient(0deg, #071015b5, transparent 44%, #0004);
 }
 .hero-content {
   position: relative;
@@ -401,7 +400,7 @@
   letter-spacing: -0.055em;
   line-height: 1.1;
   text-wrap: balance;
-  text-shadow: 0 2px 35px #0005;
+  text-shadow: 0 2px 32px #0009;
 }
 .hero-description {
   max-width: 505px;
@@ -409,7 +408,7 @@
   line-height: 1.6;
   margin: 19px 0 25px !important;
   color: #f0f1f1;
-  text-shadow: 0 1px 16px #0008;
+  text-shadow: 0 1px 16px #000b;
 }
 .hero-actions {
   display: flex;
@@ -558,7 +557,7 @@
   min-height: 172px;
   border: 1px solid var(--m-accent);
   border-bottom: 3px solid var(--m-accent);
-  border-radius: 13px;
+  border-radius: 5px;
   padding: 28px 25px;
   overflow: hidden;
   isolation: isolate;
@@ -976,9 +975,6 @@
   width: 100%;
   height: 100%;
 }
-.division-hero-image img {
-  object-position: 65% 50% !important;
-}
 .division-hero .hero-content {
   max-width: 800px;
   padding-top: 175px;
@@ -1021,7 +1017,7 @@
   position: relative;
   min-height: 255px;
   border: 1px solid #ffffff60;
-  border-radius: 10px;
+  border-radius: 4px;
   overflow: hidden;
   isolation: isolate;
   display: flex;
@@ -1547,16 +1543,24 @@
     min-height: 0;
     max-height: none;
   }
-  .hero-image.is-active img {
-    object-position: 66% 25% !important;
+  .marketing-hero[aria-roledescription="carousel"] {
+    height: auto;
+    min-height: 54rem;
+  }
+  .marketing-hero[aria-roledescription="carousel"] .hero-content {
+    padding-bottom: 190px;
+  }
+  .hero-image img,
+  .division-hero-image img {
+    object-position: var(--stock-mobile-position, center center) !important;
   }
   .hero-shade {
     background: linear-gradient(
       0deg,
       #061014f5 0%,
-      #071014c9 37%,
-      #07101430 75%,
-      #07101496 100%
+      #071014bd 42%,
+      #07101428 76%,
+      #07101482 100%
     );
   }
   .hero-content {
@@ -1645,13 +1649,13 @@
     font-size: 9px;
   }
   .hero-stock-label {
-    font-size: 7px;
-    bottom: 26px;
+    bottom: 109px;
     right: 5%;
-    max-width: 133px;
+    max-width: 210px;
+    font-size: 10px;
     text-align: right;
-    padding: 0;
-    background: transparent;
+    padding: 3px 7px;
+    background: #071014a6;
     line-height: 1.5;
   }
   .division-cards {
@@ -1857,9 +1861,6 @@
   .division-hero {
     height: 730px;
   }
-  .division-hero-image img {
-    object-position: 66% 20% !important;
-  }
   .division-hero .hero-content {
     padding: 300px 6% 90px;
   }
@@ -1870,8 +1871,8 @@
   }
   .division-hero .hero-stock-label {
     max-width: none;
-    font-size: 8px;
-    bottom: 20px;
+    font-size: 10px;
+    bottom: 24px;
     right: 6%;
   }
   .division-feature-strip {
@@ -2038,7 +2039,8 @@
     font-size: 7px;
   }
   .hero-stock-label {
-    max-width: 105px;
+    max-width: 148px;
+    font-size: 10px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

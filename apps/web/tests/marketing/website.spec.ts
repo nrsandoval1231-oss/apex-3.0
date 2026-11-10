@@ -1,22 +1,42 @@
 import { test, expect } from "@playwright/test";
 
-test("four scenes, deliberate selection, pause, reduced motion and keyboard navigation", async ({
+test("three scenes, deliberate selection, pause, reduced motion and keyboard navigation", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   const hero = page.getByRole("region", { name: "APEX possibilities" });
   await expect(hero.getByRole("heading", { level: 1 })).toHaveText(
-    "Transforming Spaces. Enhancing Everyday Life.",
+    "Build the Backyard. Create the Memories.",
   );
   await expect(
     hero.getByRole("button", { name: "Play slideshow" }),
   ).toBeVisible();
+  await expect(hero.locator(".scene-selector button")).toHaveCount(3);
+  await expect(hero.getByRole("button", { name: "Show APEX scene" })).toHaveCount(0);
+  const activeImage = hero.locator(".hero-image.is-active img");
+  await expect(activeImage).toHaveAttribute("alt", "");
+  const mobileViewport = page.viewportSize()!.width <= 760;
+  await expect
+    .poll(() => activeImage.evaluate((image: HTMLImageElement) => image.currentSrc))
+    .toContain(mobileViewport ? "sunset-backyard-pool-portrait-" : "sunset-backyard-pool-");
+  if (!mobileViewport) {
+    await expect
+      .poll(() => activeImage.evaluate((image: HTMLImageElement) => image.currentSrc))
+      .not.toContain("-portrait-");
+  } else {
+    await expect
+      .poll(() =>
+        activeImage.evaluate((image: HTMLImageElement) =>
+          getComputedStyle(image).objectPosition,
+        ),
+      )
+      .toBe("50% 50%");
+  }
   for (const [name, heading] of [
     ["Pools", "Build the Backyard. Create the Memories."],
     ["Coatings", "Exceptional Surfaces. Built for Real Life."],
     ["Renovation", "Reimagine What’s Possible."],
-    ["APEX", "Transforming Spaces. Enhancing Everyday Life."],
   ]) {
     await hero
       .getByRole("button", { name: `Show ${name} scene`, exact: true })
@@ -25,6 +45,18 @@ test("four scenes, deliberate selection, pause, reduced motion and keyboard navi
     await expect(
       hero.getByRole("button", { name: `Show ${name} scene`, exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
+    if (name === "Pools") {
+      await expect.poll(() => hero.locator(".hero-image.is-active img")
+        .evaluate((image: HTMLImageElement) => image.currentSrc))
+        .toContain("sunset-backyard-pool-");
+      await expect(hero.locator(".hero-stock-label"))
+        .toHaveText("Illustrative imagery \u00b7 Supplied image");
+    } else if (name === "Coatings") {
+      await expect(hero.locator(".hero-stock-label")).toContainText("Supplied image");
+    } else {
+      await expect(hero.locator(".hero-stock-label"))
+        .toHaveText("Architectural inspiration \u00b7 Stock photography");
+    }
     if (["1440px", "390px"].includes(test.info().project.name)) {
       await hero.screenshot({
         path: `tests/screenshots/marketing/scene-${name.toLowerCase()}-${test.info().project.name}.jpg`,
@@ -34,16 +66,71 @@ test("four scenes, deliberate selection, pause, reduced motion and keyboard navi
     }
   }
   await hero
-    .getByRole("button", { name: "Show APEX scene", exact: true })
+    .getByRole("button", { name: "Show Pools scene", exact: true })
     .focus();
+  await page.keyboard.press("Home");
   await page.keyboard.press("ArrowRight");
-  await expect(hero.getByRole("heading", { level: 1 })).toHaveText(
-    "Build the Backyard. Create the Memories.",
-  );
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Exceptional Surfaces. Built for Real Life.");
   await page.keyboard.press("End");
-  await expect(hero.getByRole("heading", { level: 1 })).toHaveText(
-    "Reimagine What’s Possible.",
-  );
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Reimagine What\u2019s Possible.");
+  await page.keyboard.press("ArrowRight");
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Build the Backyard. Create the Memories.");
+  await page.keyboard.press("ArrowLeft");
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Reimagine What\u2019s Possible.");
+});
+
+test("mobile hero stock disclosure stays readable and clear of controls", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const width of [320, 375, 390]) {
+    await page.setViewportSize({ width, height: 950 });
+    await page.goto("/");
+    const hero = page.getByRole("region", { name: "APEX possibilities" });
+    const disclosure = hero.locator(".hero-stock-label");
+    const sceneHeights: number[] = [];
+    for (const scene of ["Pools", "Coatings", "Renovation"]) {
+      await hero.getByRole("button", { name: `Show ${scene} scene` }).click();
+      sceneHeights.push(
+        await hero.evaluate((element) => element.getBoundingClientRect().height),
+      );
+      await expect(disclosure).toBeVisible();
+      await expect
+        .poll(() =>
+          disclosure.evaluate((element) =>
+            Number.parseFloat(getComputedStyle(element).fontSize),
+          ),
+        )
+        .toBeGreaterThanOrEqual(10);
+
+      for (const selector of [
+        ".hero-actions",
+        ".scene-selector",
+        ".carousel-controls",
+      ]) {
+        const overlaps = await disclosure.evaluate((label, controlSelector) => {
+          const labelBounds = label.getBoundingClientRect();
+          const controlBounds = document
+            .querySelector(controlSelector)!
+            .getBoundingClientRect();
+          return (
+            labelBounds.left < controlBounds.right &&
+            labelBounds.right > controlBounds.left &&
+            labelBounds.top < controlBounds.bottom &&
+            labelBounds.bottom > controlBounds.top
+          );
+        }, selector);
+        expect(
+          overlaps,
+          `${scene} disclosure overlaps ${selector} at ${width}px`,
+        ).toBe(false);
+      }
+    }
+    expect(
+      Math.max(...sceneHeights) - Math.min(...sceneHeights),
+      `hero height changes between scenes at ${width}px`,
+    ).toBeLessThanOrEqual(1);
+  }
 });
 
 test("public routes, local imagery, stock disclosure and responsive layout", async ({
@@ -73,6 +160,22 @@ test("public routes, local imagery, stock disclosure and responsive layout", asy
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
     await expect(page.locator("main h1")).toHaveCount(1);
+    if (path === "/concrete-coating") {
+      await expect(page.locator(".division-hero-image img")).toHaveAttribute("src", /surface-preparation/);
+      await expect(page.locator(".hero-stock-label")).toContainText("Supplied image");
+      await expect(page.locator(".division-service-cards > a").nth(0).locator("img")).toHaveAttribute("src", /finished-garage/);
+      await expect(page.locator(".division-service-cards > a").nth(1).locator("img")).toHaveAttribute("src", /covered-patio/);
+    }
+    if (path === "/designer-pools") {
+      const imagery = page.locator("main picture img");
+      await expect(imagery).toHaveCount(5);
+      await expect(imagery.nth(0)).toHaveAttribute("src", /golden-hour-pool/);
+      await expect(imagery.nth(1)).toHaveAttribute("src", /pool-design-sketch/);
+      await expect(imagery.nth(2)).toHaveAttribute("src", /modern-ranch-poolside/);
+      await expect(imagery.nth(3)).toHaveAttribute("src", /sunset-backyard-pool/);
+      await expect(imagery.nth(4)).toHaveAttribute("src", /night-pool-retreat/);
+      await expect(page.locator(".hero-stock-label")).toContainText("Supplied images");
+    }
     for (const image of await page.locator("img").all()) {
       await image.scrollIntoViewIfNeeded();
       await expect
@@ -89,7 +192,7 @@ test("public routes, local imagery, stock disclosure and responsive layout", asy
     await page.locator("footer").scrollIntoViewIfNeeded();
     await expect(
       page.getByText(
-        "Stock photography for inspiration. Not completed APEX projects.",
+        "Illustrative imagery for inspiration. See photography credits for sources.",
         { exact: true },
       ),
     ).toBeVisible();
@@ -115,8 +218,29 @@ test("public routes, local imagery, stock disclosure and responsive layout", asy
   }
   expect(errors).toEqual([]);
   expect(remoteImages).toEqual([]);
+  // Full-page captures must load below-the-fold photography before capture.
+  async function preparePhotographyCapture() {
+    for (const image of await page.locator("img").all()) {
+      await image.scrollIntoViewIfNeeded();
+      await expect.poll(() => image.evaluate(async (element: HTMLImageElement) => {
+        try {
+          await element.decode();
+          return element.complete && element.naturalWidth > 0;
+        } catch {
+          // A browser may replace its responsive request while the page settles.
+          return false;
+        }
+      })).toBe(true);
+    }
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      window.scrollTo({ top: 0, behavior: "instant" });
+    });
+  }
   await page.goto("/");
   await expect(page.locator(".division-card")).toHaveCount(3);
+  await expect(page.locator(".inspiration-tile").first().locator("img")).toHaveAttribute("src", /modern-ranch-poolside/);
+  await preparePhotographyCapture();
   await page.screenshot({
     path: `tests/screenshots/marketing/home-${test.info().project.name}.jpg`,
     fullPage: true,
@@ -129,6 +253,7 @@ test("public routes, local imagery, stock disclosure and responsive layout", asy
     "design-renovation",
   ]) {
     await page.goto(`/${path}`);
+    await preparePhotographyCapture();
     await page.screenshot({
       path: `tests/screenshots/marketing/${path}-${test.info().project.name}.jpg`,
       fullPage: true,
@@ -188,13 +313,13 @@ test("autoplay advances, pauses, and manual navigation stops rotation", async ({
   await page.mouse.move(0, 900);
   await page.clock.fastForward(7100);
   await expect(hero.getByRole("heading", { level: 1 })).toHaveText(
-    "Build the Backyard. Create the Memories.",
+    "Exceptional Surfaces. Built for Real Life.",
   );
   await hero.getByRole("button", { name: "Pause slideshow" }).click();
   await page.mouse.move(0, 900);
   await page.clock.fastForward(15000);
   await expect(hero.getByRole("heading", { level: 1 })).toHaveText(
-    "Build the Backyard. Create the Memories.",
+    "Exceptional Surfaces. Built for Real Life.",
   );
   await hero
     .getByRole("button", { name: "Show Renovation scene", exact: true })

@@ -5,7 +5,7 @@ export const divisions = [
     short: "Pools",
     name: "Designer Pools",
     theme: "pools",
-    image: "pools" as ImageKey,
+    image: "golden-pool" as ImageKey,
     headline: "Build the Backyard. Create the Memories.",
     description:
       "Luxury pools, spas, and outdoor living spaces designed for how you live and gather.",
@@ -20,17 +20,17 @@ export const divisions = [
     services: [
       {
         name: "Pool Design",
-        image: "architecture" as ImageKey,
+        image: "pool-sketch" as ImageKey,
         copy: "A pool shaped around your property, your style, and the way you want to spend your days.",
       },
       {
         name: "Outdoor Living",
-        image: "outdoor" as ImageKey,
+        image: "ranch-pool" as ImageKey,
         copy: "Create a place to gather with thoughtful spaces for dining, relaxing, and entertaining.",
       },
       {
         name: "Spas & Water Features",
-        image: "pools" as ImageKey,
+        image: "sunset-pool" as ImageKey,
         copy: "Explore integrated spas, flowing water, and finishing details that make the everyday feel extraordinary.",
       },
     ],
@@ -40,7 +40,7 @@ export const divisions = [
     short: "Coatings",
     name: "Concrete Coating",
     theme: "coatings",
-    image: "commercial" as ImageKey,
+    image: "surface-preparation" as ImageKey,
     headline: "Exceptional Surfaces. Built for Real Life.",
     description:
       "Durable, beautiful coatings for garages, patios, and commercial spaces.",
@@ -56,17 +56,17 @@ export const divisions = [
     services: [
       {
         name: "Garage Coatings",
-        image: "garage" as ImageKey,
+        image: "finished-garage" as ImageKey,
         copy: "Bring a considered finish to a hardworking space. Explore surface preparation, texture, and color options.",
       },
       {
         name: "Patio & Outdoor Surfaces",
-        image: "outdoor" as ImageKey,
+        image: "covered-patio" as ImageKey,
         copy: "Connect your outdoor spaces with a finish selected for the setting, exposure, and intended use.",
       },
       {
         name: "Commercial Coatings",
-        image: "commercial" as ImageKey,
+        image: "coating-floor" as ImageKey,
         copy: "Explore clean, considered surfaces for commercial environments, with requirements assessed for your site.",
       },
     ],
@@ -108,29 +108,16 @@ export const divisions = [
   },
 ] as const;
 export type Division = (typeof divisions)[number];
-export const scenes = [
-  {
-    name: "APEX",
-    theme: "parent",
-    image: "parent" as ImageKey,
-    eyebrow: "ONE COMPANY. THREE SPECIALTIES.",
-    headline: "Transforming Spaces. Enhancing Everyday Life.",
-    description:
-      "From custom pools and premium surfaces to thoughtful renovations and complete outdoor living, APEX brings your vision to life.",
-    cta: "Explore Our Services",
-    href: "#services",
-  },
-  ...divisions.map((d) => ({
-    name: d.short,
-    theme: d.theme,
-    image: d.image,
-    eyebrow: `APEX ${d.name.toUpperCase()}`,
-    headline: d.headline,
-    description: d.description,
-    cta: `Explore ${d.name}`,
-    href: `/${d.slug}`,
-  })),
-];
+export const scenes = divisions.map((d) => ({
+  name: d.short,
+  theme: d.theme,
+  image: d.theme === "pools" ? ("sunset-pool" as ImageKey) : d.image,
+  eyebrow: `APEX ${d.name.toUpperCase()}`,
+  headline: d.headline,
+  description: d.description,
+  cta: `Explore ${d.name}`,
+  href: `/${d.slug}`,
+}));
 export const contact = {
   phone: "(806) 605-0502",
   phoneHref: "tel:+18066050502",
