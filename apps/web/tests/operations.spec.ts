@@ -98,7 +98,7 @@ test("persisted project, task, calendar and Today stay consistent", async ({
     fullPage: true,
     animations: "disabled",
   });
-  await page.goto("/");
+  await page.goto("/today");
   await expect(
     page.getByRole("link", { name: `Inspection ${suffix}`, exact: true }),
   ).toBeVisible();
@@ -111,7 +111,7 @@ test("persisted project, task, calendar and Today stay consistent", async ({
     .getByRole("link", { name: `Inspection ${suffix}`, exact: true })
     .click();
   const synchronizedTab = await page.context().newPage();
-  await synchronizedTab.goto("/");
+  await synchronizedTab.goto("/today");
   await expect(
     synchronizedTab.getByRole("link", {
       name: `Inspection ${suffix}`,
@@ -131,7 +131,7 @@ test("persisted project, task, calendar and Today stay consistent", async ({
     }),
   ).toHaveCount(0);
   await synchronizedTab.close();
-  await page.goto("/");
+  await page.goto("/today");
   await expect(
     page.getByRole("link", { name: `Inspection ${suffix}`, exact: true }),
   ).toHaveCount(0);

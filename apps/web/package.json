@@ -14,7 +14,9 @@
     "db:migrate": "tsx ../../packages/database/migrate.ts",
     "db:seed": "tsx ../../packages/database/seed.ts",
     "test:integration": "vitest run lib/server/*.integration.test.ts",
-    "test:worker": "tsx tests/worker-smoke.ts"
+    "test:worker": "tsx tests/worker-smoke.ts",
+    "test:marketing": "playwright test -c playwright.marketing.config.ts",
+    "test:performance": "node tests/marketing/performance.mjs"
   },
   "dependencies": {
     "@fontsource/montserrat": "^5.3.0",
@@ -39,12 +41,14 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
     "@playwright/test": "^1.65.0",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.15.6",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "drizzle-kit": "^0.31.9",
+    "lighthouse": "^13.6.0",
     "tsx": "^4.20.6",
     "typescript": "^5.9.0",
     "vitest": "^3.2.4",

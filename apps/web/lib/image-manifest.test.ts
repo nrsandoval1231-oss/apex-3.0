@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { existsSync, statSync } from "node:fs";
+import { resolve } from "node:path";
+import images from "../assets/image-manifest.json";
+import evidence from "../assets/stock-license-evidence.json";
+describe("stock image supply chain", () => {
+  it("ships local responsive files and retained license evidence for every photograph", () => {
+    expect(Object.keys(images)).toHaveLength(9);
+    for (const [key, image] of Object.entries(images)) {
+      expect(image.commercialUse).toBe(true);
+      expect(image.licenseUrl).toBe("https://www.pexels.com/license/");
+      expect(image.source).toMatch(/^https:\/\/www.pexels.com\/photo\//);
+      expect(image.photographer).not.toBe("See source evidence");
+      expect(image.downloadSha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(
+        evidence.images.find((item) => item.key === key)?.sourceEvidence,
+      ).toContain("https://www.pexels.com/license/");
+      const mobileVariants =
+        "mobileVariants" in image
+          ? Object.values(image.mobileVariants).flatMap((variant) => [
+              variant.avif,
+              variant.webp,
+            ])
+          : [];
+      for (const path of [
+        ...mobileVariants,
+        image.src,
+        ...Object.values(image.variants).flatMap((variant) => [
+          variant.avif,
+          variant.webp,
+        ]),
+      ]) {
+        expect(path).toMatch(/^\/media\/stock\//);
+        const file = resolve("public", path.slice(1));
+        expect(existsSync(file), path).toBe(true);
+        expect(statSync(file).size).toBeGreaterThan(1000);
+      }
+    }
+  });
+});

@@ -160,7 +160,7 @@ test("successful sign-out clears cached workspace across tabs during an outage",
 }) => {
   await signIn(page);
   const other = await page.context().newPage();
-  await other.goto("/");
+  await other.goto("/today");
   await expect(
     other.getByRole("heading", { name: "Today", exact: true }),
   ).toBeVisible();
@@ -176,6 +176,115 @@ test("successful sign-out clears cached workspace across tabs during an outage",
   await expect(
     page.getByRole("heading", { name: "Welcome to APEX", exact: true }),
   ).toBeVisible();
+  await expect(
+    other.getByRole("heading", { name: "Welcome to APEX", exact: true }),
+  ).toBeVisible();
+  expect((await page.request.get("/api/operations")).status()).toBe(401);
+  await other.close();
+});
+
+test("operations namespaces keep authentication and workspace not-found recovery", async ({
+  page,
+}) => {
+  const hydrationErrors: string[] = [];
+  page.on("pageerror", (error) => hydrationErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && /hydration|server rendered/i.test(message.text()))
+      hydrationErrors.push(message.text());
+  });
+  for (const path of [
+    "/today",
+    "/tasks",
+    "/projects",
+    "/calendar",
+    "/more",
+    "/opportunities",
+    "/calendar/missing",
+    "/projects/missing/deep",
+  ]) {
+    const response = await page.goto(path);
+    if (path.endsWith("/missing") || path.endsWith("/missing/deep")) {
+      expect(response?.status()).toBe(404);
+      expect(await response!.text()).not.toContain('class="marketing-site"');
+    }
+    await expect(
+      page.getByRole("heading", { name: "Welcome to APEX", exact: true }),
+    ).toBeVisible();
+    await expect(page.locator(".app-frame")).toBeVisible();
+    await expect(page.locator(".marketing-header")).toHaveCount(0);
+  }
+  await signIn(page);
+  for (const path of ["/calendar/missing", "/projects/missing/deep"]) {
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(404);
+    expect(await response!.text()).not.toContain('class="marketing-site"');
+    await expect(
+      page.getByRole("heading", { name: "Page not found", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Return to Today", exact: true }),
+    ).toHaveAttribute("href", "/today");
+  }
+  await page
+    .getByRole("link", { name: "Return to Today", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Today", exact: true }),
+  ).toBeVisible();
+  await page.goto("/pools");
+  await expect(
+    page.getByRole("link", { name: "Back to APEX", exact: true }),
+  ).toHaveAttribute("href", "/");
+  await expect(page.locator(".app-frame")).toHaveCount(0);
+  expect(hydrationErrors).toEqual([]);
+});
+
+test("late sign-out after returning to the public site clears the other tab during an outage", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/");
+  await page.getByRole("link", { name: "Team Workspace", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Today", exact: true }),
+  ).toBeVisible();
+  const other = await page.context().newPage();
+  await other.goto("/today");
+  await expect(
+    other.getByRole("heading", { name: "Today", exact: true }),
+  ).toBeVisible();
+  await page
+    .context()
+    .route("**/api/operations", (route) =>
+      route.fulfill({ status: 503, json: { error: "Temporary outage" } }),
+    );
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let signedOut!: () => void;
+  const serverSignedOut = new Promise<void>((resolve) => {
+    signedOut = resolve;
+  });
+  await page.route("**/api/auth/sign-out", async (route) => {
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    signedOut();
+    await released;
+    await route.fulfill({ response });
+  });
+  await page
+    .getByRole("button", { name: "Open account menu", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+  await serverSignedOut;
+  try {
+    await page.goBack();
+    await expect(page).toHaveURL("http://127.0.0.1:3100/");
+    await expect(page.locator(".marketing-header")).toBeVisible();
+  } finally {
+    release();
+  }
   await expect(
     other.getByRole("heading", { name: "Welcome to APEX", exact: true }),
   ).toBeVisible();

@@ -45,7 +45,11 @@ export function OperationsProvider({ children }: { children: ReactNode }) {
   }, []);
   const clearSession = () => {
     clearLocalSession();
-    channel.current?.postMessage("signed-out");
+    // A successful sign-out can settle after navigation has unmounted this provider.
+    const notificationChannel =
+      channel.current ?? new BroadcastChannel("apex-operations");
+    notificationChannel.postMessage("signed-out");
+    if (notificationChannel !== channel.current) notificationChannel.close();
   };
   const refresh = useCallback(async () => {
     const request = ++generation.current;
@@ -88,6 +92,8 @@ export function OperationsProvider({ children }: { children: ReactNode }) {
     window.addEventListener("focus", onFocus);
     return () => {
       channel.current?.close();
+      channel.current = null;
+      ++generation.current;
       window.removeEventListener("focus", onFocus);
     };
   }, [refresh, clearLocalSession]);

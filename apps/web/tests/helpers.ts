@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 export async function signIn(page: Page, email = "manager@apex.local") {
-  await page.goto("/");
+  await page.goto("/today");
   // Exercise the real login endpoint, respecting its production rate limiter.
   for (let attempt = 0; attempt < 3; attempt++) {
     await page.getByLabel("Email", { exact: true }).fill(email);
