@@ -133,14 +133,14 @@ const inspirations: {
 }[] = [
   {
     name: "An everyday escape",
-    image: "pools",
+    image: "ranch-pool",
     category: "Designer Pools",
     href: "/designer-pools",
     copy: "Water, light, and room to unwind.",
   },
   {
     name: "A considered finish",
-    image: "commercial",
+    image: "coating-floor",
     category: "Concrete Coating",
     href: "/concrete-coating",
     copy: "A seamless look for hardworking spaces.",
@@ -193,7 +193,7 @@ export function InspirationGallery({ full = false }: { full?: boolean }) {
         )}
       </div>
       <p className="stock-disclosure">
-        A collection of licensed stock photography to spark ideas. These spaces
+        A collection of stock photography and supplied illustrative imagery to spark ideas. These spaces
         are inspiration, not completed APEX projects.
       </p>
       <div className="inspiration-grid">
@@ -263,7 +263,7 @@ export function ProcessSection() {
 export function Invitation({ division }: { division?: Division }) {
   return (
     <section className={`invitation theme-${division?.theme ?? "parent"}`}>
-      <StockImage image={division?.image ?? "stone-villa"} decorative />
+      <StockImage image={division?.theme === "pools" ? "night-pool" : division?.image ?? "stone-villa"} decorative />
       <div />
       <p className="m-kicker">LET’S GET IT DONE.</p>
       <h2>
@@ -320,7 +320,11 @@ export function DivisionExperience({ division }: { division: Division }) {
           </div>
         </div>
         <span className="hero-stock-label">
-          Architectural inspiration · Stock photography
+          {division.theme === "coatings"
+            ? "Supplied image"
+            : division.theme === "pools"
+            ? "Illustrative imagery \u00b7 Supplied images"
+            : "Architectural inspiration \u00b7 Stock photography"}
         </span>
       </section>
       <section
@@ -415,7 +419,7 @@ export function MarketingFooter() {
       <div className="footer-bottom">
         <span>© {new Date().getFullYear()} APEX. All rights reserved.</span>
         <span>
-          Stock photography for inspiration. Not completed APEX projects.
+          Illustrative imagery for inspiration. See photography credits for sources.
         </span>
         <Link href="/image-credits">Photography credits</Link>
         <a href="https://apexgetsitdone.com/apex-privacy-policy/">Privacy</a>

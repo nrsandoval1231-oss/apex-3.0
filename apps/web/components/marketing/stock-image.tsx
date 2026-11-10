@@ -1,4 +1,8 @@
-import images from "../../assets/image-manifest.json";
+import stockImages from "../../assets/image-manifest.json";
+import suppliedImages from "../../assets/supplied-image-manifest.json";
+import generatedImages from "../../assets/generated-image-manifest.json";
+const images = { ...stockImages, ...suppliedImages, "pool-sketch": generatedImages["pool-sketch"] };
+import type { CSSProperties } from "react";
 export type ImageKey = keyof typeof images;
 export function StockImage({
   image,
@@ -20,7 +24,16 @@ export function StockImage({
   const mobile =
     "mobileVariants" in asset ? Object.entries(asset.mobileVariants) : [];
   return (
-    <picture className={className}>
+    <picture
+      className={className}
+      style={
+        {
+          // Portrait derivatives already bake in the manifest's focal crop.
+          "--stock-mobile-position":
+            portrait && mobile.length > 0 ? "center center" : asset.position,
+        } as CSSProperties
+      }
+    >
       {portrait && mobile.length > 0 && (
         <>
           <source
