@@ -51,6 +51,8 @@ test("three scenes, deliberate selection, pause, reduced motion and keyboard nav
         .toContain("sunset-backyard-pool-");
       await expect(hero.locator(".hero-stock-label"))
         .toHaveText("Illustrative imagery \u00b7 Supplied image");
+    } else if (name === "Coatings") {
+      await expect(hero.locator(".hero-stock-label")).toContainText("Generated illustrative imagery");
     } else {
       await expect(hero.locator(".hero-stock-label"))
         .toHaveText("Architectural inspiration \u00b7 Stock photography");
@@ -158,6 +160,18 @@ test("public routes, local imagery, stock disclosure and responsive layout", asy
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
     await expect(page.locator("main h1")).toHaveCount(1);
+    if (path === "/concrete-coating") {
+      await expect(page.locator(".division-hero-image img")).toHaveAttribute("src", /luxury-garage/);
+      await expect(page.locator(".hero-stock-label")).toContainText("Generated illustrative imagery");
+    }
+    if (path === "/designer-pools") {
+      const imagery = page.locator("main picture img");
+      await expect(imagery).toHaveCount(5);
+      for (const image of await imagery.all()) {
+        await expect(image).toHaveAttribute("src", /\/media\/supplied\//);
+      }
+      await expect(page.locator(".hero-stock-label")).toContainText("Supplied images");
+    }
     for (const image of await page.locator("img").all()) {
       await image.scrollIntoViewIfNeeded();
       await expect
@@ -174,7 +188,7 @@ test("public routes, local imagery, stock disclosure and responsive layout", asy
     await page.locator("footer").scrollIntoViewIfNeeded();
     await expect(
       page.getByText(
-        "Stock photography for inspiration. Not completed APEX projects.",
+        "Illustrative imagery for inspiration. See photography credits for sources.",
         { exact: true },
       ),
     ).toBeVisible();

@@ -27,7 +27,7 @@ def main():
     args = [arg for arg in args if arg != '--mobile-only']
     masters = Path(args[0])
     only = set(args[1:])
-    manifest = {**json.loads(MANIFEST.read_text()), **json.loads((MANIFEST.parent / 'supplied-image-manifest.json').read_text())}
+    manifest = {**json.loads(MANIFEST.read_text()), **json.loads((MANIFEST.parent / 'supplied-image-manifest.json').read_text()), **json.loads((MANIFEST.parent / 'generated-image-manifest.json').read_text())}
     for key, asset in manifest.items():
         if only and key not in only:
             continue

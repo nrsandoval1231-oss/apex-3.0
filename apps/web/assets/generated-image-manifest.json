@@ -1,0 +1,59 @@
+{
+  "luxury-garage": {
+    "src": "/media/supplied/luxury-garage-1600.jpg",
+    "width": 1859,
+    "height": 846,
+    "alt": "Generated illustration of a finished dark garage with warm cabinet lighting and a gray flake floor. Not an APEX project photograph.",
+    "position": "center 58%",
+    "variants": {
+      "640": {
+        "avif": "/media/supplied/luxury-garage-640.avif",
+        "webp": "/media/supplied/luxury-garage-640.webp"
+      },
+      "768": {
+        "avif": "/media/supplied/luxury-garage-768.avif",
+        "webp": "/media/supplied/luxury-garage-768.webp"
+      },
+      "960": {
+        "avif": "/media/supplied/luxury-garage-960.avif",
+        "webp": "/media/supplied/luxury-garage-960.webp"
+      },
+      "1600": {
+        "avif": "/media/supplied/luxury-garage-1600.avif",
+        "webp": "/media/supplied/luxury-garage-1600.webp"
+      }
+    },
+    "mobileVariants": {
+      "480": {
+        "avif": "/media/supplied/luxury-garage-portrait-480.avif",
+        "webp": "/media/supplied/luxury-garage-portrait-480.webp"
+      },
+      "768": {
+        "avif": "/media/supplied/luxury-garage-portrait-768.avif",
+        "webp": "/media/supplied/luxury-garage-portrait-768.webp"
+      },
+      "960": {
+        "avif": "/media/supplied/luxury-garage-portrait-960.avif",
+        "webp": "/media/supplied/luxury-garage-portrait-960.webp"
+      }
+    },
+    "mobileCrop": {
+      "aspectRatio": "9:16",
+      "focalX": 0.74
+    },
+    "sourceFile": "assets/generated/luxury-garage.png",
+    "sourceSha256": "aeaa44c3f4f66b933a6dcf2f1e7e185c770197adbcadb5184c1c384ebf38275e",
+    "source": "Generated with built-in OpenAI image_gen from user-provided photographic and mockup references",
+    "generatedAt": "2026-11-10",
+    "generationPrompt": "Create ONE clean photorealistic architectural background image for a concrete-coatings website hero, landscape 2.2:1 composition. Reference 1 is a website mockup: use ONLY its upper hero's luxurious dark finished garage photographic direction, not its graphic design. Reference 2 is supporting material reference for realistic small grey/charcoal/white flake concrete coating. Produce a standalone photograph-like illustrative scene: spacious exceptionally tidy finished residential garage, charcoal built-in cabinetry along rear/right wall, warm under-cabinet LED lighting, recessed ceiling lights, broad seamless grey charcoal flake-coated floor dominating the foreground with subtle realistic satin reflections and crisp small flakes, a partial unbranded black sports coupe at far right with a tasteful gold wheel as in the mockup. Cabinetry and vehicle on right half; left half quiet shadowed garage space and visible floor suitable for a real HTML headline overlay. Low architectural camera angle, professionally lit, premium and believable, high material detail, straight architectural lines. Absolutely NO text, letters, numbers, logos, badges, watermarks, navigation, buttons, icons, borders, cards, graphic overlays, or UI anywhere. No APEX logo or wordmark. Do not reproduce the lower cards or benefit strip from reference 1. Preserve the material emphasis of the actual floor reference while matching the mockup's warm, dark residential garage mood. This is an illustrative generated background, not documentation of an actual APEX project.",
+    "referenceFiles": [
+      "APEX Luxury Concrete Coatings.png",
+      "ApexJob-R2-3.jpg"
+    ],
+    "provenance": "AI-generated illustrative scene. Not a real installation or completed APEX project; no stock-license claim.",
+    "encoding": {
+      "avifQuality": 55,
+      "mobileAvifQuality": 52
+    }
+  }
+}

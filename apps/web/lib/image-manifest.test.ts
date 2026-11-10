@@ -3,6 +3,7 @@ import { existsSync, statSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import supplied from "../assets/supplied-image-manifest.json";
+import generated from "../assets/generated-image-manifest.json";
 import images from "../assets/image-manifest.json";
 import evidence from "../assets/stock-license-evidence.json";
 describe("stock image supply chain", () => {
@@ -56,7 +57,7 @@ describe("stock image supply chain", () => {
 
 describe("supplied image provenance", () => {
   it("retains the exact supplied original and local responsive derivatives", () => {
-    for (const image of Object.values(supplied)) {
+    for (const image of Object.values({ ...supplied, ...generated })) {
       const original = readFileSync(resolve(image.sourceFile));
       expect(createHash("sha256").update(original).digest("hex"))
         .toBe(image.sourceSha256);
