@@ -1,6 +1,7 @@
 import stockImages from "../../assets/image-manifest.json";
 import suppliedImages from "../../assets/supplied-image-manifest.json";
-const images = { ...stockImages, ...suppliedImages };
+import generatedImages from "../../assets/generated-image-manifest.json";
+const images = { ...stockImages, ...suppliedImages, ...generatedImages };
 import type { CSSProperties } from "react";
 export type ImageKey = keyof typeof images;
 export function StockImage({

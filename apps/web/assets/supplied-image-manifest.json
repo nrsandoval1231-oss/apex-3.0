@@ -86,5 +86,179 @@
     "encoding": {
       "avifQuality": 55
     }
+  },
+  "golden-pool": {
+    "src": "/media/supplied/golden-hour-pool-1600.jpg",
+    "width": 1672,
+    "height": 941,
+    "alt": "Sunset light across a ranch-style home, swimming pool, and raised spa. Supplied illustrative imagery.",
+    "position": "center 60%",
+    "variants": {
+      "640": {
+        "avif": "/media/supplied/golden-hour-pool-640.avif",
+        "webp": "/media/supplied/golden-hour-pool-640.webp"
+      },
+      "768": {
+        "avif": "/media/supplied/golden-hour-pool-768.avif",
+        "webp": "/media/supplied/golden-hour-pool-768.webp"
+      },
+      "960": {
+        "avif": "/media/supplied/golden-hour-pool-960.avif",
+        "webp": "/media/supplied/golden-hour-pool-960.webp"
+      },
+      "1600": {
+        "avif": "/media/supplied/golden-hour-pool-1600.avif",
+        "webp": "/media/supplied/golden-hour-pool-1600.webp"
+      }
+    },
+    "mobileVariants": {
+      "480": {
+        "avif": "/media/supplied/golden-hour-pool-portrait-480.avif",
+        "webp": "/media/supplied/golden-hour-pool-portrait-480.webp"
+      },
+      "768": {
+        "avif": "/media/supplied/golden-hour-pool-portrait-768.avif",
+        "webp": "/media/supplied/golden-hour-pool-portrait-768.webp"
+      },
+      "960": {
+        "avif": "/media/supplied/golden-hour-pool-portrait-960.avif",
+        "webp": "/media/supplied/golden-hour-pool-portrait-960.webp"
+      }
+    },
+    "sourceFile": "assets/supplied/golden-hour-pool.png",
+    "originalFilename": "Golden Hour West Texas Pool Retreat.png",
+    "source": "User attachment supplied for the Designer Pools page on 2026-11-10",
+    "sourceSha256": "c1e94a17d0ba19548e1aa3e4c4106fe00eea5326628304df85df54f17a9657ac",
+    "provenance": "User supplied illustrative image; creator and license not independently verified. Not represented as completed APEX work.",
+    "suppliedAt": "2026-11-10",
+    "encoding": {
+      "avifQuality": 55,
+      "mobileAvifQuality": 52
+    },
+    "mobileCrop": {
+      "aspectRatio": "9:16",
+      "focalX": 0.68
+    }
+  },
+  "mediterranean-pool": {
+    "src": "/media/supplied/mediterranean-pool-1600.jpg",
+    "width": 1672,
+    "height": 941,
+    "alt": "Arched stucco patio beside a swimming pool with submerged loungers and water features. Supplied illustrative imagery.",
+    "position": "center 60%",
+    "variants": {
+      "640": {
+        "avif": "/media/supplied/mediterranean-pool-640.avif",
+        "webp": "/media/supplied/mediterranean-pool-640.webp"
+      },
+      "768": {
+        "avif": "/media/supplied/mediterranean-pool-768.avif",
+        "webp": "/media/supplied/mediterranean-pool-768.webp"
+      },
+      "960": {
+        "avif": "/media/supplied/mediterranean-pool-960.avif",
+        "webp": "/media/supplied/mediterranean-pool-960.webp"
+      },
+      "1600": {
+        "avif": "/media/supplied/mediterranean-pool-1600.avif",
+        "webp": "/media/supplied/mediterranean-pool-1600.webp"
+      }
+    },
+    "mobileVariants": {},
+    "sourceFile": "assets/supplied/mediterranean-pool.png",
+    "originalFilename": "863f9b82-7269-4f21-a9d8-6e6178ff4499.png",
+    "source": "User attachment supplied for the Designer Pools page on 2026-11-10",
+    "sourceSha256": "299b02f745bad02f606a70b7fc129364f0b6be7367c868398505ad0dfc94c6f8",
+    "provenance": "User supplied illustrative image; creator and license not independently verified. Not represented as completed APEX work.",
+    "suppliedAt": "2026-11-10",
+    "encoding": {
+      "avifQuality": 55,
+      "mobileAvifQuality": 52
+    }
+  },
+  "night-pool": {
+    "src": "/media/supplied/night-pool-retreat-1280.jpg",
+    "width": 1280,
+    "height": 720,
+    "alt": "Illuminated swimming pool and circular fire lounge beneath mature trees at night. Supplied illustrative imagery.",
+    "position": "center 60%",
+    "variants": {
+      "640": {
+        "avif": "/media/supplied/night-pool-retreat-640.avif",
+        "webp": "/media/supplied/night-pool-retreat-640.webp"
+      },
+      "768": {
+        "avif": "/media/supplied/night-pool-retreat-768.avif",
+        "webp": "/media/supplied/night-pool-retreat-768.webp"
+      },
+      "960": {
+        "avif": "/media/supplied/night-pool-retreat-960.avif",
+        "webp": "/media/supplied/night-pool-retreat-960.webp"
+      },
+      "1280": {
+        "avif": "/media/supplied/night-pool-retreat-1280.avif",
+        "webp": "/media/supplied/night-pool-retreat-1280.webp"
+      }
+    },
+    "mobileVariants": {},
+    "sourceFile": "assets/supplied/night-pool-retreat.jpg",
+    "originalFilename": "58f813c5d677d7bbdfbfb5559341e065123e9f969136e0d8afce52f378b70484.jpg",
+    "source": "User attachment supplied for the Designer Pools page on 2026-11-10",
+    "sourceSha256": "cb1ce32b069d705ac6915d9ff800e3ad34dcc1fbab6447cc477b6d40a4dcdae1",
+    "provenance": "User supplied illustrative image; creator and license not independently verified. Not represented as completed APEX work.",
+    "suppliedAt": "2026-11-10",
+    "encoding": {
+      "avifQuality": 55,
+      "mobileAvifQuality": 52
+    }
+  },
+  "coating-floor": {
+    "src": "/media/supplied/coating-floor-900.jpg",
+    "width": 900,
+    "height": 600,
+    "alt": "Gray flake-finish floor inside a metal-framed building. User-supplied image.",
+    "position": "center 60%",
+    "desktopCrop": {
+      "aspectRatio": "3:2",
+      "focalY": 0.65
+    },
+    "variants": {
+      "640": {
+        "avif": "/media/supplied/coating-floor-640.avif",
+        "webp": "/media/supplied/coating-floor-640.webp"
+      },
+      "768": {
+        "avif": "/media/supplied/coating-floor-768.avif",
+        "webp": "/media/supplied/coating-floor-768.webp"
+      },
+      "900": {
+        "avif": "/media/supplied/coating-floor-900.avif",
+        "webp": "/media/supplied/coating-floor-900.webp"
+      }
+    },
+    "mobileVariants": {
+      "480": {
+        "avif": "/media/supplied/coating-floor-portrait-480.avif",
+        "webp": "/media/supplied/coating-floor-portrait-480.webp"
+      },
+      "675": {
+        "avif": "/media/supplied/coating-floor-portrait-675.avif",
+        "webp": "/media/supplied/coating-floor-portrait-675.webp"
+      }
+    },
+    "mobileCrop": {
+      "aspectRatio": "9:16",
+      "focalX": 0.5
+    },
+    "sourceFile": "assets/supplied/coating-floor.jpg",
+    "originalFilename": "ApexJob-R2-3.jpg",
+    "source": "User attachment supplied to replace the Coatings hero on 2026-11-10",
+    "sourceSha256": "6340c0121aed989c21944f92a9320f90ba1b4a1e6afa2198bf867b182302f0bb",
+    "provenance": "User supplied image for website use; creator, license, and project attribution not independently verified. No stock-license claim.",
+    "suppliedAt": "2026-11-10",
+    "encoding": {
+      "avifQuality": 58,
+      "mobileAvifQuality": 55
+    }
   }
 }

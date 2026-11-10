@@ -77,102 +77,105 @@
       "mode": "mobile",
       "lighthouseVersion": "13.6.0",
       "scores": {
-        "performance": 90,
+        "performance": 89,
         "accessibility": 100,
         "best-practices": 100,
         "seo": 100
       },
       "metrics": {
         "first-contentful-paint": {
-          "value": 906.5473,
+          "value": 905.5027,
           "display": "0.9\u00a0s"
         },
         "largest-contentful-paint": {
-          "value": 3610.731425000001,
-          "display": "3.6\u00a0s"
+          "value": 3772.3837750000002,
+          "display": "3.8\u00a0s"
         },
         "speed-index": {
-          "value": 906.5473,
-          "display": "0.9\u00a0s"
+          "value": 1608.291357252629,
+          "display": "1.6\u00a0s"
         },
         "total-blocking-time": {
-          "value": 10.5,
+          "value": 12,
           "display": "10\u00a0ms"
         },
         "cumulative-layout-shift": {
-          "value": 0.0002434641655765887,
-          "display": "0"
+          "value": 0.02211466708173698,
+          "display": "0.022"
         }
       },
-      "consoleErrors": []
+      "consoleErrors": [],
+      "testedAt": "2026-11-10T21:04:04.506359+00:00"
     },
     {
       "page": "/designer-pools",
       "mode": "desktop",
       "lighthouseVersion": "13.6.0",
       "scores": {
-        "performance": 100,
+        "performance": 99,
         "accessibility": 100,
         "best-practices": 100,
         "seo": 100
       },
       "metrics": {
         "first-contentful-paint": {
-          "value": 250.9656,
-          "display": "0.3\u00a0s"
+          "value": 248.486,
+          "display": "0.2\u00a0s"
         },
         "largest-contentful-paint": {
-          "value": 790.9656,
+          "value": 848.4860000000001,
           "display": "0.8\u00a0s"
         },
         "speed-index": {
-          "value": 287.5356982388627,
-          "display": "0.3\u00a0s"
+          "value": 565.3515326067148,
+          "display": "0.6\u00a0s"
         },
         "total-blocking-time": {
           "value": 0,
           "display": "0\u00a0ms"
         },
         "cumulative-layout-shift": {
-          "value": 0.03404369234958513,
+          "value": 0.03401390182507044,
           "display": "0.034"
         }
       },
-      "consoleErrors": []
+      "consoleErrors": [],
+      "testedAt": "2026-11-10T21:04:04.510216+00:00"
     },
     {
       "page": "/concrete-coating",
       "mode": "mobile",
       "lighthouseVersion": "13.6.0",
       "scores": {
-        "performance": 90,
+        "performance": 89,
         "accessibility": 100,
         "best-practices": 100,
         "seo": 100
       },
       "metrics": {
         "first-contentful-paint": {
-          "value": 904.9711,
+          "value": 904.7606000000001,
           "display": "0.9\u00a0s"
         },
         "largest-contentful-paint": {
-          "value": 3620.8988500000005,
-          "display": "3.6\u00a0s"
+          "value": 3801.781799999999,
+          "display": "3.8\u00a0s"
         },
         "speed-index": {
-          "value": 1548.5816399133598,
-          "display": "1.5\u00a0s"
+          "value": 1776.1428997340872,
+          "display": "1.8\u00a0s"
         },
         "total-blocking-time": {
-          "value": 9.5,
-          "display": "10\u00a0ms"
+          "value": 23,
+          "display": "20\u00a0ms"
         },
         "cumulative-layout-shift": {
           "value": 0.022175983743799373,
           "display": "0.022"
         }
       },
-      "consoleErrors": []
+      "consoleErrors": [],
+      "testedAt": "2026-11-10T21:04:04.513220+00:00"
     },
     {
       "page": "/concrete-coating",
@@ -186,27 +189,28 @@
       },
       "metrics": {
         "first-contentful-paint": {
-          "value": 247.1406,
+          "value": 245.97809999999998,
           "display": "0.2\u00a0s"
         },
         "largest-contentful-paint": {
-          "value": 728.6366499999999,
+          "value": 745.9781,
           "display": "0.7\u00a0s"
         },
         "speed-index": {
-          "value": 533.9718195987117,
-          "display": "0.5\u00a0s"
+          "value": 280.7947409900856,
+          "display": "0.3\u00a0s"
         },
         "total-blocking-time": {
           "value": 0,
           "display": "0\u00a0ms"
         },
         "cumulative-layout-shift": {
-          "value": 0.034608830155453546,
+          "value": 0.034710117938803485,
           "display": "0.035"
         }
       },
-      "consoleErrors": []
+      "consoleErrors": [],
+      "testedAt": "2026-11-10T21:04:04.517221+00:00"
     },
     {
       "page": "/design-renovation",
@@ -277,5 +281,6 @@
       "consoleErrors": []
     }
   ],
-  "homepageRetest": "Homepage entries retested after switching the opening hero to the supplied sunset pool image and removing the APEX scene. Other route results retain their original test date."
+  "homepageRetest": "Homepage entries retested after switching the opening hero to the supplied sunset pool image and removing the APEX scene. Other route results retain their original test date.",
+  "divisionImageryRetest": "Designer Pools and Concrete Coating entries retested after supplied pool photography and generated illustrative garage updates. Unchanged routes retain their prior measurement dates."
 }
