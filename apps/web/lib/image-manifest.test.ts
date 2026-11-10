@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, statSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { createHash } from "node:crypto";
+import supplied from "../assets/supplied-image-manifest.json";
 import images from "../assets/image-manifest.json";
 import evidence from "../assets/stock-license-evidence.json";
 describe("stock image supply chain", () => {
@@ -48,6 +50,20 @@ describe("stock image supply chain", () => {
     ] as const) {
       const file = resolve("public", pools.variants[width].avif.slice(1));
       expect(statSync(file).size).toBeLessThan(maxBytes);
+    }
+  });
+});
+
+describe("supplied image provenance", () => {
+  it("retains the exact supplied original and local responsive derivatives", () => {
+    const image = supplied["sunset-pool"];
+    const original = readFileSync(resolve(image.sourceFile));
+    expect(createHash("sha256").update(original).digest("hex"))
+      .toBe(image.sourceSha256);
+    expect(image).not.toHaveProperty("licenseUrl");
+    for (const path of [image.src, ...Object.values(image.variants).flatMap(Object.values),
+      ...Object.values(image.mobileVariants).flatMap(Object.values)]) {
+      expect(statSync(resolve("public", path.slice(1))).size).toBeGreaterThan(1000);
     }
   });
 });

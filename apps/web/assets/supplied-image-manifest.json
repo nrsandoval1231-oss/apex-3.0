@@ -1,0 +1,55 @@
+{
+  "sunset-pool": {
+    "src": "/media/supplied/sunset-backyard-pool-1536.jpg",
+    "width": 1536,
+    "height": 1024,
+    "alt": "Backyard pool and raised spa with waterfalls and a linear fire feature at sunset. Supplied illustrative imagery.",
+    "position": "center 58%",
+    "variants": {
+      "640": {
+        "avif": "/media/supplied/sunset-backyard-pool-640.avif",
+        "webp": "/media/supplied/sunset-backyard-pool-640.webp"
+      },
+      "768": {
+        "avif": "/media/supplied/sunset-backyard-pool-768.avif",
+        "webp": "/media/supplied/sunset-backyard-pool-768.webp"
+      },
+      "960": {
+        "avif": "/media/supplied/sunset-backyard-pool-960.avif",
+        "webp": "/media/supplied/sunset-backyard-pool-960.webp"
+      },
+      "1536": {
+        "avif": "/media/supplied/sunset-backyard-pool-1536.avif",
+        "webp": "/media/supplied/sunset-backyard-pool-1536.webp"
+      }
+    },
+    "mobileVariants": {
+      "480": {
+        "avif": "/media/supplied/sunset-backyard-pool-portrait-480.avif",
+        "webp": "/media/supplied/sunset-backyard-pool-portrait-480.webp"
+      },
+      "768": {
+        "avif": "/media/supplied/sunset-backyard-pool-portrait-768.avif",
+        "webp": "/media/supplied/sunset-backyard-pool-portrait-768.webp"
+      },
+      "960": {
+        "avif": "/media/supplied/sunset-backyard-pool-portrait-960.avif",
+        "webp": "/media/supplied/sunset-backyard-pool-portrait-960.webp"
+      }
+    },
+    "mobileCrop": {
+      "aspectRatio": "9:16",
+      "focalX": 0.72
+    },
+    "sourceFile": "assets/supplied/sunset-backyard-pool.png",
+    "originalFilename": "Sunset Backyard Pool and Fire Feature.png",
+    "source": "User attachment supplied for the homepage Pools scene on 2026-11-10",
+    "sourceSha256": "68093405739768e9875da7840b59d6eb10b1845629b941b6cda5792101dcb88f",
+    "provenance": "User supplied illustrative image; creator and license not independently verified. Not represented as completed APEX work.",
+    "suppliedAt": "2026-11-10",
+    "encoding": {
+      "avifQuality": 55,
+      "mobileAvifQuality": 52
+    }
+  }
+}

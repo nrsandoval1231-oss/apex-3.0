@@ -123,7 +123,7 @@ export const scenes = [
   ...divisions.map((d) => ({
     name: d.short,
     theme: d.theme,
-    image: d.image,
+    image: d.theme === "pools" ? ("sunset-pool" as ImageKey) : d.image,
     eyebrow: `APEX ${d.name.toUpperCase()}`,
     headline: d.headline,
     description: d.description,

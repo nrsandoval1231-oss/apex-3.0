@@ -27,13 +27,16 @@ def main():
     args = [arg for arg in args if arg != '--mobile-only']
     masters = Path(args[0])
     only = set(args[1:])
-    manifest = json.loads(MANIFEST.read_text())
+    manifest = {**json.loads(MANIFEST.read_text()), **json.loads((MANIFEST.parent / 'supplied-image-manifest.json').read_text())}
     for key, asset in manifest.items():
         if only and key not in only:
             continue
-        photo_id = re.search(r'/photos/(\d+)/', asset['downloadUrl']).group(1)
-        master = masters / f'{photo_id}.jpg'
-        if hashlib.sha256(master.read_bytes()).hexdigest() != asset['downloadSha256']:
+        if 'sourceFile' in asset:
+            master = ROOT / 'apps/web' / asset['sourceFile']
+        else:
+            photo_id = re.search(r'/photos/(\d+)/', asset['downloadUrl']).group(1)
+            master = masters / f'{photo_id}.jpg'
+        if hashlib.sha256(master.read_bytes()).hexdigest() != asset.get('sourceSha256', asset.get('downloadSha256')):
             raise ValueError(f'{key}: source does not match recorded SHA-256')
         original = Image.open(master).convert('RGB')
         image = original
@@ -57,7 +60,7 @@ def main():
                 for fmt, path in variants.items():
                     quality = asset.get('encoding', {}).get('avifQuality', 58) if fmt == 'avif' else 78
                     resized.save(OUTPUT / path.lstrip('/'), format=fmt.upper(), quality=quality)
-            image.resize((1600, round(image.height * 1600 / image.width)), Image.Resampling.LANCZOS).save(OUTPUT / asset['src'].lstrip('/'), quality=84, optimize=True)
+            image.resize((min(1600, image.width), round(image.height * min(1600, image.width) / image.width)), Image.Resampling.LANCZOS).save(OUTPUT / asset['src'].lstrip('/'), quality=84, optimize=True)
         if 'mobileVariants' in asset:
             crop_width = round(original.height * 9 / 16)
             focal_x = asset['mobileCrop']['focalX']
@@ -66,7 +69,7 @@ def main():
             for width, variants in asset['mobileVariants'].items():
                 resized = crop.resize((int(width), round(int(width) * 16 / 9)), Image.Resampling.LANCZOS)
                 for fmt, path in variants.items():
-                    resized.save(OUTPUT / path.lstrip('/'), format=fmt.upper(), quality=55 if fmt == 'avif' else 76)
+                    resized.save(OUTPUT / path.lstrip('/'), format=fmt.upper(), quality=asset.get('encoding', {}).get('mobileAvifQuality', 55) if fmt == 'avif' else 76)
         print(f'{key}: verified and regenerated')
 
 if __name__ == '__main__':
