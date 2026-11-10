@@ -61,7 +61,7 @@
     "src": "/media/generated/pool-design-sketch-1536.jpg",
     "width": 1536,
     "height": 1024,
-    "alt": "Generated architectural pencil sketch of a backyard pool, spa, sun shelf, and covered patio. Illustrative concept, not a construction plan.",
+    "alt": "Generated bird's-eye architectural pencil sketch of a pool, square spa, sun shelf and patio. Illustrative concept, not a construction plan.",
     "position": "center 43%",
     "variants": {
       "640": {
@@ -83,14 +83,16 @@
     },
     "mobileVariants": {},
     "sourceFile": "assets/generated/pool-design-sketch.png",
-    "sourceSha256": "7b393c7ca96ed7d82595b6df17517f66ccbcc6afbd3d86502fc85434f32e9d8b",
+    "sourceSha256": "c7d57881a45fde1f8d4d8ae84cf279c4b706dfbd897439b5738a999862401a8d",
     "source": "Generated with the built-in OpenAI image tool for the Pool Design service card",
     "generatedAt": "2026-11-10",
-    "generationPrompt": "Generate one premium architectural pool-design concept sketch for a luxury residential pool company's Pool Design service card. Landscape 3:2 composition. A refined hand-drawn architectural perspective of a custom backyard swimming pool with a shallow sun shelf, integrated square spa, a few understated loungers, a covered ranch-style patio and tasteful planting. Main subject is the pool design, visible completely in the center and upper two-thirds. Precise expressive graphite and charcoal pencil linework on warm ivory drafting paper, subtle light blue watercolor wash in the water, very restrained warm ochre accents, visible construction-of-the-drawing guide strokes. Sophisticated studio sketch, not a photorealistic render. Clean negative space at lower left for the website's existing HTML label. Not a collage, no multiple panels. Absolutely no text, labels, dimensions, numbers, scale bars, logos, signatures, watermarks, UI, or title blocks. It is an illustrative concept, not a real engineering or construction plan. Crisp high-resolution lines that remain legible in a small website card.",
+    "generationPrompt": "Edit the supplied pool concept sketch into a TRUE TOP-DOWN BIRD'S-EYE architectural plan view, looking vertically straight down at 90 degrees. Preserve its refined graphite/charcoal pencil linework, warm ivory drafting paper, pale blue watercolor pool water and restrained warm ochre accents. The camera must be strictly overhead/orthographic: NO horizon, NO isometric angle, NO perspective view, NO visible vertical building facades. Show a complete large custom rectangular backyard swimming pool footprint centered in a landscape 3:2 composition, an integrated square spa along one edge, a shallow sun shelf with two loungers viewed from directly above, surrounding finished decking, a small portion of the covered patio along the top edge, and planting beds/tree canopy plan symbols around the margins. Pool and spa should occupy most of the center and upper two-thirds so their layout reads immediately in a small website card. Delicate construction-of-the-drawing guide strokes, tasteful studio presentation, not a photorealistic render. A little quiet space at lower left for the existing HTML card label. Absolutely NO text, labels, dimensions, numbers, scale bars, logos, signatures, watermarks, UI or title blocks. This is a generated illustrative design concept, not a real engineering/construction plan. Keep the existing sketch aesthetic while changing the viewpoint unmistakably to straight-down overhead.",
     "provenance": "AI-generated illustrative pool-design concept, not a real engineering/construction plan or completed APEX project.",
     "usageStatus": "active",
     "encoding": {
       "avifQuality": 55
-    }
+    },
+    "referenceSourceSha256": "7b393c7ca96ed7d82595b6df17517f66ccbcc6afbd3d86502fc85434f32e9d8b",
+    "viewpoint": "Top-down orthographic bird's-eye view"
   }
 }
