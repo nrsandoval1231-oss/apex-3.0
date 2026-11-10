@@ -40,7 +40,7 @@ export const divisions = [
     short: "Coatings",
     name: "Concrete Coating",
     theme: "coatings",
-    image: "luxury-garage" as ImageKey,
+    image: "surface-preparation" as ImageKey,
     headline: "Exceptional Surfaces. Built for Real Life.",
     description:
       "Durable, beautiful coatings for garages, patios, and commercial spaces.",
@@ -56,12 +56,12 @@ export const divisions = [
     services: [
       {
         name: "Garage Coatings",
-        image: "luxury-garage" as ImageKey,
+        image: "finished-garage" as ImageKey,
         copy: "Bring a considered finish to a hardworking space. Explore surface preparation, texture, and color options.",
       },
       {
         name: "Patio & Outdoor Surfaces",
-        image: "outdoor" as ImageKey,
+        image: "covered-patio" as ImageKey,
         copy: "Connect your outdoor spaces with a finish selected for the setting, exposure, and intended use.",
       },
       {

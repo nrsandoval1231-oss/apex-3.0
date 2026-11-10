@@ -52,7 +52,7 @@ test("three scenes, deliberate selection, pause, reduced motion and keyboard nav
       await expect(hero.locator(".hero-stock-label"))
         .toHaveText("Illustrative imagery \u00b7 Supplied image");
     } else if (name === "Coatings") {
-      await expect(hero.locator(".hero-stock-label")).toContainText("Generated illustrative imagery");
+      await expect(hero.locator(".hero-stock-label")).toContainText("Supplied image");
     } else {
       await expect(hero.locator(".hero-stock-label"))
         .toHaveText("Architectural inspiration \u00b7 Stock photography");
@@ -161,8 +161,10 @@ test("public routes, local imagery, stock disclosure and responsive layout", asy
     expect(response?.status()).toBe(200);
     await expect(page.locator("main h1")).toHaveCount(1);
     if (path === "/concrete-coating") {
-      await expect(page.locator(".division-hero-image img")).toHaveAttribute("src", /luxury-garage/);
-      await expect(page.locator(".hero-stock-label")).toContainText("Generated illustrative imagery");
+      await expect(page.locator(".division-hero-image img")).toHaveAttribute("src", /surface-preparation/);
+      await expect(page.locator(".hero-stock-label")).toContainText("Supplied image");
+      await expect(page.locator(".division-service-cards > a").nth(0).locator("img")).toHaveAttribute("src", /finished-garage/);
+      await expect(page.locator(".division-service-cards > a").nth(1).locator("img")).toHaveAttribute("src", /covered-patio/);
     }
     if (path === "/designer-pools") {
       const imagery = page.locator("main picture img");

@@ -473,5 +473,41 @@
       "aspectRatio": "9:16",
       "focalX": 0.6
     }
+  },
+  "covered-patio": {
+    "src": "/media/stock/covered-patio-1600.jpg",
+    "width": 1600,
+    "height": 900,
+    "alt": "Covered patio with warm lighting, timber furniture, and a broad finished gray floor. Licensed stock inspiration.",
+    "position": "center 66%",
+    "variants": {
+      "640": {
+        "avif": "/media/stock/covered-patio-640.avif",
+        "webp": "/media/stock/covered-patio-640.webp"
+      },
+      "768": {
+        "avif": "/media/stock/covered-patio-768.avif",
+        "webp": "/media/stock/covered-patio-768.webp"
+      },
+      "960": {
+        "avif": "/media/stock/covered-patio-960.avif",
+        "webp": "/media/stock/covered-patio-960.webp"
+      },
+      "1600": {
+        "avif": "/media/stock/covered-patio-1600.avif",
+        "webp": "/media/stock/covered-patio-1600.webp"
+      }
+    },
+    "source": "https://www.pexels.com/photo/cozy-outdoor-patio-with-wooden-furniture-and-lighting-34569490/",
+    "photographer": "Alef Morais",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "commercialUse": true,
+    "attributionRequired": false,
+    "verifiedAt": "2026-11-10",
+    "usage": "Licensed illustrative patio setting; floor material and coating system not independently verified. Not an APEX project claim.",
+    "downloadUrl": "https://images.pexels.com/photos/34569490/pexels-photo-34569490.jpeg?auto=compress&cs=tinysrgb&w=1600",
+    "downloadSha256": "96f9ef5c89270ccf19a26edb4226d2b5f3d4b1a94f6e36248c82cb4de708c6cb",
+    "verification": "Official photo page credits Alef Morais, identifies Canon EOS R8, and links Free Pexels License. Visually reviewed covered patio and gray finished surface; no verified coating-system claim."
   }
 }

@@ -168,9 +168,7 @@ export function HeroCarousel() {
         </span>
       </div>
       <span className="hero-stock-label">
-        {scene.image === "luxury-garage"
-          ? "Generated illustrative imagery"
-          : scene.image === "sunset-pool"
+        {["sunset-pool", "surface-preparation"].includes(scene.image)
           ? "Illustrative imagery \u00b7 Supplied image"
           : "Architectural inspiration \u00b7 Stock photography"}
       </span>
