@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests",
+  testIgnore: "**/marketing/**",
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
@@ -21,7 +22,7 @@ export default defineConfig({
   })),
   webServer: {
     command:
-      "pnpm exec next build && pnpm exec next start --hostname 127.0.0.1 --port 3100",
+      "corepack pnpm exec next build && corepack pnpm exec next start --hostname 127.0.0.1 --port 3100",
     url: "http://127.0.0.1:3100",
     reuseExistingServer: false,
     timeout: 300_000,

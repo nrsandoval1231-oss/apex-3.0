@@ -1,0 +1,278 @@
+{
+  "testedAt": "2026-11-08T00:02:01.584Z",
+  "environment": "Local optimized Next.js production build; Lighthouse simulated mobile throttling and desktop preset. Lab measurements, not field Core Web Vitals.",
+  "reports": [
+    {
+      "page": "/",
+      "mode": "mobile",
+      "lighthouseVersion": "13.6.0",
+      "scores": {
+        "performance": 90,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100
+      },
+      "metrics": {
+        "first-contentful-paint": {
+          "value": 907.6715999999999,
+          "display": "0.9 s"
+        },
+        "largest-contentful-paint": {
+          "value": 3634.7610999999997,
+          "display": "3.6 s"
+        },
+        "speed-index": {
+          "value": 1494.801339564023,
+          "display": "1.5 s"
+        },
+        "total-blocking-time": {
+          "value": 53,
+          "display": "50 ms"
+        },
+        "cumulative-layout-shift": {
+          "value": 0.022218208490576357,
+          "display": "0.022"
+        }
+      },
+      "consoleErrors": []
+    },
+    {
+      "page": "/",
+      "mode": "desktop",
+      "lighthouseVersion": "13.6.0",
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100
+      },
+      "metrics": {
+        "first-contentful-paint": {
+          "value": 246.7704,
+          "display": "0.2 s"
+        },
+        "largest-contentful-paint": {
+          "value": 786.7703999999999,
+          "display": "0.8 s"
+        },
+        "speed-index": {
+          "value": 287.9924552499236,
+          "display": "0.3 s"
+        },
+        "total-blocking-time": {
+          "value": 0,
+          "display": "0 ms"
+        },
+        "cumulative-layout-shift": {
+          "value": 0.01597417587476568,
+          "display": "0.016"
+        }
+      },
+      "consoleErrors": []
+    },
+    {
+      "page": "/designer-pools",
+      "mode": "mobile",
+      "lighthouseVersion": "13.6.0",
+      "scores": {
+        "performance": 88,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100
+      },
+      "metrics": {
+        "first-contentful-paint": {
+          "value": 908.5902000000001,
+          "display": "0.9 s"
+        },
+        "largest-contentful-paint": {
+          "value": 3908.5901999999996,
+          "display": "3.9 s"
+        },
+        "speed-index": {
+          "value": 1384.1354869851566,
+          "display": "1.4 s"
+        },
+        "total-blocking-time": {
+          "value": 52,
+          "display": "50 ms"
+        },
+        "cumulative-layout-shift": {
+          "value": 0.02211466708173698,
+          "display": "0.022"
+        }
+      },
+      "consoleErrors": []
+    },
+    {
+      "page": "/designer-pools",
+      "mode": "desktop",
+      "lighthouseVersion": "13.6.0",
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100
+      },
+      "metrics": {
+        "first-contentful-paint": {
+          "value": 247.0365,
+          "display": "0.2 s"
+        },
+        "largest-contentful-paint": {
+          "value": 847.0365000000002,
+          "display": "0.8 s"
+        },
+        "speed-index": {
+          "value": 552.9846162970912,
+          "display": "0.6 s"
+        },
+        "total-blocking-time": {
+          "value": 0,
+          "display": "0 ms"
+        },
+        "cumulative-layout-shift": {
+          "value": 0.03403252750155719,
+          "display": "0.034"
+        }
+      },
+      "consoleErrors": []
+    },
+    {
+      "page": "/concrete-coating",
+      "mode": "mobile",
+      "lighthouseVersion": "13.6.0",
+      "scores": {
+        "performance": 90,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100
+      },
+      "metrics": {
+        "first-contentful-paint": {
+          "value": 907.816,
+          "display": "0.9 s"
+        },
+        "largest-contentful-paint": {
+          "value": 3607.815999999999,
+          "display": "3.6 s"
+        },
+        "speed-index": {
+          "value": 907.816,
+          "display": "0.9 s"
+        },
+        "total-blocking-time": {
+          "value": 36,
+          "display": "40 ms"
+        },
+        "cumulative-layout-shift": {
+          "value": 0.0004530323398932761,
+          "display": "0"
+        }
+      },
+      "consoleErrors": []
+    },
+    {
+      "page": "/concrete-coating",
+      "mode": "desktop",
+      "lighthouseVersion": "13.6.0",
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100
+      },
+      "metrics": {
+        "first-contentful-paint": {
+          "value": 247.988,
+          "display": "0.2 s"
+        },
+        "largest-contentful-paint": {
+          "value": 867.9879999999998,
+          "display": "0.9 s"
+        },
+        "speed-index": {
+          "value": 527.9526844653744,
+          "display": "0.5 s"
+        },
+        "total-blocking-time": {
+          "value": 0,
+          "display": "0 ms"
+        },
+        "cumulative-layout-shift": {
+          "value": 0.03462425830071961,
+          "display": "0.035"
+        }
+      },
+      "consoleErrors": []
+    },
+    {
+      "page": "/design-renovation",
+      "mode": "mobile",
+      "lighthouseVersion": "13.6.0",
+      "scores": {
+        "performance": 91,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100
+      },
+      "metrics": {
+        "first-contentful-paint": {
+          "value": 907.4766999999999,
+          "display": "0.9 s"
+        },
+        "largest-contentful-paint": {
+          "value": 3468.822575,
+          "display": "3.5 s"
+        },
+        "speed-index": {
+          "value": 1532.8493296881236,
+          "display": "1.5 s"
+        },
+        "total-blocking-time": {
+          "value": 43,
+          "display": "40 ms"
+        },
+        "cumulative-layout-shift": {
+          "value": 0.02211466708173698,
+          "display": "0.022"
+        }
+      },
+      "consoleErrors": []
+    },
+    {
+      "page": "/design-renovation",
+      "mode": "desktop",
+      "lighthouseVersion": "13.6.0",
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100
+      },
+      "metrics": {
+        "first-contentful-paint": {
+          "value": 248.6725,
+          "display": "0.2 s"
+        },
+        "largest-contentful-paint": {
+          "value": 686.345,
+          "display": "0.7 s"
+        },
+        "speed-index": {
+          "value": 262.7782356663621,
+          "display": "0.3 s"
+        },
+        "total-blocking-time": {
+          "value": 0,
+          "display": "0 ms"
+        },
+        "cumulative-layout-shift": {
+          "value": 0.003529052770443233,
+          "display": "0.004"
+        }
+      },
+      "consoleErrors": []
+    }
+  ]
+}

@@ -1,0 +1,228 @@
+{
+  "verifiedAt": "2026-11-08T00:02:51.459182+00:00",
+  "clientTimezone": "America/Chicago",
+  "baseRevision": "8f215a3f7dcbaac061a4743dae35e792d45a76fa",
+  "branch": "feat/approved-apex-parent-homepage",
+  "unitAndDatabaseIntegration": {
+    "passed": 37,
+    "skipped": 0,
+    "domain": 12,
+    "web": 25,
+    "realPostgreSQLIntegration": 10,
+    "command": "pnpm run test with local PostgreSQL and test auth configuration"
+  },
+  "operationsBrowserRegression": {
+    "passed": 32,
+    "skipped": 0,
+    "widths": [
+      375,
+      390,
+      768,
+      1440
+    ],
+    "command": "corepack pnpm --filter @apex/web test:e2e"
+  },
+  "marketingBrowserAcceptance": [
+    {
+      "suite": "Chromium and Firefox",
+      "statistics": {
+        "startTime": "2026-11-07T23:58:12.600Z",
+        "duration": 90987.118,
+        "expected": 40,
+        "skipped": 0,
+        "unexpected": 0,
+        "flaky": 0
+      },
+      "projects": [
+        "1440px",
+        "375px",
+        "390px",
+        "768px",
+        "Firefox-desktop"
+      ]
+    },
+    {
+      "suite": "WebKit mobile emulation",
+      "statistics": {
+        "startTime": "2026-11-07T23:59:54.061Z",
+        "duration": 35258.318,
+        "expected": 8,
+        "skipped": 0,
+        "unexpected": 0,
+        "flaky": 0
+      },
+      "projects": [
+        "WebKit-mobile"
+      ]
+    }
+  ],
+  "accessibility": {
+    "tool": "axe-core 4.14.0 / @axe-core/playwright",
+    "tags": [
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa",
+      "wcag22a",
+      "wcag22aa"
+    ],
+    "routes": [
+      "/",
+      "/designer-pools",
+      "/concrete-coating",
+      "/design-renovation",
+      "/inspiration",
+      "/company",
+      "/contact",
+      "/image-credits"
+    ],
+    "violations": 0,
+    "scope": "Automated scans plus keyboard, focus restoration, short landscape menu, same-page anchor, reduced-motion and carousel interaction checks. Not a formal accessibility certification."
+  },
+  "builds": {
+    "typecheck": "passed for all workspace packages",
+    "nextProductionBuild": "passed",
+    "openNextCloudflareWorkerBuild": "passed; .open-next/worker.js generated",
+    "pnpmVersion": "9.15.4",
+    "nodeVersion": "24.22.1",
+    "nextVersion": "15.5.29",
+    "openNextVersion": "1.20.16"
+  },
+  "photography": {
+    "uniqueStockPhotos": 9,
+    "provider": "Pexels",
+    "sourceLicenseManifest": "apps/web/assets/image-manifest.json",
+    "retainedEvidence": "apps/web/assets/stock-license-evidence.json",
+    "originalBrandSources": "apps/web/assets/brand-asset-manifest.json",
+    "responsiveFormats": [
+      "AVIF",
+      "WebP",
+      "JPEG fallback"
+    ],
+    "landscapeWidths": [
+      640,
+      768,
+      960,
+      1600,
+      2560
+    ],
+    "heroPortraitWidths": [
+      480,
+      768,
+      960
+    ],
+    "originalHashesVerified": 9,
+    "brokenImages": 0,
+    "externallyHotlinkedImageRequests": 0
+  },
+  "performance": "apps/web/tests/verification/lighthouse.json",
+  "screenshots": "apps/web/tests/screenshots/marketing/",
+  "review": {
+    "method": "Independent static code review; reported issues corrected and browser regressions added",
+    "remainingConcreteIssues": 0
+  },
+  "limitations": [
+    "Inquiry flow prepares a mailto message; the visitor must send it from an email app. No CRM submission or confirmed booking is claimed.",
+    "WebKit tested in the official Playwright v1.65.0-noble container using mobile emulation, not on a physical iPhone.",
+    "Lighthouse results are local lab measurements, not production field Core Web Vitals.",
+    "No merge or deployment performed. Live Cloudflare/Hyperdrive production runtime remains unverified."
+  ],
+  "pr13FollowUp": {
+    "verifiedAt": "2026-11-08T01:39:09.523804+00:00",
+    "previousHead": "d450909f7ccb924f16de921f3c0b7df557832337",
+    "behavior": [
+      "Unknown public URLs return branded HTTP 404 without workspace API requests; Back to APEX returns home.",
+      "All six operations namespaces retain authentication and workspace 404 recovery.",
+      "Sign-out completed after public navigation invalidates other-tab workspace caches during an API outage."
+    ],
+    "typechecks": "passed",
+    "unitAndDatabaseIntegration": {
+      "passed": 39,
+      "realPostgreSQLIntegration": 10
+    },
+    "productionBuild": "passed",
+    "cloudflareWorkerBuild": "passed",
+    "operationsBrowserTests": {
+      "passed": 40,
+      "widths": [
+        375,
+        390,
+        768,
+        1440
+      ]
+    },
+    "marketingBrowserTests": {
+      "chromiumAndFirefoxPassed": 45,
+      "webkitMobilePassed": 9,
+      "webkitNote": "Initial final navigation timeout; complete rerun against dedicated production server passed all 9 checks."
+    },
+    "accessibility": "Zero axe WCAG 2.2 AA violations on existing public pages and new public 404 across all six browser projects.",
+    "docstringCoverage": "CodeRabbit internal advisory only: existing GitHub CodeRabbit check succeeded; no standalone failing docstring check or repository enforcement configuration found. Rulesets empty; branch protection administration unavailable to integration.",
+    "preserved": "Approved design CSS, photography, original brand assets, and existing screenshot baselines unchanged. New public-404 screenshots retained.",
+    "performance": "Existing Lighthouse receipt is the original homepage baseline, not a new follow-up run."
+  },
+  "workspace404HydrationFix": {
+    "typechecks": "passed",
+    "marketingBrowserTests": {
+      "flaky": 0,
+      "passed": 54,
+      "failed": 0,
+      "host": "Windows browsers against the exact Linux Next production build; WebKit uses mobile emulation.",
+      "skipped": 0,
+      "projects": [
+        "375px",
+        "390px",
+        "768px",
+        "1440px",
+        "Firefox-desktop",
+        "WebKit-mobile"
+      ]
+    },
+    "focusedRuntimeChecks": {
+      "result": "All passed: HTTP 404, noindex, correct initial shell, zero hydration/page errors, working recovery links.",
+      "public404WithoutJavaScript": 2,
+      "realAuthenticatedRecoveryJourneys": 8,
+      "widths": [
+        390,
+        1440
+      ],
+      "runtimes": [
+        "Next production server",
+        "local OpenNext Worker"
+      ],
+      "coldWarm404PageVisits": 32
+    },
+    "localWorkerSmoke": "Passed real signed sessions, tenant isolation, persisted operations, completion synchronization and responsive checks against disposable PostgreSQL through local Hyperdrive emulation.",
+    "preserved": "Approved design CSS, original brand assets, photography, contact form behavior and tracked screenshot baselines unchanged.",
+    "unitAndDatabaseIntegration": {
+      "passed": 39,
+      "realPostgreSQLIntegration": 10,
+      "skipped": 0
+    },
+    "cloudflareWorkerBuild": "passed with OpenNext 1.20.16",
+    "behavior": [
+      "Shared unmatched-route fallback waits for the request before selecting the existing public or workspace view.",
+      "Seven public marketing pages remain explicitly static; contact remains dynamic and retains division query preselection.",
+      "Private routes are now request-rendered; authentication, authorization, original loading boundaries and recovery links remain in place."
+    ],
+    "accessibility": "Public-page and public-404 axe checks passed in all six marketing browser projects with zero automated violations.",
+    "verifiedAt": "2026-11-08T12:07:30.6762825Z",
+    "previousHead": "ceef50076e597ec372d94b917a6332b2d6fe2874",
+    "operationsBrowserTests": {
+      "passed": 40,
+      "widths": [
+        375,
+        390,
+        768,
+        1440
+      ],
+      "skipped": 0,
+      "flaky": 0,
+      "failed": 0
+    },
+    "deployment": "No merge or deployment performed for this fix. Production and the existing ceef500 dev preview remain unchanged.",
+    "regressionProof": "Original source failed the strengthened workspace 404 browser test with two React #418 hydration errors. Rejected catch-all attempts produced soft 404s and were removed.",
+    "productionBuild": "passed on Linux with Node 22.22.1 and pnpm 9.15.4",
+    "buildId": "Fxj9HOJVE8ZftcqihQlQc"
+  }
+}
