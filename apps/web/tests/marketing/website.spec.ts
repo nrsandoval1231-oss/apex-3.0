@@ -44,6 +44,16 @@ test("four scenes, deliberate selection, pause, reduced motion and keyboard navi
     await expect(
       hero.getByRole("button", { name: `Show ${name} scene`, exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
+    if (name === "Pools") {
+      await expect.poll(() => hero.locator(".hero-image.is-active img")
+        .evaluate((image: HTMLImageElement) => image.currentSrc))
+        .toContain("sunset-backyard-pool-");
+      await expect(hero.locator(".hero-stock-label"))
+        .toHaveText("Illustrative imagery \u00b7 Supplied image");
+    } else {
+      await expect(hero.locator(".hero-stock-label"))
+        .toHaveText("Architectural inspiration \u00b7 Stock photography");
+    }
     if (["1440px", "390px"].includes(test.info().project.name)) {
       await hero.screenshot({
         path: `tests/screenshots/marketing/scene-${name.toLowerCase()}-${test.info().project.name}.jpg`,
