@@ -5,7 +5,7 @@ export const divisions = [
     short: "Pools",
     name: "Designer Pools",
     theme: "pools",
-    image: "pools" as ImageKey,
+    image: "architecture" as ImageKey,
     headline: "Build the Backyard. Create the Memories.",
     description:
       "Luxury pools, spas, and outdoor living spaces designed for how you live and gather.",
@@ -40,7 +40,7 @@ export const divisions = [
     short: "Coatings",
     name: "Concrete Coating",
     theme: "coatings",
-    image: "commercial" as ImageKey,
+    image: "garage" as ImageKey,
     headline: "Exceptional Surfaces. Built for Real Life.",
     description:
       "Durable, beautiful coatings for garages, patios, and commercial spaces.",

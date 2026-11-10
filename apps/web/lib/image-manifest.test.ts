@@ -37,4 +37,17 @@ describe("stock image supply chain", () => {
       }
     }
   });
+
+  it("keeps pools desktop derivatives landscape-cropped and within transfer budgets", () => {
+    const pools = images.pools;
+    expect(pools.desktopCrop.aspectRatio).toBe("3:2");
+    expect(pools.width / pools.height).toBeCloseTo(3 / 2, 2);
+    for (const [width, maxBytes] of [
+      [1600, 400_000],
+      [2560, 800_000],
+    ] as const) {
+      const file = resolve("public", pools.variants[width].avif.slice(1));
+      expect(statSync(file).size).toBeLessThan(maxBytes);
+    }
+  });
 });

@@ -4,7 +4,7 @@
     "width": 2560,
     "height": 1707,
     "alt": "Modern glass-fronted residence and illuminated pool at twilight. Stock inspiration.",
-    "position": "center",
+    "position": "center 52%",
     "variants": {
       "640": {
         "webp": "/media/stock/parent-640.webp",
@@ -61,16 +61,23 @@
     "src": "/media/stock/pools-1600.jpg",
     "width": 2560,
     "height": 1707,
-    "alt": "Stone villa with a swimming pool and integrated spa. Stock inspiration.",
-    "position": "center",
+    "alt": "Sunlit stone residence and swimming pool framed by palms and greenery. Stock inspiration.",
+    "position": "center 75%",
+    "desktopCrop": {
+      "aspectRatio": "3:2",
+      "focalY": 0.62
+    },
+    "encoding": {
+      "avifQuality": 48
+    },
     "variants": {
       "640": {
         "webp": "/media/stock/pools-640.webp",
         "avif": "/media/stock/pools-640.avif"
       },
       "768": {
-        "avif": "/media/stock/pools-768.avif",
-        "webp": "/media/stock/pools-768.webp"
+        "webp": "/media/stock/pools-768.webp",
+        "avif": "/media/stock/pools-768.avif"
       },
       "960": {
         "webp": "/media/stock/pools-960.webp",
@@ -85,17 +92,17 @@
         "avif": "/media/stock/pools-2560.avif"
       }
     },
-    "source": "https://www.pexels.com/photo/swimming-pool-and-jacuzzi-in-the-yard-of-villa-manavgatli-4-in-kas-turkey-19075389/",
-    "photographer": "Ahmet ÇÖTÜR",
+    "source": "https://www.pexels.com/photo/tranquil-mediterranean-outdoor-pool-setting-37911536/",
+    "photographer": "Nuri Askerhan",
     "license": "Pexels License",
     "licenseUrl": "https://www.pexels.com/license/",
     "commercialUse": true,
     "attributionRequired": false,
-    "verifiedAt": "2026-11-07",
+    "verifiedAt": "2026-11-10",
     "usage": "Licensed stock inspiration; never represent as completed APEX work.",
-    "downloadUrl": "https://images.pexels.com/photos/19075389/pexels-photo-19075389.jpeg?auto=compress&cs=tinysrgb&w=2560",
-    "downloadSha256": "c2c864972a02ae3ee587be4cd819368a1a1a3ab319cf223f02f412abf1b2e133",
-    "verification": "Photo page identifies photographer and grants Pexels License. Architectural photographer/contractor source identity and physical location retained in source evidence; visually reviewed for photographic authenticity.",
+    "downloadUrl": "https://images.pexels.com/photos/37911536/pexels-photo-37911536.jpeg?auto=compress&cs=tinysrgb&w=2560",
+    "downloadSha256": "6cfcfde7102be673863b3d01fc3e3ca1ee52cb42ab5ac9b8383b7c386b4410fb",
+    "verification": "Photo page identifies Nuri Askerhan and Pexels License. Page lists Fujifilm X100VI camera metadata; photo depicts a sunlit stone residence beside a pool in Spain. Reviewed for photographic authenticity and composition.",
     "mobileVariants": {
       "480": {
         "avif": "/media/stock/pools-portrait-480.avif",
@@ -112,7 +119,7 @@
     },
     "mobileCrop": {
       "aspectRatio": "9:16",
-      "focalX": 0.64
+      "focalX": 0.57
     }
   },
   "stone-villa": {
@@ -120,7 +127,7 @@
     "width": 2560,
     "height": 1708,
     "alt": "Stone architecture and an infinity pool at dusk. Stock inspiration.",
-    "position": "center",
+    "position": "center 54%",
     "variants": {
       "640": {
         "webp": "/media/stock/stone-villa-640.webp",
@@ -160,7 +167,7 @@
     "width": 2560,
     "height": 1707,
     "alt": "Dark contemporary kitchen with marble worktops. Stock inspiration.",
-    "position": "center",
+    "position": "center 50%",
     "variants": {
       "640": {
         "webp": "/media/stock/kitchen-640.webp",
@@ -216,17 +223,17 @@
   "garage": {
     "src": "/media/stock/garage-1600.jpg",
     "width": 2560,
-    "height": 1707,
-    "alt": "Residential garage with a smooth gray floor and organized storage. Stock inspiration.",
-    "position": "center",
+    "height": 1440,
+    "alt": "Contemporary residence with an open double garage and pale stone driveway. Stock inspiration.",
+    "position": "center 67%",
     "variants": {
       "640": {
         "webp": "/media/stock/garage-640.webp",
         "avif": "/media/stock/garage-640.avif"
       },
       "768": {
-        "avif": "/media/stock/garage-768.avif",
-        "webp": "/media/stock/garage-768.webp"
+        "webp": "/media/stock/garage-768.webp",
+        "avif": "/media/stock/garage-768.avif"
       },
       "960": {
         "webp": "/media/stock/garage-960.webp",
@@ -241,24 +248,42 @@
         "avif": "/media/stock/garage-2560.avif"
       }
     },
-    "source": "https://www.pexels.com/photo/garage-hall-in-house-17181949/",
-    "photographer": "hi room",
+    "source": "https://www.pexels.com/photo/modern-luxury-house-with-spacious-garage-entrance-34188579/",
+    "photographer": "AJ Ahamad",
     "license": "Pexels License",
     "licenseUrl": "https://www.pexels.com/license/",
     "commercialUse": true,
     "attributionRequired": false,
-    "verifiedAt": "2026-11-07",
+    "verifiedAt": "2026-11-10",
     "usage": "Licensed stock inspiration; never represent as completed APEX work.",
-    "downloadUrl": "https://images.pexels.com/photos/17181949/pexels-photo-17181949.jpeg?auto=compress&cs=tinysrgb&w=2560",
-    "downloadSha256": "03526483a11ffd1d4be37545bbb58ee009146fd01bfc704d9c648d2f858a01eb",
-    "verification": "Photo page identifies photographer and grants Pexels License. Camera EXIF is present in retained source evidence."
+    "downloadUrl": "https://images.pexels.com/photos/34188579/pexels-photo-34188579.jpeg?auto=compress&cs=tinysrgb&w=2560",
+    "downloadSha256": "5e3f6fe045fd3b18ffd937a51252ed75eef82bda00ba4ee40d9b8c92b4116049",
+    "verification": "Photo page identifies AJ Ahamad and Pexels License. Page lists Sony ILCE-7M4 camera metadata. Reviewed for photographic authenticity; open garage is shown as architectural inspiration, not a coating or completed APEX project.",
+    "mobileCrop": {
+      "aspectRatio": "9:16",
+      "focalX": 0.5
+    },
+    "mobileVariants": {
+      "480": {
+        "avif": "/media/stock/garage-portrait-480.avif",
+        "webp": "/media/stock/garage-portrait-480.webp"
+      },
+      "768": {
+        "avif": "/media/stock/garage-portrait-768.avif",
+        "webp": "/media/stock/garage-portrait-768.webp"
+      },
+      "960": {
+        "avif": "/media/stock/garage-portrait-960.avif",
+        "webp": "/media/stock/garage-portrait-960.webp"
+      }
+    }
   },
   "outdoor": {
     "src": "/media/stock/outdoor-1600.jpg",
     "width": 2560,
     "height": 1711,
     "alt": "Poolside terrace beside a landscaped property. Stock inspiration.",
-    "position": "center",
+    "position": "center 52%",
     "variants": {
       "640": {
         "webp": "/media/stock/outdoor-640.webp",
@@ -296,17 +321,17 @@
   "interior": {
     "src": "/media/stock/interior-1600.jpg",
     "width": 2560,
-    "height": 1708,
-    "alt": "Wood cabinetry and granite counters in a spacious kitchen. Stock inspiration.",
-    "position": "center",
+    "height": 1707,
+    "alt": "Modern living room with warm wood furnishings and open natural light. Stock inspiration.",
+    "position": "center 52%",
     "variants": {
       "640": {
         "webp": "/media/stock/interior-640.webp",
         "avif": "/media/stock/interior-640.avif"
       },
       "768": {
-        "avif": "/media/stock/interior-768.avif",
-        "webp": "/media/stock/interior-768.webp"
+        "webp": "/media/stock/interior-768.webp",
+        "avif": "/media/stock/interior-768.avif"
       },
       "960": {
         "webp": "/media/stock/interior-960.webp",
@@ -321,24 +346,24 @@
         "avif": "/media/stock/interior-2560.avif"
       }
     },
-    "source": "https://www.pexels.com/photo/interior-design-of-fridge-15668081/",
-    "photographer": "Curtis Adams",
+    "source": "https://www.pexels.com/photo/interior-of-a-living-room-13201433/",
+    "photographer": "Felipe Hueb",
     "license": "Pexels License",
     "licenseUrl": "https://www.pexels.com/license/",
     "commercialUse": true,
     "attributionRequired": false,
-    "verifiedAt": "2026-11-07",
+    "verifiedAt": "2026-11-10",
     "usage": "Licensed stock inspiration; never represent as completed APEX work.",
-    "downloadUrl": "https://images.pexels.com/photos/15668081/pexels-photo-15668081.jpeg?auto=compress&cs=tinysrgb&w=2560",
-    "downloadSha256": "2548c9b31363140f1652af6feb2ee5de5dfc32bd39917ea7d241016abb6e9c9d",
-    "verification": "Photo page identifies photographer and grants Pexels License. Camera EXIF is present in retained source evidence."
+    "downloadUrl": "https://images.pexels.com/photos/13201433/pexels-photo-13201433.jpeg?auto=compress&cs=tinysrgb&w=2560",
+    "downloadSha256": "f6d747adbcd1d84c08f55460b8da678879bb818ce001e94ec5a7554ab29ed258",
+    "verification": "Photo page identifies Felipe Hueb and Pexels License. Page lists Canon EOS 70D camera metadata. Reviewed for photographic authenticity and natural interior light."
   },
   "commercial": {
     "src": "/media/stock/commercial-1600.jpg",
     "width": 2560,
     "height": 1707,
     "alt": "Reflective epoxy floor in a light-filled industrial interior. Stock inspiration.",
-    "position": "center",
+    "position": "center 52%",
     "variants": {
       "640": {
         "webp": "/media/stock/commercial-640.webp",
@@ -396,7 +421,7 @@
     "width": 2560,
     "height": 1709,
     "alt": "Contemporary property with a swimming pool and timber details. Stock inspiration.",
-    "position": "center",
+    "position": "center 50%",
     "variants": {
       "640": {
         "webp": "/media/stock/architecture-640.webp",
