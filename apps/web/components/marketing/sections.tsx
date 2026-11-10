@@ -140,7 +140,7 @@ const inspirations: {
   },
   {
     name: "A considered finish",
-    image: "commercial",
+    image: "garage",
     category: "Concrete Coating",
     href: "/concrete-coating",
     copy: "A seamless look for hardworking spaces.",

@@ -1,33 +1,33 @@
 {
-  "testedAt": "2026-11-08T00:02:01.584Z",
-  "environment": "Local optimized Next.js production build; Lighthouse simulated mobile throttling and desktop preset. Lab measurements, not field Core Web Vitals.",
+  "testedAt": "2026-11-10T20:27:28.183410+00:00",
+  "environment": "Local optimized Next.js production build on Windows with Chrome; Lighthouse simulated mobile throttling and desktop preset. Lab measurements, not field Core Web Vitals.",
   "reports": [
     {
       "page": "/",
       "mode": "mobile",
       "lighthouseVersion": "13.6.0",
       "scores": {
-        "performance": 90,
+        "performance": 89,
         "accessibility": 100,
         "best-practices": 100,
         "seo": 100
       },
       "metrics": {
         "first-contentful-paint": {
-          "value": 907.6715999999999,
-          "display": "0.9 s"
+          "value": 904.2927999999999,
+          "display": "0.9\u00a0s"
         },
         "largest-contentful-paint": {
-          "value": 3634.7610999999997,
-          "display": "3.6 s"
+          "value": 3797.7320000000004,
+          "display": "3.8\u00a0s"
         },
         "speed-index": {
-          "value": 1494.801339564023,
-          "display": "1.5 s"
+          "value": 1983.4927745891387,
+          "display": "2.0\u00a0s"
         },
         "total-blocking-time": {
-          "value": 53,
-          "display": "50 ms"
+          "value": 23,
+          "display": "20\u00a0ms"
         },
         "cumulative-layout-shift": {
           "value": 0.022218208490576357,
@@ -41,31 +41,31 @@
       "mode": "desktop",
       "lighthouseVersion": "13.6.0",
       "scores": {
-        "performance": 100,
+        "performance": 99,
         "accessibility": 100,
         "best-practices": 100,
         "seo": 100
       },
       "metrics": {
         "first-contentful-paint": {
-          "value": 246.7704,
-          "display": "0.2 s"
+          "value": 244.9876,
+          "display": "0.2\u00a0s"
         },
         "largest-contentful-paint": {
-          "value": 786.7703999999999,
-          "display": "0.8 s"
+          "value": 864.9876000000002,
+          "display": "0.9\u00a0s"
         },
         "speed-index": {
-          "value": 287.9924552499236,
-          "display": "0.3 s"
+          "value": 363.70095541906556,
+          "display": "0.4\u00a0s"
         },
         "total-blocking-time": {
           "value": 0,
-          "display": "0 ms"
+          "display": "0\u00a0ms"
         },
         "cumulative-layout-shift": {
-          "value": 0.01597417587476568,
-          "display": "0.016"
+          "value": 0.04086717347025876,
+          "display": "0.041"
         }
       },
       "consoleErrors": []
@@ -75,31 +75,31 @@
       "mode": "mobile",
       "lighthouseVersion": "13.6.0",
       "scores": {
-        "performance": 88,
+        "performance": 90,
         "accessibility": 100,
         "best-practices": 100,
         "seo": 100
       },
       "metrics": {
         "first-contentful-paint": {
-          "value": 908.5902000000001,
-          "display": "0.9 s"
+          "value": 906.5473,
+          "display": "0.9\u00a0s"
         },
         "largest-contentful-paint": {
-          "value": 3908.5901999999996,
-          "display": "3.9 s"
+          "value": 3610.731425000001,
+          "display": "3.6\u00a0s"
         },
         "speed-index": {
-          "value": 1384.1354869851566,
-          "display": "1.4 s"
+          "value": 906.5473,
+          "display": "0.9\u00a0s"
         },
         "total-blocking-time": {
-          "value": 52,
-          "display": "50 ms"
+          "value": 10.5,
+          "display": "10\u00a0ms"
         },
         "cumulative-layout-shift": {
-          "value": 0.02211466708173698,
-          "display": "0.022"
+          "value": 0.0002434641655765887,
+          "display": "0"
         }
       },
       "consoleErrors": []
@@ -109,30 +109,30 @@
       "mode": "desktop",
       "lighthouseVersion": "13.6.0",
       "scores": {
-        "performance": 99,
+        "performance": 100,
         "accessibility": 100,
         "best-practices": 100,
         "seo": 100
       },
       "metrics": {
         "first-contentful-paint": {
-          "value": 247.0365,
-          "display": "0.2 s"
+          "value": 250.9656,
+          "display": "0.3\u00a0s"
         },
         "largest-contentful-paint": {
-          "value": 847.0365000000002,
-          "display": "0.8 s"
+          "value": 790.9656,
+          "display": "0.8\u00a0s"
         },
         "speed-index": {
-          "value": 552.9846162970912,
-          "display": "0.6 s"
+          "value": 287.5356982388627,
+          "display": "0.3\u00a0s"
         },
         "total-blocking-time": {
           "value": 0,
-          "display": "0 ms"
+          "display": "0\u00a0ms"
         },
         "cumulative-layout-shift": {
-          "value": 0.03403252750155719,
+          "value": 0.03404369234958513,
           "display": "0.034"
         }
       },
@@ -150,24 +150,24 @@
       },
       "metrics": {
         "first-contentful-paint": {
-          "value": 907.816,
-          "display": "0.9 s"
+          "value": 904.9711,
+          "display": "0.9\u00a0s"
         },
         "largest-contentful-paint": {
-          "value": 3607.815999999999,
-          "display": "3.6 s"
+          "value": 3620.8988500000005,
+          "display": "3.6\u00a0s"
         },
         "speed-index": {
-          "value": 907.816,
-          "display": "0.9 s"
+          "value": 1548.5816399133598,
+          "display": "1.5\u00a0s"
         },
         "total-blocking-time": {
-          "value": 36,
-          "display": "40 ms"
+          "value": 9.5,
+          "display": "10\u00a0ms"
         },
         "cumulative-layout-shift": {
-          "value": 0.0004530323398932761,
-          "display": "0"
+          "value": 0.022175983743799373,
+          "display": "0.022"
         }
       },
       "consoleErrors": []
@@ -177,30 +177,30 @@
       "mode": "desktop",
       "lighthouseVersion": "13.6.0",
       "scores": {
-        "performance": 99,
+        "performance": 100,
         "accessibility": 100,
         "best-practices": 100,
         "seo": 100
       },
       "metrics": {
         "first-contentful-paint": {
-          "value": 247.988,
-          "display": "0.2 s"
+          "value": 247.1406,
+          "display": "0.2\u00a0s"
         },
         "largest-contentful-paint": {
-          "value": 867.9879999999998,
-          "display": "0.9 s"
+          "value": 728.6366499999999,
+          "display": "0.7\u00a0s"
         },
         "speed-index": {
-          "value": 527.9526844653744,
-          "display": "0.5 s"
+          "value": 533.9718195987117,
+          "display": "0.5\u00a0s"
         },
         "total-blocking-time": {
           "value": 0,
-          "display": "0 ms"
+          "display": "0\u00a0ms"
         },
         "cumulative-layout-shift": {
-          "value": 0.03462425830071961,
+          "value": 0.034608830155453546,
           "display": "0.035"
         }
       },
@@ -211,31 +211,31 @@
       "mode": "mobile",
       "lighthouseVersion": "13.6.0",
       "scores": {
-        "performance": 91,
+        "performance": 92,
         "accessibility": 100,
         "best-practices": 100,
         "seo": 100
       },
       "metrics": {
         "first-contentful-paint": {
-          "value": 907.4766999999999,
-          "display": "0.9 s"
+          "value": 908.2104999999999,
+          "display": "0.9\u00a0s"
         },
         "largest-contentful-paint": {
-          "value": 3468.822575,
-          "display": "3.5 s"
+          "value": 3405.4210000000003,
+          "display": "3.4\u00a0s"
         },
         "speed-index": {
-          "value": 1532.8493296881236,
-          "display": "1.5 s"
+          "value": 1172.7702797221789,
+          "display": "1.2\u00a0s"
         },
         "total-blocking-time": {
-          "value": 43,
-          "display": "40 ms"
+          "value": 11.5,
+          "display": "10\u00a0ms"
         },
         "cumulative-layout-shift": {
-          "value": 0.02211466708173698,
-          "display": "0.022"
+          "value": 0.0005477816624464682,
+          "display": "0.001"
         }
       },
       "consoleErrors": []
@@ -252,24 +252,24 @@
       },
       "metrics": {
         "first-contentful-paint": {
-          "value": 248.6725,
-          "display": "0.2 s"
+          "value": 245.9031,
+          "display": "0.2\u00a0s"
         },
         "largest-contentful-paint": {
-          "value": 686.345,
-          "display": "0.7 s"
+          "value": 712.281975,
+          "display": "0.7\u00a0s"
         },
         "speed-index": {
-          "value": 262.7782356663621,
-          "display": "0.3 s"
+          "value": 268.36076826704857,
+          "display": "0.3\u00a0s"
         },
         "total-blocking-time": {
           "value": 0,
-          "display": "0 ms"
+          "display": "0\u00a0ms"
         },
         "cumulative-layout-shift": {
-          "value": 0.003529052770443233,
-          "display": "0.004"
+          "value": 0.03348176490852488,
+          "display": "0.033"
         }
       },
       "consoleErrors": []
