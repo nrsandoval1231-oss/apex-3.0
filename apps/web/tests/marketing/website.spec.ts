@@ -169,9 +169,11 @@ test("public routes, local imagery, stock disclosure and responsive layout", asy
     if (path === "/designer-pools") {
       const imagery = page.locator("main picture img");
       await expect(imagery).toHaveCount(5);
-      for (const image of await imagery.all()) {
-        await expect(image).toHaveAttribute("src", /\/media\/supplied\//);
-      }
+      await expect(imagery.nth(0)).toHaveAttribute("src", /golden-hour-pool/);
+      await expect(imagery.nth(1)).toHaveAttribute("src", /pool-design-sketch/);
+      await expect(imagery.nth(2)).toHaveAttribute("src", /modern-ranch-poolside/);
+      await expect(imagery.nth(3)).toHaveAttribute("src", /sunset-backyard-pool/);
+      await expect(imagery.nth(4)).toHaveAttribute("src", /night-pool-retreat/);
       await expect(page.locator(".hero-stock-label")).toContainText("Supplied images");
     }
     for (const image of await page.locator("img").all()) {

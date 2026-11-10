@@ -56,5 +56,41 @@
       "mobileAvifQuality": 52
     },
     "usageStatus": "Retired at user request on 2026-11-10; not referenced by the website."
+  },
+  "pool-sketch": {
+    "src": "/media/generated/pool-design-sketch-1536.jpg",
+    "width": 1536,
+    "height": 1024,
+    "alt": "Generated architectural pencil sketch of a backyard pool, spa, sun shelf, and covered patio. Illustrative concept, not a construction plan.",
+    "position": "center 43%",
+    "variants": {
+      "640": {
+        "avif": "/media/generated/pool-design-sketch-640.avif",
+        "webp": "/media/generated/pool-design-sketch-640.webp"
+      },
+      "768": {
+        "avif": "/media/generated/pool-design-sketch-768.avif",
+        "webp": "/media/generated/pool-design-sketch-768.webp"
+      },
+      "960": {
+        "avif": "/media/generated/pool-design-sketch-960.avif",
+        "webp": "/media/generated/pool-design-sketch-960.webp"
+      },
+      "1536": {
+        "avif": "/media/generated/pool-design-sketch-1536.avif",
+        "webp": "/media/generated/pool-design-sketch-1536.webp"
+      }
+    },
+    "mobileVariants": {},
+    "sourceFile": "assets/generated/pool-design-sketch.png",
+    "sourceSha256": "7b393c7ca96ed7d82595b6df17517f66ccbcc6afbd3d86502fc85434f32e9d8b",
+    "source": "Generated with the built-in OpenAI image tool for the Pool Design service card",
+    "generatedAt": "2026-11-10",
+    "generationPrompt": "Generate one premium architectural pool-design concept sketch for a luxury residential pool company's Pool Design service card. Landscape 3:2 composition. A refined hand-drawn architectural perspective of a custom backyard swimming pool with a shallow sun shelf, integrated square spa, a few understated loungers, a covered ranch-style patio and tasteful planting. Main subject is the pool design, visible completely in the center and upper two-thirds. Precise expressive graphite and charcoal pencil linework on warm ivory drafting paper, subtle light blue watercolor wash in the water, very restrained warm ochre accents, visible construction-of-the-drawing guide strokes. Sophisticated studio sketch, not a photorealistic render. Clean negative space at lower left for the website's existing HTML label. Not a collage, no multiple panels. Absolutely no text, labels, dimensions, numbers, scale bars, logos, signatures, watermarks, UI, or title blocks. It is an illustrative concept, not a real engineering or construction plan. Crisp high-resolution lines that remain legible in a small website card.",
+    "provenance": "AI-generated illustrative pool-design concept, not a real engineering/construction plan or completed APEX project.",
+    "usageStatus": "active",
+    "encoding": {
+      "avifQuality": 55
+    }
   }
 }
