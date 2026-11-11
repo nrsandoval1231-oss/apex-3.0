@@ -70,6 +70,7 @@ async function main() {
       if (select) await select();
       await expect(page.locator(".studio-alert, .design-error")).toHaveCount(0);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} overflows at ${width}`);
+      await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({ path: join(screenshots, `${name}-${width}.png`), fullPage: true, animations: "disabled" });
     }
   }
