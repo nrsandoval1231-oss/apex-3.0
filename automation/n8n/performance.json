@@ -14,7 +14,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// This export is intentionally inactive and has no signed HTTP client.\n// Use scripts/run-local-automation.mts for supported local job execution.\nreturn [{json: {workflow: 'performance', jobKind: 'performance_snapshot', status: 'unavailable', reason: 'n8n signed contract client is not configured', requiresApexApproval: true}}}];"
+        "jsCode": "// This export is intentionally inactive and has no signed HTTP client.\n// Use scripts/run-local-automation.mts for supported local job execution.\nreturn [{json: {workflow: 'performance', jobKind: 'performance_snapshot', status: 'unavailable', reason: 'n8n signed contract client is not configured', requiresApexApproval: true}}];"
       },
       "id": "f04ff09d-65d2-472e-b14f-17fcf09fae72",
       "name": "Unavailable signed contract adapter",
