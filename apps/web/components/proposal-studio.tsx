@@ -68,6 +68,7 @@ export function ProposalStudio({
   const [manualVerified, setManualVerified] = useState(false);
   const [expiresAt, setExpiresAt] = useState("");
   const [reviewUrl, setReviewUrl] = useState("");
+  const [handoff, setHandoff] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -145,6 +146,7 @@ export function ProposalStudio({
     setBusy(true);
     setError("");
     setNotice("");
+    setHandoff(null);
     setReviewUrl("");
     try {
       const parsed = manual.trim() ? JSON.parse(manual) : undefined;
@@ -210,6 +212,7 @@ export function ProposalStudio({
     setBusy(true);
     setError("");
     setNotice("");
+    setHandoff(null);
     try {
       if (action === "share" && !expiresAt)
         throw new Error(
@@ -237,6 +240,7 @@ export function ProposalStudio({
             "This action is unavailable for the selected version.",
         );
       attempt.current = null;
+      if (result.handoff) setHandoff(result.handoff);
       if (result.reviewUrl) setReviewUrl(result.reviewUrl);
       await Promise.all([loadSources(), loadDetail(detail.id)]);
       setNotice(
@@ -547,6 +551,39 @@ export function ProposalStudio({
               title={`Proposal version ${detail.version} private preview`}
               src={`/api/proposals/${encodeURIComponent(detail.id)}/preview?versionId=${encodeURIComponent(detail.versionId)}`}
             />
+            {current &&
+              [
+                "shared",
+                "customer-review",
+                "accepted",
+                "declined",
+                "revision-requested",
+              ].includes(detail.status) && (
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void act("revoke")}
+                >
+                  Revoke customer access
+                </Button>
+              )}
+            {current && detail.status === "accepted" && (
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={() => void act("handoff")}
+              >
+                Prepare contract review packet
+              </Button>
+            )}
+            {handoff !== null && (
+              <details open>
+                <summary>
+                  Contract review packet · no contract signed or project created
+                </summary>
+                <pre>{JSON.stringify(handoff, null, 2)}</pre>
+              </details>
+            )}
             <details className="proposal-audit">
               <summary>Version and action receipt</summary>
               <p className="proposal-hash">
