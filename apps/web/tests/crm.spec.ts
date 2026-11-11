@@ -3,6 +3,8 @@ import { test, expect, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
 import type { CrmSnapshot } from "../lib/crm";
 
+test.use({ actionTimeout: 10_000 });
+
 const origin = "http://127.0.0.1:3100";
 const headers = { Origin: origin };
 async function snapshot(
@@ -134,6 +136,26 @@ test("public division inquiries persist once with provenance and become actionab
       (item) => item.name === submission.name,
     )!;
     await page.goto("/opportunities");
+    if (
+      submission.division === "designer-pools" &&
+      [390, 1440].includes(info.project.use.viewport!.width)
+    ) {
+      await expect(
+        page.getByRole("heading", { name: "Opportunities", exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: lead.name, exact: true }),
+      ).toBeVisible();
+      await page.evaluate(() => {
+        if (document.activeElement instanceof HTMLElement)
+          document.activeElement.blur();
+      });
+      await page.screenshot({
+        path: `tests/screenshots/crm-opportunities-${info.project.name}.png`,
+        fullPage: true,
+        animations: "disabled",
+      });
+    }
     await page
       .getByLabel("Search opportunities", { exact: true })
       .fill(lead.name);
@@ -143,10 +165,19 @@ test("public division inquiries persist once with provenance and become actionab
         .getByRole("listitem"),
     ).toHaveCount(1);
     await page.getByRole("link", { name: lead.name, exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: lead.name, exact: true }),
+    ).toBeVisible();
     await page
-      .getByLabel("Owner", { exact: true })
+      .getByRole("combobox", { name: "Owner", exact: true })
       .selectOption({ label: "Fixture Manager" });
+    await expect(
+      page.getByRole("combobox", { name: "Owner", exact: true }),
+    ).toHaveValue("dev-manager");
     await page.getByLabel("Next follow-up", { exact: true }).fill(today);
+    await expect(
+      page.getByRole("combobox", { name: "Owner", exact: true }),
+    ).toHaveValue("dev-manager");
     await page
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
@@ -175,7 +206,9 @@ test("public division inquiries persist once with provenance and become actionab
     await page
       .getByRole("link", { name: `Follow up today: ${lead.name}`, exact: true })
       .click();
-    await page.getByLabel("Stage", { exact: true }).selectOption("contacted");
+    await page
+      .getByRole("combobox", { name: "Stage", exact: true })
+      .selectOption("contacted");
     await page
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
@@ -355,7 +388,7 @@ test("pending opportunity saves and notes preserve edits by disabling their subm
   }
 
   await page
-    .getByLabel("Inquiry details", { exact: true })
+    .getByRole("textbox", { name: "Inquiry details", exact: true })
     .fill("First fictional detail edit");
   await holdSave(
     () =>
@@ -369,16 +402,22 @@ test("pending opportunity saves and notes preserve edits by disabling their subm
         "Next follow-up",
         "Stage",
       ]) {
-        await expect(page.getByLabel(label, { exact: true })).toBeDisabled();
+        await expect(
+          ["Owner", "Stage"].includes(label)
+            ? page.getByRole("combobox", { name: label, exact: true })
+            : label === "Inquiry details"
+              ? page.getByRole("textbox", { name: label, exact: true })
+              : page.getByLabel(label, { exact: true }),
+        ).toBeDisabled();
       }
     },
   );
   await expect(page.getByRole("status")).toContainText("Changes saved.");
   await expect(
-    page.getByLabel("Inquiry details", { exact: true }),
+    page.getByRole("textbox", { name: "Inquiry details", exact: true }),
   ).toBeEnabled();
   await page
-    .getByLabel("Inquiry details", { exact: true })
+    .getByRole("textbox", { name: "Inquiry details", exact: true })
     .fill("Second fictional detail edit after the save");
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect
@@ -404,8 +443,8 @@ test("pending opportunity saves and notes preserve edits by disabling their subm
   ).toBeVisible();
   await expect(page.getByLabel("Add a note", { exact: true })).toBeEnabled();
   await page.reload();
-  await expect(page.getByLabel("Inquiry details", { exact: true })).toHaveValue(
-    "Second fictional detail edit after the save",
-  );
+  await expect(
+    page.getByRole("textbox", { name: "Inquiry details", exact: true }),
+  ).toHaveValue("Second fictional detail edit after the save");
   await expect(page.getByText(note, { exact: true })).toHaveCount(1);
 });
