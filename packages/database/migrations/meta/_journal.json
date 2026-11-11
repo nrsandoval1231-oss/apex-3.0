@@ -8,6 +8,34 @@
       "when": 1794033330363,
       "tag": "0000_operations-foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794364684259,
+      "tag": "0001_many_cargill",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794364768002,
+      "tag": "0002_ancient_raider",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1794364893957,
+      "tag": "0003_immutable_crm_evidence",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794365218417,
+      "tag": "0004_sleepy_silverclaw",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@ import { useOperations } from "./operations-provider";
 import { OperationEditor, CustomerEditor } from "./operation-editor";
 import { Button, EmptyState, PageHeader, StatusBadge } from "./ui";
 import { scheduleFindings, type Task, type Finding } from "../lib/operations";
+import { CommercialPriorities } from "./commercial-priorities";
 
 export const todayKey = () => new Date().toISOString().slice(0, 10);
 const label = (s: string) => s.replaceAll("_", " ");
@@ -484,6 +485,7 @@ export function TodayView() {
           Open calendar →
         </Link>
       </PageHeader>
+      <CommercialPriorities />
       <div className="operations-columns">
         <div>
           <section className="panel operations-section">

@@ -1,6 +1,6 @@
 import { z } from "zod";
 const text = z.string().trim().max(4000);
-const date = z
+export const calendarDateInput = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine(
@@ -10,6 +10,7 @@ const date = z
       new Date(value).toISOString().slice(0, 10) === value,
     "Use a valid calendar date",
   );
+const date = calendarDateInput;
 const ref = z.string().min(1).max(128).nullable();
 export const projectStatuses = [
   "planned",
@@ -89,8 +90,14 @@ export type Activity = {
   createdAt: string;
   summary: string;
 };
-export type Person = { id: string; name: string; email: string };
+export type Person = {
+  id: string;
+  name: string;
+  email: string;
+  role?: "admin" | "manager" | "member";
+};
 export type Snapshot = {
+  crm?: import("./crm").CrmSnapshot | null;
   projects: Project[];
   tasks: Task[];
   milestones: Milestone[];

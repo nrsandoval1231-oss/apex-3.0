@@ -24,7 +24,7 @@ export default defineConfig({
     command:
       "corepack pnpm exec next build && corepack pnpm exec next start --hostname 127.0.0.1 --port 3100",
     url: "http://127.0.0.1:3100",
-    reuseExistingServer: false,
+    reuseExistingServer: process.env.PLAYWRIGHT_REUSE_SERVER === "1",
     timeout: 300_000,
   },
 });

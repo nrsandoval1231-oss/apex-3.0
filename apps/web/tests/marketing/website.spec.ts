@@ -13,22 +13,32 @@ test("three scenes, deliberate selection, pause, reduced motion and keyboard nav
     hero.getByRole("button", { name: "Play slideshow" }),
   ).toBeVisible();
   await expect(hero.locator(".scene-selector button")).toHaveCount(3);
-  await expect(hero.getByRole("button", { name: "Show APEX scene" })).toHaveCount(0);
+  await expect(
+    hero.getByRole("button", { name: "Show APEX scene" }),
+  ).toHaveCount(0);
   const activeImage = hero.locator(".hero-image.is-active img");
   await expect(activeImage).toHaveAttribute("alt", "");
   const mobileViewport = page.viewportSize()!.width <= 760;
   await expect
-    .poll(() => activeImage.evaluate((image: HTMLImageElement) => image.currentSrc))
-    .toContain(mobileViewport ? "sunset-backyard-pool-portrait-" : "sunset-backyard-pool-");
+    .poll(() =>
+      activeImage.evaluate((image: HTMLImageElement) => image.currentSrc),
+    )
+    .toContain(
+      mobileViewport
+        ? "sunset-backyard-pool-portrait-"
+        : "sunset-backyard-pool-",
+    );
   if (!mobileViewport) {
     await expect
-      .poll(() => activeImage.evaluate((image: HTMLImageElement) => image.currentSrc))
+      .poll(() =>
+        activeImage.evaluate((image: HTMLImageElement) => image.currentSrc),
+      )
       .not.toContain("-portrait-");
   } else {
     await expect
       .poll(() =>
-        activeImage.evaluate((image: HTMLImageElement) =>
-          getComputedStyle(image).objectPosition,
+        activeImage.evaluate(
+          (image: HTMLImageElement) => getComputedStyle(image).objectPosition,
         ),
       )
       .toBe("50% 50%");
@@ -46,16 +56,24 @@ test("three scenes, deliberate selection, pause, reduced motion and keyboard nav
       hero.getByRole("button", { name: `Show ${name} scene`, exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
     if (name === "Pools") {
-      await expect.poll(() => hero.locator(".hero-image.is-active img")
-        .evaluate((image: HTMLImageElement) => image.currentSrc))
+      await expect
+        .poll(() =>
+          hero
+            .locator(".hero-image.is-active img")
+            .evaluate((image: HTMLImageElement) => image.currentSrc),
+        )
         .toContain("sunset-backyard-pool-");
-      await expect(hero.locator(".hero-stock-label"))
-        .toHaveText("Illustrative imagery \u00b7 Supplied image");
+      await expect(hero.locator(".hero-stock-label")).toHaveText(
+        "Illustrative imagery \u00b7 Supplied image",
+      );
     } else if (name === "Coatings") {
-      await expect(hero.locator(".hero-stock-label")).toContainText("Supplied image");
+      await expect(hero.locator(".hero-stock-label")).toContainText(
+        "Supplied image",
+      );
     } else {
-      await expect(hero.locator(".hero-stock-label"))
-        .toHaveText("Architectural inspiration \u00b7 Stock photography");
+      await expect(hero.locator(".hero-stock-label")).toHaveText(
+        "Architectural inspiration \u00b7 Stock photography",
+      );
     }
     if (["1440px", "390px"].includes(test.info().project.name)) {
       await hero.screenshot({
@@ -70,13 +88,21 @@ test("three scenes, deliberate selection, pause, reduced motion and keyboard nav
     .focus();
   await page.keyboard.press("Home");
   await page.keyboard.press("ArrowRight");
-  await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Exceptional Surfaces. Built for Real Life.");
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText(
+    "Exceptional Surfaces. Built for Real Life.",
+  );
   await page.keyboard.press("End");
-  await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Reimagine What\u2019s Possible.");
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText(
+    "Reimagine What\u2019s Possible.",
+  );
   await page.keyboard.press("ArrowRight");
-  await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Build the Backyard. Create the Memories.");
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText(
+    "Build the Backyard. Create the Memories.",
+  );
   await page.keyboard.press("ArrowLeft");
-  await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Reimagine What\u2019s Possible.");
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText(
+    "Reimagine What\u2019s Possible.",
+  );
 });
 
 test("mobile hero stock disclosure stays readable and clear of controls", async ({
@@ -92,7 +118,9 @@ test("mobile hero stock disclosure stays readable and clear of controls", async 
     for (const scene of ["Pools", "Coatings", "Renovation"]) {
       await hero.getByRole("button", { name: `Show ${scene} scene` }).click();
       sceneHeights.push(
-        await hero.evaluate((element) => element.getBoundingClientRect().height),
+        await hero.evaluate(
+          (element) => element.getBoundingClientRect().height,
+        ),
       );
       await expect(disclosure).toBeVisible();
       await expect
@@ -161,20 +189,37 @@ test("public routes, local imagery, stock disclosure and responsive layout", asy
     expect(response?.status()).toBe(200);
     await expect(page.locator("main h1")).toHaveCount(1);
     if (path === "/concrete-coating") {
-      await expect(page.locator(".division-hero-image img")).toHaveAttribute("src", /surface-preparation/);
-      await expect(page.locator(".hero-stock-label")).toContainText("Supplied image");
-      await expect(page.locator(".division-service-cards > a").nth(0).locator("img")).toHaveAttribute("src", /finished-garage/);
-      await expect(page.locator(".division-service-cards > a").nth(1).locator("img")).toHaveAttribute("src", /covered-patio/);
+      await expect(page.locator(".division-hero-image img")).toHaveAttribute(
+        "src",
+        /surface-preparation/,
+      );
+      await expect(page.locator(".hero-stock-label")).toContainText(
+        "Supplied image",
+      );
+      await expect(
+        page.locator(".division-service-cards > a").nth(0).locator("img"),
+      ).toHaveAttribute("src", /finished-garage/);
+      await expect(
+        page.locator(".division-service-cards > a").nth(1).locator("img"),
+      ).toHaveAttribute("src", /covered-patio/);
     }
     if (path === "/designer-pools") {
       const imagery = page.locator("main picture img");
       await expect(imagery).toHaveCount(5);
       await expect(imagery.nth(0)).toHaveAttribute("src", /golden-hour-pool/);
       await expect(imagery.nth(1)).toHaveAttribute("src", /pool-design-sketch/);
-      await expect(imagery.nth(2)).toHaveAttribute("src", /modern-ranch-poolside/);
-      await expect(imagery.nth(3)).toHaveAttribute("src", /sunset-backyard-pool/);
+      await expect(imagery.nth(2)).toHaveAttribute(
+        "src",
+        /modern-ranch-poolside/,
+      );
+      await expect(imagery.nth(3)).toHaveAttribute(
+        "src",
+        /sunset-backyard-pool/,
+      );
       await expect(imagery.nth(4)).toHaveAttribute("src", /night-pool-retreat/);
-      await expect(page.locator(".hero-stock-label")).toContainText("Supplied images");
+      await expect(page.locator(".hero-stock-label")).toContainText(
+        "Supplied images",
+      );
     }
     for (const image of await page.locator("img").all()) {
       await image.scrollIntoViewIfNeeded();
@@ -222,15 +267,19 @@ test("public routes, local imagery, stock disclosure and responsive layout", asy
   async function preparePhotographyCapture() {
     for (const image of await page.locator("img").all()) {
       await image.scrollIntoViewIfNeeded();
-      await expect.poll(() => image.evaluate(async (element: HTMLImageElement) => {
-        try {
-          await element.decode();
-          return element.complete && element.naturalWidth > 0;
-        } catch {
-          // A browser may replace its responsive request while the page settles.
-          return false;
-        }
-      })).toBe(true);
+      await expect
+        .poll(() =>
+          image.evaluate(async (element: HTMLImageElement) => {
+            try {
+              await element.decode();
+              return element.complete && element.naturalWidth > 0;
+            } catch {
+              // A browser may replace its responsive request while the page settles.
+              return false;
+            }
+          }),
+        )
+        .toBe(true);
     }
     await page.evaluate(async () => {
       await document.fonts.ready;
@@ -239,7 +288,9 @@ test("public routes, local imagery, stock disclosure and responsive layout", asy
   }
   await page.goto("/");
   await expect(page.locator(".division-card")).toHaveCount(3);
-  await expect(page.locator(".inspiration-tile").first().locator("img")).toHaveAttribute("src", /modern-ranch-poolside/);
+  await expect(
+    page.locator(".inspiration-tile").first().locator("img"),
+  ).toHaveAttribute("src", /modern-ranch-poolside/);
   await preparePhotographyCapture();
   await page.screenshot({
     path: `tests/screenshots/marketing/home-${test.info().project.name}.jpg`,
@@ -263,7 +314,7 @@ test("public routes, local imagery, stock disclosure and responsive layout", asy
   }
 });
 
-test("mobile menu closes on selection and inquiry uses a real contact handoff", async ({
+test("mobile menu closes on selection and inquiry submits to APEX", async ({
   page,
 }) => {
   await page.goto("/");
@@ -288,17 +339,31 @@ test("mobile menu closes on selection and inquiry uses a real contact handoff", 
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
   await page.goto("/contact?division=designer-pools");
-  await expect(page.getByLabel("Interested in")).toHaveValue("Designer Pools");
+  await expect(page.getByLabel("Interested in")).toHaveValue("designer-pools");
   await page.getByLabel("Your name").fill("Browser Test");
   await page.getByLabel("Email address").fill("test@example.com");
   await page
     .getByLabel("Tell us about your project")
     .fill("A pool and outdoor living space.");
-  await page.getByRole("button", { name: "Prepare email inquiry" }).click();
-  const send = page.getByRole("link", { name: "Open email app" });
-  await expect(send).toHaveAttribute("href", /^mailto:/);
-  await expect(page.getByRole("status")).toContainText("Your inquiry is ready");
-  await expect(page.getByRole("status")).toContainText("has not been sent");
+  await page
+    .getByLabel("Service interest", { exact: true })
+    .fill("Pool consultation");
+  await page.getByRole("checkbox").check();
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (result) =>
+        result.url().endsWith("/api/inquiries") &&
+        result.request().method() === "POST",
+    ),
+    page.getByRole("button", { name: "Submit inquiry", exact: true }).click(),
+  ]);
+  expect(response.ok()).toBe(true);
+  await expect(page.getByRole("status")).toContainText(
+    "Your inquiry has been received.",
+  );
+  await expect(
+    page.getByRole("button", { name: "Start another inquiry", exact: true }),
+  ).toBeVisible();
 });
 
 test("autoplay advances, pauses, and manual navigation stops rotation", async ({
@@ -390,5 +455,5 @@ test("desktop service navigation reaches a division and its consultation", async
     .getByRole("link", { name: "Schedule a Consultation", exact: true })
     .click();
   await expect(page).toHaveURL(/\/contact\?division=designer-pools$/);
-  await expect(page.getByLabel("Interested in")).toHaveValue("Designer Pools");
+  await expect(page.getByLabel("Interested in")).toHaveValue("designer-pools");
 });
