@@ -99,7 +99,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="topbar-actions">
           <Dialog.Root open={searchOpen} onOpenChange={setSearchOpen}>
             <Dialog.Trigger asChild>
-              <button className="search-trigger" aria-label="Search records">
+              <button className="search-trigger" aria-label="Search ⌘ K — records">
                 <Search size={16} />
                 <span>Search</span>
                 <kbd aria-hidden="true">⌘ K</kbd>
@@ -171,11 +171,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <DropdownMenu.Trigger asChild>
               <button
                 className="account-trigger"
-                aria-label={`Open account menu for ${data?.currentUser.name || "Sign in"}`}
+                aria-label={`Open account menu for ${data?.currentUser.name.slice(0, 2).toUpperCase() || "AP"} ${data?.currentUser.name || "Sign in"}`}
               >
                 <span className="avatar" aria-hidden="true">
                   {data?.currentUser.name.slice(0, 2).toUpperCase() || "AP"}
-                </span>
+                </span>{" "}
                 <span className="account-name">
                   {data?.currentUser.name || "Sign in"}
                 </span>
