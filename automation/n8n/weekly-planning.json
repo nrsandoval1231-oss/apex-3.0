@@ -14,10 +14,10 @@
     },
     {
       "parameters": {
-        "jsCode": "// Bounded adapter contract. This workflow creates no external side effects.\n// Import with this workflow inactive; configure the signed APEX endpoint only after owner authorization.\nreturn [{json: {workflow: 'weekly-planning', jobKind: 'weekly_planning', status: 'prepared', instruction: \"Prepare three weekly concepts across the APEX divisions, with rotation and originality checks.\", requiresApexApproval: true, externalProvider: 'official-provider-placeholder'}}];"
+        "jsCode": "// This export is intentionally inactive and has no signed HTTP client.\n// Use scripts/run-local-automation.mts for supported local job execution.\nreturn [{json: {workflow: 'weekly-planning', jobKind: 'weekly_planning', status: 'unavailable', reason: 'n8n signed contract client is not configured', requiresApexApproval: true}}}];"
       },
       "id": "a1fd3ea0-9ea8-46c3-a466-b840fee29154",
-      "name": "Prepare bounded job contract",
+      "name": "Unavailable signed contract adapter",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -31,7 +31,7 @@
       "main": [
         [
           {
-            "node": "Prepare bounded job contract",
+            "node": "Unavailable signed contract adapter",
             "type": "main",
             "index": 0
           }
