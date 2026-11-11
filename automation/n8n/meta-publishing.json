@@ -1,0 +1,51 @@
+{
+  "name": "APEX - Approved Meta publishing",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "ea0c37c7-e77f-4933-877b-74ca10c1cabf",
+      "name": "Manual trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// This export is intentionally inactive and has no signed HTTP client.\n// Use scripts/run-local-automation.mts for supported local job execution.\nreturn [{json: {workflow: 'meta-publishing', jobKind: 'meta_publish', status: 'unavailable', reason: 'n8n signed contract client is not configured', requiresApexApproval: true}}];"
+      },
+      "id": "2fcc87a5-3e43-41ee-896e-b5d42726039c",
+      "name": "Unavailable signed contract adapter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Manual trigger": {
+      "main": [
+        [
+          {
+            "node": "Unavailable signed contract adapter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "0c66d2bb-7b03-401d-882d-60aa6d3b0185",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
