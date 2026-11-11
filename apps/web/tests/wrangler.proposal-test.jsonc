@@ -1,0 +1,7 @@
+{
+  "name": "apex-proposal-renderer-local-test",
+  "main": "proposal-worker-fixture.ts",
+  "compatibility_date": "2026-11-07",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false
+}

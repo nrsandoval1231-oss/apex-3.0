@@ -1,3 +1,4 @@
+import { contractReviewPacket } from "../proposal-handoff";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import * as p from "../../../../packages/database/src/schema-proposals";
@@ -65,7 +66,7 @@ function result(row: ProposalRow, version: Version) {
     versionId: version.id,
     version: version.version,
     readiness: version.readiness === "ready" ? "Ready" : "Preliminary",
-    status: row.status,
+    status: version.version === row.currentVersion ? row.status : "superseded",
     contentHash: version.contentHash,
   };
 }
@@ -150,7 +151,9 @@ function customerDocument(
     customerName: safe.customer.name,
     title: safe.opportunity.title,
     readiness: receipt.state === "Ready" ? "ready" : "preliminary",
-    disclosures: [...safe.notices, ...receipt.issues.map((i) => i.message)],
+    disclosures: [
+      ...new Set([...safe.notices, ...receipt.issues.map((i) => i.message)]),
+    ],
     vision:
       safe.design.value?.description ??
       "Your project vision will be developed with the APEX Designer Pools team from your documented design brief.",
@@ -337,22 +340,20 @@ export async function generateProposal(
         contentHash: await digest(html),
       },
     ])
-      await tx
-        .insert(p.proposalArtifacts)
-        .values({
-          id: crypto.randomUUID(),
-          tenantId: context.tenantId,
-          proposalId: row.id,
-          versionId,
-          ...artifact,
-          rendererVersion: PROPOSAL_ASSET_MANIFEST.rendererVersion,
-          metadata: jsonRecord({
-            sourceHash: frozen.contentHash,
-            assets: PROPOSAL_ASSET_MANIFEST,
-            execution: "embedded-pure-js-worker-compatible-v1",
-          }),
-          createdBy: context.userId,
-        });
+      await tx.insert(p.proposalArtifacts).values({
+        id: crypto.randomUUID(),
+        tenantId: context.tenantId,
+        proposalId: row.id,
+        versionId,
+        ...artifact,
+        rendererVersion: PROPOSAL_ASSET_MANIFEST.rendererVersion,
+        metadata: jsonRecord({
+          sourceHash: frozen.contentHash,
+          assets: PROPOSAL_ASSET_MANIFEST,
+          execution: "embedded-pure-js-worker-compatible-v1",
+        }),
+        createdBy: context.userId,
+      });
     if (row.currentVersion > 0) {
       const [prior] = await tx
         .select()
@@ -364,21 +365,19 @@ export async function generateProposal(
             eq(p.proposalVersions.version, row.currentVersion),
           ),
         );
-      await tx
-        .insert(p.proposalEvents)
-        .values({
-          id: crypto.randomUUID(),
-          tenantId: context.tenantId,
-          proposalId: row.id,
-          versionId: prior.id,
-          actorId: context.userId,
-          eventType: "superseded",
-          fromState: row.status,
-          toState: "superseded",
-          payload: { supersededBy: versionId },
-          idempotencyKey: `superseded:${input.idempotencyKey}`,
-          requestHash,
-        });
+      await tx.insert(p.proposalEvents).values({
+        id: crypto.randomUUID(),
+        tenantId: context.tenantId,
+        proposalId: row.id,
+        versionId: prior.id,
+        actorId: context.userId,
+        eventType: "superseded",
+        fromState: row.status,
+        toState: "superseded",
+        payload: { supersededBy: versionId },
+        idempotencyKey: `superseded:${input.idempotencyKey}`,
+        requestHash,
+      });
       await tx
         .update(p.proposalShareGrants)
         .set({ revokedAt: new Date() })
@@ -404,32 +403,28 @@ export async function generateProposal(
         ),
       )
       .returning();
-    await tx
-      .insert(p.proposalGenerationRequests)
-      .values({
-        id: crypto.randomUUID(),
-        tenantId: context.tenantId,
-        idempotencyKey: input.idempotencyKey,
-        requestHash,
-        proposalId: row.id,
-        versionId,
-        createdBy: context.userId,
-      });
-    await tx
-      .insert(p.proposalEvents)
-      .values({
-        id: crypto.randomUUID(),
-        tenantId: context.tenantId,
-        proposalId: row.id,
-        versionId,
-        actorId: context.userId,
-        eventType: "generated",
-        fromState: null,
-        toState: "draft",
-        payload: { contentHash: frozen.contentHash, readiness: receipt.state },
-        idempotencyKey: `generated:${input.idempotencyKey}`,
-        requestHash,
-      });
+    await tx.insert(p.proposalGenerationRequests).values({
+      id: crypto.randomUUID(),
+      tenantId: context.tenantId,
+      idempotencyKey: input.idempotencyKey,
+      requestHash,
+      proposalId: row.id,
+      versionId,
+      createdBy: context.userId,
+    });
+    await tx.insert(p.proposalEvents).values({
+      id: crypto.randomUUID(),
+      tenantId: context.tenantId,
+      proposalId: row.id,
+      versionId,
+      actorId: context.userId,
+      eventType: "generated",
+      fromState: null,
+      toState: "draft",
+      payload: { contentHash: frozen.contentHash, readiness: receipt.state },
+      idempotencyKey: `generated:${input.idempotencyKey}`,
+      requestHash,
+    });
     return result(row, v);
   });
 }
@@ -558,7 +553,14 @@ export async function getProposal(
 }
 const actionInput = z
   .object({
-    action: z.enum(["submit", "approve", "share", "expire"]),
+    action: z.enum([
+      "submit",
+      "approve",
+      "share",
+      "expire",
+      "revoke",
+      "handoff",
+    ]),
     versionId: z.string().uuid(),
     idempotencyKey: z.string().uuid(),
     expiresAt: z.string().datetime().optional(),
@@ -621,6 +623,9 @@ export async function proposalAction(
         );
       return {
         status: prior.toState,
+        ...(prior.eventType === "contract-review-prepared"
+          ? { handoff: prior.payload.handoff }
+          : {}),
         ...(prior.eventType === "shared"
           ? {
               reviewUrl: `/proposal-review/${await shareToken(String(prior.payload.grantId), input.idempotencyKey)}`,
@@ -643,6 +648,83 @@ export async function proposalAction(
         409,
         "Select the current exact proposal version",
       );
+    if (input.action === "revoke" || input.action === "handoff") {
+      let handoff: ReturnType<typeof contractReviewPacket> | undefined;
+      if (input.action === "revoke") {
+        await tx
+          .update(p.proposalShareGrants)
+          .set({ revokedAt: new Date() })
+          .where(
+            and(
+              eq(p.proposalShareGrants.tenantId, context.tenantId),
+              eq(p.proposalShareGrants.proposalId, id),
+              eq(p.proposalShareGrants.versionId, v.id),
+              sql`${p.proposalShareGrants.revokedAt} is null`,
+            ),
+          );
+      } else {
+        const [ack] = await tx
+          .select()
+          .from(p.proposalEvents)
+          .where(
+            and(
+              eq(p.proposalEvents.tenantId, context.tenantId),
+              eq(p.proposalEvents.proposalId, id),
+              eq(p.proposalEvents.versionId, v.id),
+              eq(p.proposalEvents.eventType, "acknowledge"),
+            ),
+          )
+          .orderBy(desc(p.proposalEvents.createdAt))
+          .limit(1);
+        try {
+          handoff = contractReviewPacket({
+            proposalId: id,
+            versionId: v.id,
+            version: v.version,
+            contentHash: v.contentHash,
+            readiness: v.readiness,
+            status: row.status,
+            acknowledgment: ack
+              ? {
+                  eventId: ack.id,
+                  createdAt: ack.createdAt.toISOString(),
+                  contentHash: String(ack.payload.contentHash),
+                  versionId: ack.versionId,
+                }
+              : null,
+          });
+        } catch (error) {
+          throw new OperationError(
+            409,
+            error instanceof Error
+              ? error.message
+              : "Contract review is unavailable",
+          );
+        }
+      }
+      await tx
+        .insert(p.proposalEvents)
+        .values({
+          id: crypto.randomUUID(),
+          tenantId: context.tenantId,
+          proposalId: id,
+          versionId: v.id,
+          actorId: context.userId,
+          eventType:
+            input.action === "revoke"
+              ? "access-revoked"
+              : "contract-review-prepared",
+          fromState: row.status,
+          toState: row.status,
+          payload: {
+            contentHash: v.contentHash,
+            ...(handoff ? { handoff } : {}),
+          },
+          idempotencyKey: input.idempotencyKey,
+          requestHash,
+        });
+      return { status: row.status, ...(handoff ? { handoff } : {}) };
+    }
     const to = (
       {
         submit: "internal-review",
@@ -694,18 +776,16 @@ export async function proposalAction(
         );
       const grantId = crypto.randomUUID();
       const token = await shareToken(grantId, input.idempotencyKey);
-      await tx
-        .insert(p.proposalShareGrants)
-        .values({
-          id: grantId,
-          tenantId: context.tenantId,
-          proposalId: id,
-          versionId: v.id,
-          customerId: row.customerId,
-          tokenHash: await digest(token),
-          expiresAt: expiry,
-          createdBy: context.userId,
-        });
+      await tx.insert(p.proposalShareGrants).values({
+        id: grantId,
+        tenantId: context.tenantId,
+        proposalId: id,
+        versionId: v.id,
+        customerId: row.customerId,
+        tokenHash: await digest(token),
+        expiresAt: expiry,
+        createdBy: context.userId,
+      });
       payload.grantId = grantId;
       payload.expiresAt = expiry.toISOString();
       reviewUrl = `/proposal-review/${token}`;
@@ -727,21 +807,19 @@ export async function proposalAction(
       .where(
         and(eq(p.proposals.tenantId, context.tenantId), eq(p.proposals.id, id)),
       );
-    await tx
-      .insert(p.proposalEvents)
-      .values({
-        id: crypto.randomUUID(),
-        tenantId: context.tenantId,
-        proposalId: id,
-        versionId: v.id,
-        actorId: context.userId,
-        eventType: to,
-        fromState: row.status,
-        toState: to,
-        payload,
-        idempotencyKey: input.idempotencyKey,
-        requestHash,
-      });
+    await tx.insert(p.proposalEvents).values({
+      id: crypto.randomUUID(),
+      tenantId: context.tenantId,
+      proposalId: id,
+      versionId: v.id,
+      actorId: context.userId,
+      eventType: to,
+      fromState: row.status,
+      toState: to,
+      payload,
+      idempotencyKey: input.idempotencyKey,
+      requestHash,
+    });
     return { status: to, ...(reviewUrl ? { reviewUrl } : {}) };
   });
 }
@@ -937,21 +1015,19 @@ export async function customerProposalAction(
     };
     if (state === "shared") {
       assertProposalTransition(state, "customer-review", context);
-      await tx
-        .insert(p.proposalEvents)
-        .values({
-          id: crypto.randomUUID(),
-          tenantId: grant.tenantId,
-          proposalId: row.id,
-          versionId: version.id,
-          grantId: grant.id,
-          eventType: "customer-review",
-          fromState: state,
-          toState: "customer-review",
-          payload: { accessMethod: "private-capability-link" },
-          idempotencyKey: `opened:${input.idempotencyKey}`,
-          requestHash,
-        });
+      await tx.insert(p.proposalEvents).values({
+        id: crypto.randomUUID(),
+        tenantId: grant.tenantId,
+        proposalId: row.id,
+        versionId: version.id,
+        grantId: grant.id,
+        eventType: "customer-review",
+        fromState: state,
+        toState: "customer-review",
+        payload: { accessMethod: "private-capability-link" },
+        idempotencyKey: `opened:${input.idempotencyKey}`,
+        requestHash,
+      });
       state = "customer-review";
     }
     const to =
@@ -981,27 +1057,25 @@ export async function customerProposalAction(
             eq(p.proposals.id, row.id),
           ),
         );
-    await tx
-      .insert(p.proposalEvents)
-      .values({
-        id: crypto.randomUUID(),
-        tenantId: grant.tenantId,
-        proposalId: row.id,
-        versionId: version.id,
-        grantId: grant.id,
-        eventType: input.action,
-        fromState: state,
-        toState: to,
-        payload: {
-          ...(input.message ? { message: input.message } : {}),
-          acknowledgmentOnly: input.action === "acknowledge",
-          contentHash: version.contentHash,
-          accessMethod: "private-capability-link",
-          contractExecution: false,
-        },
-        idempotencyKey: input.idempotencyKey,
-        requestHash,
-      });
+    await tx.insert(p.proposalEvents).values({
+      id: crypto.randomUUID(),
+      tenantId: grant.tenantId,
+      proposalId: row.id,
+      versionId: version.id,
+      grantId: grant.id,
+      eventType: input.action,
+      fromState: state,
+      toState: to,
+      payload: {
+        ...(input.message ? { message: input.message } : {}),
+        acknowledgmentOnly: input.action === "acknowledge",
+        contentHash: version.contentHash,
+        accessMethod: "private-capability-link",
+        contractExecution: false,
+      },
+      idempotencyKey: input.idempotencyKey,
+      requestHash,
+    });
     return { status: to, versionId: version.id };
   });
 }
