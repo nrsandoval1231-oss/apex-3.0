@@ -3,6 +3,7 @@ import * as m from "../../../../packages/database/src/schema-marketing";
 import { withDatabase, type Database } from "./db";
 import { authorize, OperationError, type Context } from "./operations";
 import { commandSchema } from "../marketing";
+import { buildCreativeArtifact, type CreativeArtifact, type CreativeArtifactInput } from "../creative-artifact";
 
 function manager(context: Context) {
   if (context.role === "member")
@@ -38,6 +39,7 @@ type MarketingContentRow = {
   channel: string | null;
   campaign_id: string | null;
   asset_ids: string[] | null;
+  creative_artifact: CreativeArtifact | null;
   created_at: Date;
 };
 function publicContent(r: MarketingContentRow) {
@@ -60,6 +62,7 @@ function publicContent(r: MarketingContentRow) {
     channel: r.channel,
     campaignId: r.campaign_id,
     assetIds: r.asset_ids ?? [],
+    creative: r.creative_artifact ?? null,
     createdAt:
       createdAt instanceof Date
         ? createdAt.toISOString()
@@ -81,7 +84,7 @@ export async function getMarketingSnapshot(db: Database, context: Context) {
         .where(eq(m.marketingAssets.tenantId, context.tenantId))
         .orderBy(desc(m.marketingAssets.createdAt)),
       db.execute(
-        sql`select c.*, r.payload->'assetIds' as asset_ids from marketing_contents c join marketing_revisions r on r.tenant_id=c.tenant_id and r.id=c.current_revision_id where c.tenant_id=${context.tenantId} order by c.created_at desc`,
+        sql`select c.*, r.payload->'assetIds' as asset_ids, r.payload->'creative' as creative_artifact from marketing_contents c join marketing_revisions r on r.tenant_id=c.tenant_id and r.id=c.current_revision_id where c.tenant_id=${context.tenantId} order by c.created_at desc`,
       ),
       db
         .select()
@@ -261,6 +264,7 @@ export async function mutateMarketing(
         headline: cmd.headline,
         campaignId: cmd.campaignId ?? null,
         assetIds: cmd.assetIds,
+        creative: buildCreativeArtifact(cmd),
       };
       const hash = await digest(json(payload)),
         assetHashes = Object.fromEntries(assets.map((a) => [a.id, a.sha256]));
@@ -353,6 +357,7 @@ export async function mutateMarketing(
           headline: cmd.headline,
           campaignId: item.campaignId,
           assetIds: cmd.assetIds,
+          creative: buildCreativeArtifact({ ...cmd, division: item.division as CreativeArtifactInput["division"], format: item.format as CreativeArtifactInput["format"] }),
         };
         const hash = await digest(json(payload)),
           revisionId = crypto.randomUUID(),
@@ -422,6 +427,8 @@ export async function mutateMarketing(
               ),
             )
         )[0];
+        if (cmd.action === "approveContent" && (revision.payload.creative as CreativeArtifact | undefined)?.available !== true)
+          throw new OperationError(400, "This revision needs valid generated artwork before approval. Revise the copy and preview first.");
         const decision =
             cmd.action === "approveContent" ? "approved" : "rejected",
           reason = cmd.action === "rejectContent" ? cmd.reason : null;
@@ -478,6 +485,8 @@ export async function mutateMarketing(
               ),
             )
         )[0];
+        if ((rev.payload.creative as CreativeArtifact | undefined)?.available !== true)
+          throw new OperationError(409, "Revise this content and approve its exact generated artwork before scheduling.");
         if (!approval || json(approval.assetHashes) !== json(rev.assetHashes))
           throw new OperationError(
             409,
