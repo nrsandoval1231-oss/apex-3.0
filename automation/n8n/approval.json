@@ -1,0 +1,51 @@
+{
+  "name": "APEX - Human approval notification",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "81f9272e-432a-46ae-a7ae-361688812406",
+      "name": "Manual trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Bounded adapter contract. This workflow creates no external side effects.\n// Import with this workflow inactive; configure the signed APEX endpoint only after owner authorization.\nreturn [{json: {workflow: 'approval', jobKind: 'approval_notification', status: 'prepared', instruction: \"Create a review request for an authorized APEX user. Approval remains in APEX.\", requiresApexApproval: true, externalProvider: 'official-provider-placeholder'}}];"
+      },
+      "id": "814684d9-eca5-4408-8fa7-224b879c11d1",
+      "name": "Prepare bounded job contract",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Manual trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare bounded job contract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "6d6731ed-fa2e-4809-a4e4-d1c6f2f994d6",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

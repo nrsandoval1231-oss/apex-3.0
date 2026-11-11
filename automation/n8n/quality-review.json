@@ -1,0 +1,51 @@
+{
+  "name": "APEX - Creative quality review",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "1d3f34fc-2cf7-42aa-accd-a010a68defaf",
+      "name": "Manual trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Bounded adapter contract. This workflow creates no external side effects.\n// Import with this workflow inactive; configure the signed APEX endpoint only after owner authorization.\nreturn [{json: {workflow: 'quality-review', jobKind: 'quality_review', status: 'prepared', instruction: \"Check truthful claims, provenance, rights, brand rules, and content diversity. Route any failure for human review.\", requiresApexApproval: true, externalProvider: 'official-provider-placeholder'}}];"
+      },
+      "id": "1f416478-b731-4226-958b-d69795eb1a8a",
+      "name": "Prepare bounded job contract",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Manual trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare bounded job contract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "29cccab0-0c3f-42f1-ba15-266d69a000fe",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
