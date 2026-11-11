@@ -103,6 +103,9 @@ function wrap(text: string, max: number, lines: number): string[] {
   if (line && output.length < lines) output.push(line);
   return output;
 }
+function fitTextAttribute(text: string, fontSize: number, averageGlyphWidth: number): string {
+  return Array.from(text).length * fontSize * averageGlyphWidth > 920 ? ' textLength="920" lengthAdjust="spacingAndGlyphs"' : "";
+}
 export function renderStaticCreative(input: StaticCreativeInput): string {
   if (!CREATIVE_DIVISIONS.includes(input.division)) throw new Error("Unknown division");
   const headline = boundedText(input.headline, 220, "Headline"); const caption = boundedText(input.caption, 1200, "Caption");
@@ -119,8 +122,8 @@ export function renderStaticCreative(input: StaticCreativeInput): string {
   const titleStart = 450;
   const captionSize = Math.min(22, Math.floor(190 / Math.max(1, captionLines.length) / 1.2));
   const captionStep = Math.floor(captionSize * 1.2);
-  const title = headlineLines.map((line, i) => `<text x="80" y="${titleStart + i * titleStep}" textLength="920" lengthAdjust="spacingAndGlyphs" font-family="Montserrat, sans-serif" font-size="${titleSize}" font-weight="600" fill="#f5f5f5">${xml(line)}</text>`).join("");
-  const copy = captionLines.map((line, i) => `<text x="80" y="${760 + i * captionStep}" textLength="920" lengthAdjust="spacingAndGlyphs" font-family="Open Sans, sans-serif" font-size="${captionSize}" fill="#dce1e2">${xml(line)}</text>`).join("");
+  const title = headlineLines.map((line, i) => `<text x="80" y="${titleStart + i * titleStep}"${fitTextAttribute(line, titleSize, 0.62)} font-family="Montserrat, sans-serif" font-size="${titleSize}" font-weight="600" fill="#f5f5f5">${xml(line)}</text>`).join("");
+  const copy = captionLines.map((line, i) => `<text x="80" y="${760 + i * captionStep}"${fitTextAttribute(line, captionSize, 0.56)} font-family="Open Sans, sans-serif" font-size="${captionSize}" fill="#dce1e2">${xml(line)}</text>`).join("");
   const motif = rotation % 4;
   const shape = [
     `<path d="M0 324 L496 0 H1080 L680 367 Z" fill="${accent}" opacity=".13"/><path d="M734 0 L1080 0 L1080 583 Z" fill="none" stroke="${accent}" stroke-width="3" opacity=".75"/><circle cx="853" cy="281" r="140" fill="none" stroke="${accent}" stroke-width="2" opacity=".6"/>`,

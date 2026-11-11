@@ -24,6 +24,7 @@ describe("local creative engine", () => {
     expect(svg).not.toContain("foreignObject");
     expect(svg).toContain("Concept illustration");
     expect(svg).not.toContain("Customer photo");
+    expect(renderStaticCreative({ division: "designer-pools", headline: "A calm place", caption: "Explore the details." })).not.toContain("textLength=");
     expect(composeCarousel({ division: "designer-pools", headline: "Design together", caption: "A long caption. ".repeat(40) })).toHaveLength(3);
     expect(() => renderStaticCreative({ division: "designer-pools", headline: "x", caption: "y", width: 9000 })).toThrow(/dimensions/);
     for (const width of [320, 1080]) {
@@ -32,15 +33,22 @@ describe("local creative engine", () => {
       expect(responsive).toContain('y="450"');
       expect(responsive).toContain('y="760"');
     }
-    const longHeadline = "W".repeat(200);
+    const longHeadline = "W".repeat(34);
     const baseLayout = renderStaticCreative({ division: "designer-pools", headline: longHeadline, caption: "A considered idea.", width: 1080, rotation: 0 });
     const largeLayout = renderStaticCreative({ division: "designer-pools", headline: longHeadline, caption: "A considered idea.", width: 2160, rotation: 0 });
     const baselines = (svgText: string) => [...svgText.matchAll(/<text x="80" y="(\d+)" textLength="920"/g)].map((match) => match[1]);
     expect(baselines(largeLayout)).toEqual(baselines(baseLayout));
     expect(baseLayout).toContain(`<text x="80" y="450" textLength="920"`);
+    expect(baseLayout).toContain('textLength="920"');
+    const renderedLongHeadline = [...baseLayout.matchAll(/>(W+)<\/text>/g)].map((match) => match[1]).join("");
+    expect(renderedLongHeadline).toBe(longHeadline);
     const alternateLayout = renderStaticCreative({ division: "designer-pools", headline: longHeadline, caption: "A considered idea.", width: 1080, rotation: 1 });
     expect(alternateLayout).toContain("rotate(30 540 260)");
     expect(alternateLayout).not.toContain("rotate(0 540 260)");
+    const extendedHeadline = "W".repeat(200);
+    const extendedLayout = renderStaticCreative({ division: "designer-pools", headline: extendedHeadline, caption: "A considered idea." });
+    const renderedExtendedHeadline = [...extendedLayout.matchAll(/>(W+)<\/text>/g)].map((match) => match[1]).join("");
+    expect(renderedExtendedHeadline).toBe(extendedHeadline);
   });
 
   it("validates claim safety and marks reel content as storyboard only", async () => {
