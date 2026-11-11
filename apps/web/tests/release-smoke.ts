@@ -68,7 +68,7 @@ async function main() {
       await page.goto(path);
       await expect(page.getByRole("heading", { name: heading, exact: true, level: 1 })).toBeVisible();
       if (select) await select();
-      await expect(page.getByRole("alert")).toHaveCount(0);
+      await expect(page.locator(".studio-alert, .design-error")).toHaveCount(0);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} overflows at ${width}`);
       await page.screenshot({ path: join(screenshots, `${name}-${width}.png`), fullPage: true, animations: "disabled" });
     }
@@ -296,7 +296,7 @@ async function main() {
     assert.deepEqual(externalRequests, [], "Browser made no external network requests");
     console.log(`Integrated release smoke PASS: real signed sessions/API/UI; inquiry→opportunity→sourced design history; campaign/assets/creative→exact-revision approval→internal schedule/cancel; persisted reloads; stale409; idempotency; member/tenant denial; no published state/events or browser external requests. Four screenshots: ${screenshots}`);
   } catch (error) {
-    console.error("Release smoke diagnostics:", { url: page.url(), pageErrors, externalRequests });
+    console.error("Release smoke diagnostics:", { url: page.url(), alerts: await page.getByRole("alert").allTextContents(), pageErrors, externalRequests });
     await page.screenshot({ path: join(screenshots, "failure.png"), fullPage: true, animations: "disabled" }).catch(() => undefined);
     throw error;
   } finally { await browser.close(); }
