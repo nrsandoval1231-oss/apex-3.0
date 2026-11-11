@@ -10,6 +10,11 @@ import {
 
 const text = (max = 2000) => z.string().trim().min(1).max(max);
 const minor = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const signedMinor = z
+  .number()
+  .int()
+  .min(Number.MIN_SAFE_INTEGER)
+  .max(Number.MAX_SAFE_INTEGER);
 const profile = z
   .object({
     length: z.number().finite().positive().max(10000),
@@ -86,7 +91,7 @@ const schema = z
       .object({
         currency: z.enum(["USD", "CAD", "EUR", "GBP"]),
         rows: z
-          .array(z.object({ label: text(200), amountMinor: minor }))
+          .array(z.object({ label: text(200), amountMinor: signedMinor }))
           .min(1)
           .max(30),
         totalMinor: minor,

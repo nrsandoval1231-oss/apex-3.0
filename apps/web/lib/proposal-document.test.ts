@@ -80,4 +80,49 @@ describe("customer-safe architectural proposal document", () => {
     expect(html).not.toContain("122,751");
     expect(html).not.toContain("supplierMargin");
   });
+  it("reconciles signed change-order credits while refusing negative customer totals", () => {
+    const doc = documentFixture();
+    doc.investment = {
+      currency: "USD",
+      rows: [
+        { label: "Estimated cost", amountMinor: 10000 },
+        { label: "Approved change-order credit", amountMinor: -1000 },
+      ],
+      totalMinor: 9000,
+    };
+    const html = renderProposalHtml(doc);
+    expect(html).toContain("Approved change-order credit");
+    expect(html).toContain("USD -10.00");
+    expect(html).toContain("USD 90.00");
+    expect(() =>
+      validateProposalDocument({
+        ...doc,
+        investment: { ...doc.investment, totalMinor: 10000 },
+      }),
+    ).toThrow();
+    expect(() =>
+      validateProposalDocument({
+        ...doc,
+        investment: {
+          currency: "USD",
+          rows: [{ label: "Credit", amountMinor: -1000 }],
+          totalMinor: -1000,
+        },
+      }),
+    ).toThrow();
+    expect(() =>
+      validateProposalDocument({
+        ...doc,
+        investment: {
+          ...doc.investment,
+          rows: [
+            {
+              label: "Unsafe credit",
+              amountMinor: -Number.MAX_SAFE_INTEGER - 1,
+            },
+          ],
+        },
+      }),
+    ).toThrow();
+  });
 });
