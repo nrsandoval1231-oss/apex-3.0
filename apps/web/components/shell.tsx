@@ -102,7 +102,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button className="search-trigger" aria-label="Search records">
                 <Search size={16} />
                 <span>Search</span>
-                <kbd>⌘ K</kbd>
+                <kbd aria-hidden="true">⌘ K</kbd>
               </button>
             </Dialog.Trigger>
             <Dialog.Portal>
@@ -171,9 +171,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <DropdownMenu.Trigger asChild>
               <button
                 className="account-trigger"
-                aria-label="Open account menu"
+                aria-label={`Open account menu for ${data?.currentUser.name || "Sign in"}`}
               >
-                <span className="avatar">
+                <span className="avatar" aria-hidden="true">
                   {data?.currentUser.name.slice(0, 2).toUpperCase() || "AP"}
                 </span>
                 <span className="account-name">
@@ -246,7 +246,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
       )}
       {pathname !== "/today" && (
-        <div className="context-nav">
+        <nav className="context-nav" aria-label="Page context">
           <span>{current.label}</span>
           {pathname.startsWith("/projects/") && (
             <>
@@ -260,7 +260,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link href={pathname}>Opportunity detail</Link>
             </>
           )}
-        </div>
+        </nav>
       )}
       <main id="main-content" className="main-content" tabIndex={-1}>
         <WorkspaceGate>{children}</WorkspaceGate>

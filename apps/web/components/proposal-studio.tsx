@@ -262,7 +262,7 @@ export function ProposalStudio({
   }
   const current = detail && detail.version === detail.currentVersion;
   return (
-    <main className="proposal-studio">
+    <div className="proposal-studio">
       <PageHeader
         title="Proposal Studio"
         description="A considered invitation. Grounded in your project. Preserved with every decision."
@@ -615,6 +615,6 @@ export function ProposalStudio({
           </section>
         )}
       </fieldset>
-    </main>
+    </div>
   );
 }
