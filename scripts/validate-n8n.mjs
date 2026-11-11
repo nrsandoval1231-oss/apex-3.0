@@ -15,6 +15,11 @@ for (const file of files) {
   if (workflow.active !== false) throw new Error(`${file}: workflow must be inactive`);
   if (!Array.isArray(workflow.nodes) || workflow.nodes.length !== 2) throw new Error(`${file}: expected a trigger and one contract node`);
   if (!workflow.connections || Object.keys(workflow.connections).length !== 1) throw new Error(`${file}: missing single bounded connection`);
+  const nodeNames = new Set(workflow.nodes.map((node) => node.name));
+  for (const [source, outputs] of Object.entries(workflow.connections)) {
+    if (!nodeNames.has(source)) throw new Error(`${file}: connection source is missing`);
+    for (const target of outputs.main.flat()) if (!nodeNames.has(target.node)) throw new Error(`${file}: connection target is missing`);
+  }
   for (const node of workflow.nodes) {
     if (ids.has(node.id)) throw new Error(`${file}: duplicate node id`);
     ids.add(node.id);
@@ -23,6 +28,8 @@ for (const file of files) {
     const source = JSON.stringify(node.parameters ?? {});
     if (/https?:\/\/|Bearer\s+[A-Za-z0-9._-]{16,}|["']?(?:secret|token|password|authorization)["']?\s*[:=]\s*["'][^"']{8,}["']/i.test(source)) throw new Error(`${file}: embedded URL or credential-like value`);
   }
+  const adapter = workflow.nodes.find((node) => node.name === "Unavailable signed contract adapter");
+  if (!adapter?.parameters?.jsCode?.includes("status: 'unavailable'")) throw new Error(`${file}: n8n adapter availability must be explicit`);
   if (JSON.stringify(workflow).includes('active": true')) throw new Error(`${file}: activation found`);
 }
 console.log(`Validated ${files.length} inactive, credential-free n8n workflow exports.`);

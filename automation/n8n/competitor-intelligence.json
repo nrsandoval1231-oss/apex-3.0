@@ -14,10 +14,10 @@
     },
     {
       "parameters": {
-        "jsCode": "// Bounded adapter contract. This workflow creates no external side effects.\n// Import with this workflow inactive; configure the signed APEX endpoint only after owner authorization.\nreturn [{json: {workflow: 'competitor-intelligence', jobKind: 'competitor_intelligence', status: 'prepared', instruction: \"Collect dated public Meta Ad Library observations through an approved provider adapter. Record uncertainty; never copy competitor creative.\", requiresApexApproval: true, externalProvider: 'official-provider-placeholder'}}];"
+        "jsCode": "// This export is intentionally inactive and has no signed HTTP client.\n// Use scripts/run-local-automation.mts for supported local job execution.\nreturn [{json: {workflow: 'competitor-intelligence', jobKind: 'competitor_intelligence', status: 'unavailable', reason: 'n8n signed contract client is not configured', requiresApexApproval: true}}}];"
       },
       "id": "283e8cb0-70d6-41fe-850d-99ee20b22685",
-      "name": "Prepare bounded job contract",
+      "name": "Unavailable signed contract adapter",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -31,7 +31,7 @@
       "main": [
         [
           {
-            "node": "Prepare bounded job contract",
+            "node": "Unavailable signed contract adapter",
             "type": "main",
             "index": 0
           }

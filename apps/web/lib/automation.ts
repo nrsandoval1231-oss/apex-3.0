@@ -52,7 +52,7 @@ export function validateAutomationPayload(value: unknown): Record<string, unknow
     if (nodes > MAX_NODES || depth > MAX_DEPTH) throw new Error("Payload exceeds size limits");
     if (Array.isArray(item)) { item.forEach((child) => visit(child, depth + 1)); return; }
     if (!item || typeof item !== "object") {
-      if (typeof item === "string" && URL_VALUE.test(item)) throw new Error("URLs are not accepted in automation payloads");
+      if (typeof item === "string" && URL_VALUE.test(item.replaceAll("http://www.w3.org/2000/svg", ""))) throw new Error("URLs are not accepted in automation payloads");
       if (typeof item === "string" && item.length > 2000) throw new Error("Payload string is too long");
       return;
     }
