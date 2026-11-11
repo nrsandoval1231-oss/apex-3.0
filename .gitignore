@@ -13,3 +13,6 @@ test-results/
 
 .open-next/
 .dev.vars*
+
+# Local staging configuration may contain environment identifiers.
+apps/web/wrangler.staging.jsonc
