@@ -25,6 +25,10 @@ for (const file of files) {
     ids.add(node.id);
     if (node.credentials) throw new Error(`${file}: embedded credential reference`);
     if (!['n8n-nodes-base.manualTrigger', 'n8n-nodes-base.code'].includes(node.type)) throw new Error(`${file}: unexpected node type ${node.type}`);
+    if (node.type === "n8n-nodes-base.code") {
+      if (typeof node.parameters?.jsCode !== "string") throw new Error(`${file}: missing code source`);
+      try { new Function(node.parameters.jsCode); } catch { throw new Error(`${file}: invalid code-node JavaScript syntax`); }
+    }
     const source = JSON.stringify(node.parameters ?? {});
     if (/https?:\/\/|Bearer\s+[A-Za-z0-9._-]{16,}|["']?(?:secret|token|password|authorization)["']?\s*[:=]\s*["'][^"']{8,}["']/i.test(source)) throw new Error(`${file}: embedded URL or credential-like value`);
   }
