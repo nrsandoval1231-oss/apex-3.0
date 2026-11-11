@@ -19,6 +19,14 @@ The opt-in seed accepts loopback databases only and refuses `NODE_ENV=production
 
 Configure `BETTER_AUTH_URL` to the exact local application origin and `BETTER_AUTH_SECRET` to a locally generated random value of at least 32 characters. Public sign-up is disabled. Pilot/production user and workspace provisioning remains an administrator operation; do not run development fixtures against customer databases.
 
+For an explicitly approved staging workspace bootstrap, use the separate provisioning CLI with a controlled database URL and secret manager or protected shell environment. It requires `APEX_ALLOW_WORKSPACE_PROVISIONING=1`, `DATABASE_URL`, `APEX_PROVISION_TENANT_ID` (UUID), `APEX_PROVISION_TENANT_NAME`, `APEX_PROVISION_EMAIL`, `APEX_PROVISION_PERSON_NAME`, `APEX_PROVISION_ROLE` (`admin` or `manager`), and `APEX_PROVISION_PASSWORD` (12–1024 characters). The command prints only the tenant/user IDs and whether it created records. Supply the password without putting it in shell history or command arguments, for example with silent `read -r -s` from a protected terminal or an environment injection from your approved secret manager. Then run:
+
+```sh
+corepack pnpm --filter @apex/web exec tsx ../../packages/database/provision.ts
+```
+
+An exact retry for an existing email/workspace/role/name returns `created: false` and never resets its password. A different membership, role, or name fails without changes. Review the selected `DATABASE_URL` and inputs before setting the explicit gate; this command does not load development fixtures.
+
 Generate a migration after changing the schema:
 
 ```sh
