@@ -1,5 +1,6 @@
 import {
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
@@ -235,7 +236,7 @@ export const marketingEvents = pgTable(
       columns: [t.tenantId, t.actorId],
       foreignColumns: [memberships.tenantId, memberships.userId],
     }),
-    index("marketing_events_timeline").on(t.tenantId, t.createdAt),
+    index("marketing_events_timeline").on(t.tenantId, t.createdAt.desc()),
   ],
 );
 
@@ -252,5 +253,5 @@ export const marketingCommands = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [unique().on(t.tenantId, t.key)],
+  (t) => [primaryKey({columns: [t.tenantId, t.key]})],
 );
