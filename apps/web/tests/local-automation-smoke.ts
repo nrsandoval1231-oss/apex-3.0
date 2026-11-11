@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { Pool } from "pg";
+import { Pool, type QueryResult } from "pg";
 import { signAutomationBody } from "../lib/automation";
 import { runOneAutomationJob, type AutomationCommand } from "../lib/automation-runner";
 
@@ -34,22 +34,24 @@ async function main() {
       { kind: "performance_snapshot", payload: {}, type: null, status: "failed" },
     ];
     for (const fixture of fixtures) {
-      const pending = await pool.query("SELECT id FROM automation_jobs WHERE tenant_id=$1 AND (status='queued' OR status='running')", [tenantId]);
+      const pending: QueryResult<{ id: string }> = await pool.query<{ id: string }>("SELECT id FROM automation_jobs WHERE tenant_id=$1 AND (status='queued' OR status='running')", [tenantId]);
       assert.equal(pending.rowCount, 0, "Do not claim unrelated work in the fixture tenant");
       const queued = await post({ action: "enqueue", idempotencyKey: crypto.randomUUID(), kind: fixture.kind, payload: fixture.payload });
       const receipt = await runOneAutomationJob(post, `local-smoke-${crypto.randomUUID()}`);
       assert(receipt.status !== "idle", "The enqueued fixture must be claimable");
       assert.equal(receipt.jobId, queued.job.id);
       assert.equal(receipt.status, fixture.status);
-      const saved = (await pool.query("SELECT status,result,error FROM automation_jobs WHERE tenant_id=$1 AND id=$2", [tenantId, queued.job.id])).rows[0];
+      type SavedJob = { status: string; result: Record<string, unknown> | null; error: string | null };
+      const saved: SavedJob = (await pool.query<SavedJob>("SELECT status,result,error FROM automation_jobs WHERE tenant_id=$1 AND id=$2", [tenantId, queued.job.id])).rows[0];
       assert.equal(saved.status, fixture.status);
-      if (fixture.type) assert.equal(saved.result.type, fixture.type);
+      if (fixture.type) { assert(saved.result); assert.equal(saved.result.type, fixture.type); }
       if (fixture.kind === "production") {
+        assert(saved.result && Array.isArray(saved.result.artwork));
         assert.equal(saved.result.artwork.length, 3);
-        assert(saved.result.artwork.every((svg: string) => svg.includes("Concept illustration") && !svg.includes("<script>")));
+        assert(saved.result.artwork.every((svg: unknown) => typeof svg === "string" && svg.includes("Concept illustration") && !svg.includes("<script>")));
       }
-      if (fixture.kind === "quality_review") assert.equal(saved.result.valid, false);
-      if (fixture.kind === "performance_snapshot") assert.match(saved.error, /not configured/);
+      if (fixture.kind === "quality_review") { assert(saved.result); assert.equal(saved.result.valid, false); }
+      if (fixture.kind === "performance_snapshot") assert.match(saved.error ?? "", /not configured/);
       console.log(`${fixture.kind}: real loopback execution and PostgreSQL receipt PASS (${fixture.status})`);
     }
   } finally { await pool.end(); }
