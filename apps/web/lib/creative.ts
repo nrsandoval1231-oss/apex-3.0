@@ -90,10 +90,15 @@ export function generateCreative(input: { division: CreativeDivision; format: Cr
   return result;
 }
 
-export type StaticCreativeInput = { division: CreativeDivision; headline: string; caption: string; width?: number; height?: number; label?: string };
+export type StaticCreativeInput = { division: CreativeDivision; headline: string; caption: string; width?: number; height?: number; label?: string; rotation?: number; lighting?: string; material?: string; emotion?: string };
 function xml(value: string): string { return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char]!); }
 function wrap(text: string, max: number, lines: number): string[] {
-  const words = text.split(/\s+/); const output: string[] = []; let line = "";
+  const words = text.split(/\s+/).flatMap((word) => {
+    const chars = Array.from(word); const chunks: string[] = [];
+    while (chars.length > max) chunks.push(chars.splice(0, max).join(""));
+    if (chars.length) chunks.push(chars.join(""));
+    return chunks;
+  }); const output: string[] = []; let line = "";
   for (const word of words) { const next = line ? `${line} ${word}` : word; if (next.length > max && line) { output.push(line); line = word; } else line = next; if (output.length === lines) break; }
   if (line && output.length < lines) output.push(line);
   return output;
@@ -103,19 +108,37 @@ export function renderStaticCreative(input: StaticCreativeInput): string {
   const headline = boundedText(input.headline, 220, "Headline"); const caption = boundedText(input.caption, 1200, "Caption");
   const width = input.width ?? 1080; const height = input.height ?? 1080;
   if (!Number.isInteger(width) || width < 320 || width > 2160 || !Number.isInteger(height) || height < 320 || height > 2160) throw new Error("Canvas dimensions must be 320–2160 pixels");
+  const rotation = input.rotation ?? 0;
+  if (!Number.isInteger(rotation) || rotation < 0 || rotation > 11) throw new Error("Rotation must be an integer from 0 to 11");
   const accent = BRAND.divisions[input.division].accent;
   // Draw on a 1080px design grid so every viewport scales typography and spacing together.
-  const headlineLines = wrap(headline, Math.max(12, Math.floor(34 * width / 1080)), 3);
-  const captionLines = wrap(caption, Math.max(22, Math.floor(76 * width / 1080)), 3);
-  const title = headlineLines.map((line, i) => `<text x="80" y="${500 + i * 70}" font-family="Montserrat, sans-serif" font-size="54" font-weight="600" fill="#f5f5f5">${xml(line)}</text>`).join("");
-  const copy = captionLines.map((line, i) => `<text x="80" y="${780 + i * 34}" font-family="Open Sans, sans-serif" font-size="22" fill="#dce1e2">${xml(line)}</text>`).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 1080 1080" role="img" aria-label="${xml(headline)}"><rect width="1080" height="1080" fill="#080e11"/><path d="M0 324 L496 0 H1080 L680 367 Z" fill="${accent}" opacity=".13"/><path d="M734 0 L1080 0 L1080 583 Z" fill="none" stroke="${accent}" stroke-width="3" opacity=".75"/><circle cx="853" cy="281" r="140" fill="none" stroke="${accent}" stroke-width="2" opacity=".6"/><text x="80" y="95" font-family="Montserrat, sans-serif" font-size="19" letter-spacing="4" fill="${accent}">APEX · ${xml(BRAND.divisions[input.division].name.toUpperCase())}</text>${title}${copy}<text x="80" y="992" font-family="Montserrat, sans-serif" font-size="18" fill="#f5f5f5">${xml(BRAND.tagline)}</text><text x="1000" y="1032" text-anchor="end" font-family="Open Sans, sans-serif" font-size="13" fill="#c1c8ca">Concept illustration</text></svg>`;
+  const headlineLines = wrap(headline, 34, 10);
+  const captionLines = wrap(caption, 76, 20);
+  const titleSize = Math.min(54, Math.floor(300 / Math.max(1, headlineLines.length) / 1.25));
+  const titleStep = Math.floor(titleSize * 1.25);
+  const titleStart = 450;
+  const captionSize = Math.min(22, Math.floor(190 / Math.max(1, captionLines.length) / 1.2));
+  const captionStep = Math.floor(captionSize * 1.2);
+  const title = headlineLines.map((line, i) => `<text x="80" y="${titleStart + i * titleStep}" textLength="920" lengthAdjust="spacingAndGlyphs" font-family="Montserrat, sans-serif" font-size="${titleSize}" font-weight="600" fill="#f5f5f5">${xml(line)}</text>`).join("");
+  const copy = captionLines.map((line, i) => `<text x="80" y="${760 + i * captionStep}" textLength="920" lengthAdjust="spacingAndGlyphs" font-family="Open Sans, sans-serif" font-size="${captionSize}" fill="#dce1e2">${xml(line)}</text>`).join("");
+  const motif = rotation % 4;
+  const shape = [
+    `<path d="M0 324 L496 0 H1080 L680 367 Z" fill="${accent}" opacity=".13"/><path d="M734 0 L1080 0 L1080 583 Z" fill="none" stroke="${accent}" stroke-width="3" opacity=".75"/><circle cx="853" cy="281" r="140" fill="none" stroke="${accent}" stroke-width="2" opacity=".6"/>`,
+    `<path d="M0 110 L1080 390 L1080 560 L0 278 Z" fill="${accent}" opacity=".12"/><path d="M650 0 L1080 0 L780 420 Z" fill="none" stroke="${accent}" stroke-width="3" opacity=".8"/><circle cx="855" cy="225" r="110" fill="${accent}" opacity=".13"/>`,
+    `<path d="M0 430 L1080 70 L1080 250 L0 610 Z" fill="${accent}" opacity=".12"/><path d="M700 0 L1080 320 L1080 0 Z" fill="none" stroke="${accent}" stroke-width="3" opacity=".8"/><circle cx="850" cy="300" r="150" fill="none" stroke="${accent}" stroke-width="2" opacity=".6"/>`,
+    `<path d="M0 0 H440 L820 400 H540 Z" fill="${accent}" opacity=".12"/><path d="M680 0 L1080 0 L1080 440 Z" fill="none" stroke="${accent}" stroke-width="3" opacity=".8"/><circle cx="825" cy="260" r="95" fill="${accent}" opacity=".13"/>`,
+  ][motif];
+  const variedShape = `<g transform="rotate(${rotation * 30} 540 260)">${shape}</g>`;
+  const light = input.lighting === "dusk" ? `<circle cx="850" cy="245" r="190" fill="${accent}" opacity=".08"/>` : "";
+  const meta = [input.material, input.lighting, input.emotion].filter(Boolean).join(" · ");
+  const descriptor = meta ? `<text x="80" y="130" font-family="Open Sans, sans-serif" font-size="13" fill="#c1c8ca">${xml(meta.slice(0, 90))}</text>` : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 1080 1080" role="img" aria-label="${xml(headline)}"><rect width="1080" height="1080" fill="#080e11"/>${variedShape}${light}<text x="80" y="95" font-family="Montserrat, sans-serif" font-size="19" letter-spacing="4" fill="${accent}">APEX · ${xml(BRAND.divisions[input.division].name.toUpperCase())}</text>${descriptor}${title}${copy}<text x="80" y="992" font-family="Montserrat, sans-serif" font-size="18" fill="#f5f5f5">${xml(BRAND.tagline)}</text><text x="1000" y="1032" text-anchor="end" font-family="Open Sans, sans-serif" font-size="13" fill="#c1c8ca">Concept illustration</text></svg>`;
 }
 
 export function composeCarousel(input: { division: CreativeDivision; headline: string; caption: string; slides?: string[] }): string[] {
   const slides = input.slides ?? [input.headline, "Explore the details that bring the design together.", "A considered direction, shaped around your home."];
   if (slides.length < 2 || slides.length > 8) throw new Error("Carousel must have 2–8 slides");
-  return slides.map((text, index) => renderStaticCreative({ division: input.division, headline: boundedText(text, 220, "Slide text"), caption: index === slides.length - 1 ? input.caption : `A considered approach to ${input.headline.toLocaleLowerCase()}.`, label: `Concept illustration · ${index + 1}/${slides.length}` }));
+  return slides.map((text, index) => renderStaticCreative({ division: input.division, headline: boundedText(text, 220, "Slide text"), caption: index === slides.length - 1 ? input.caption : `A considered approach to ${input.headline.toLocaleLowerCase()}.`, rotation: index, label: `Concept illustration · ${index + 1}/${slides.length}` }));
 }
 
 /** Monday/Wednesday/Friday cadence for each ISO week; UTC and deterministic. */

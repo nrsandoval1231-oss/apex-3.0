@@ -29,9 +29,18 @@ describe("local creative engine", () => {
     for (const width of [320, 1080]) {
       const responsive = renderStaticCreative({ division: "designer-pools", headline: "A considered custom design for your home and family", caption: "Explore a thoughtful approach to a space designed around the way you live.", width, height: width });
       expect(responsive).toContain(`width="${width}" height="${width}" viewBox="0 0 1080 1080"`);
-      expect(responsive).toContain('y="500"');
-      expect(responsive).toContain('y="780"');
+      expect(responsive).toContain('y="450"');
+      expect(responsive).toContain('y="760"');
     }
+    const longHeadline = "W".repeat(200);
+    const baseLayout = renderStaticCreative({ division: "designer-pools", headline: longHeadline, caption: "A considered idea.", width: 1080, rotation: 0 });
+    const largeLayout = renderStaticCreative({ division: "designer-pools", headline: longHeadline, caption: "A considered idea.", width: 2160, rotation: 0 });
+    const baselines = (svgText: string) => [...svgText.matchAll(/<text x="80" y="(\d+)" textLength="920"/g)].map((match) => match[1]);
+    expect(baselines(largeLayout)).toEqual(baselines(baseLayout));
+    expect(baseLayout).toContain(`<text x="80" y="450" textLength="920"`);
+    const alternateLayout = renderStaticCreative({ division: "designer-pools", headline: longHeadline, caption: "A considered idea.", width: 1080, rotation: 1 });
+    expect(alternateLayout).toContain("rotate(30 540 260)");
+    expect(alternateLayout).not.toContain("rotate(0 540 260)");
   });
 
   it("validates claim safety and marks reel content as storyboard only", async () => {
