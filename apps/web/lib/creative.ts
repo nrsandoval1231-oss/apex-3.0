@@ -3,7 +3,7 @@
 export const CREATIVE_DIVISIONS = ["designer-pools", "concrete-coating", "design-renovation"] as const;
 export type CreativeDivision = (typeof CREATIVE_DIVISIONS)[number];
 export type CreativeFormat = "post" | "carousel" | "reel";
-export type CreativeHistoryItem = { rotation?: number; headline?: string; topic?: string };
+export type CreativeHistoryItem = { rotation?: number; headline?: string; topic?: string; date?: string; scheduledFor?: string; storyCategory?: string; lighting?: string };
 
 export const BRAND = {
   tagline: "Build the Backyard. Create the Memories.",
@@ -16,13 +16,23 @@ export const BRAND = {
   fonts: { headline: "Montserrat", body: "Open Sans" },
 } as const;
 
-const STRATEGIES = [
-  { angle: "Start with the way you want to live", prompts: ["Picture the moments you want this space to make room for.", "A great project starts with the way you want to spend your time."] },
-  { angle: "Make the details feel considered", prompts: ["The right details help a space feel like it belongs to you.", "Thoughtful choices bring the whole space together."] },
-  { angle: "Shape the space around your home", prompts: ["Every property has its own character. Design can work with it.", "Let the setting guide the next design decision."] },
-  { angle: "Plan for everyday use", prompts: ["Good design feels right on an ordinary Tuesday, too.", "Plan for the routines and gatherings that make a house yours."] },
-  { angle: "Explore what is possible", prompts: ["A conversation can turn an early idea into a clear direction.", "Start with an idea. Explore the possibilities with our team."] },
+const STORIES = [
+  { category: "everyday", angle: "Make room for everyday moments", prompt: "Design around the routines and small moments that make a place feel like yours." },
+  { category: "gathering", angle: "Bring people together", prompt: "Think about the people you want to welcome and how the space can bring them together." },
+  { category: "craft", angle: "Let thoughtful details lead", prompt: "Material, finish, and proportion work together to shape the feeling of a space." },
+  { category: "setting", angle: "Start with the setting", prompt: "Every home and property has its own character. Let it guide the design." },
+  { category: "possibility", angle: "Explore a new possibility", prompt: "An early idea can become a clear direction through a thoughtful conversation." },
+  { category: "comfort", angle: "Create a place to unwind", prompt: "Consider the textures, shade, and quiet corners that help a space feel restful." },
+  { category: "flow", angle: "Make the transition feel natural", prompt: "A considered connection between spaces can make the whole home feel more cohesive." },
+  { category: "planning", angle: "Plan around how you live", prompt: "Start with how you use the space, then shape the details around it." },
+  { category: "materials", angle: "Find the right material story", prompt: "Explore a palette of finishes that feels at home in its surroundings." },
+  { category: "welcome", angle: "Make coming home feel special", prompt: "The spaces we return to each day deserve care and intention." },
+  { category: "transformation", angle: "See the space with fresh eyes", prompt: "A new point of view can reveal possibilities in the place you already call home." },
+  { category: "craftsmanship", angle: "Celebrate considered craftsmanship", prompt: "Careful planning and skilled work help bring a design idea to life." },
 ];
+const LIGHTING = ["bright natural daylight", "soft overcast daylight", "warm late afternoon", "clear morning light", "gentle interior light", "dusk"] as const;
+const MATERIALS = ["limestone and warm wood", "textured concrete and brushed metal", "pale stone with natural greenery", "matte finishes and warm timber", "subtle tile and tonal stone", "smooth surfaces with crafted details"] as const;
+const EMOTIONS = ["welcoming", "calm", "thoughtful", "open", "restful", "gathering"] as const;
 
 const SERVICE: Record<CreativeDivision, string[]> = {
   "designer-pools": ["pool design and outdoor living", "a custom pool and gathering space", "spas, water features, and finishing details"],
@@ -31,9 +41,10 @@ const SERVICE: Record<CreativeDivision, string[]> = {
 };
 
 export type CreativeResult = {
-  division: CreativeDivision; format: CreativeFormat; topic: string;
+  division: CreativeDivision; format: CreativeFormat; topic: string; scheduledFor?: string;
   headline: string; caption: string; brief: string; rotation: number;
-  visualDirection: string; storyboard?: string[]; conceptLabel: "Concept illustration";
+  visualDirection: string; storyCategory: string; lighting: string; material: string; emotion: string;
+  storyboard?: string[]; conceptLabel: "Concept illustration";
 };
 
 function boundedText(value: unknown, max: number, label: string): string {
@@ -43,33 +54,37 @@ function boundedText(value: unknown, max: number, label: string): string {
   return clean;
 }
 
-export function generateCreative(input: { division: CreativeDivision; format: CreativeFormat; topic: string; history?: CreativeHistoryItem[] }): CreativeResult {
+export function generateCreative(input: { division: CreativeDivision; format: CreativeFormat; topic: string; history?: CreativeHistoryItem[]; scheduledFor?: string }): CreativeResult {
   if (!CREATIVE_DIVISIONS.includes(input.division)) throw new Error("Unknown division");
   if (!( ["post", "carousel", "reel"] as const).includes(input.format)) throw new Error("Unknown format");
   const topic = boundedText(input.topic, 180, "Topic");
   if ((input.history?.length ?? 0) > 500) throw new Error("History is too large");
   const history = input.history ?? [];
-  const recent = history.slice(-STRATEGIES.length);
-  const used = new Set(recent.map((item) => item.rotation).filter((n): n is number => Number.isInteger(n) && n! >= 0 && n! < STRATEGIES.length));
-  const topicKey = topic.toLocaleLowerCase();
-  const previousMatching = history.filter((item) => item.topic?.trim().toLocaleLowerCase() === topicKey || item.headline?.toLocaleLowerCase().includes(topicKey));
-  for (const item of previousMatching) if (Number.isInteger(item.rotation) && item.rotation! >= 0 && item.rotation! < STRATEGIES.length) used.add(item.rotation!);
-  let rotation = 0;
-  for (; rotation < STRATEGIES.length && used.has(rotation); rotation++);
-  if (rotation === STRATEGIES.length) {
-    const last = [...history].reverse().find((item) => Number.isInteger(item.rotation) && item.rotation! >= 0 && item.rotation! < STRATEGIES.length)?.rotation ?? -1;
-    rotation = (last + 1) % STRATEGIES.length;
-  }
-  const strategy = STRATEGIES[rotation];
+  const asOf = input.scheduledFor ?? history.map((item) => item.scheduledFor ?? item.date).filter((date): date is string => Boolean(date)).sort().at(-1) ?? "1970-01-01";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || Number.isNaN(Date.parse(`${asOf}T00:00:00Z`))) throw new Error("scheduledFor must be a YYYY-MM-DD date");
+  const cutoff = Date.parse(`${asOf}T00:00:00Z`) - 90 * 86400000;
+  const recentHistory = history.filter((item) => { const date = item.scheduledFor ?? item.date; return !date || (Date.parse(`${date}T00:00:00Z`) >= cutoff && Date.parse(`${date}T00:00:00Z`) <= Date.parse(`${asOf}T00:00:00Z`)); });
+  const lastStory = recentHistory.at(-1)?.storyCategory;
+  let rotation = recentHistory.length % STORIES.length;
+  for (let offset = 0; offset < STORIES.length; offset++) { const candidate = (rotation + offset) % STORIES.length; if (STORIES[candidate].category !== lastStory) { rotation = candidate; break; } }
+  const strategy = STORIES[rotation];
   const division = BRAND.divisions[input.division];
   const service = SERVICE[input.division][rotation % SERVICE[input.division].length];
-  const headline = `${strategy.angle} with ${service}`;
-  const caption = `${strategy.prompts[rotation % strategy.prompts.length]} Explore ${service} with ${division.name}. ${BRAND.tagline}`;
-  const visualDirection = `Abstract architectural linework and geometric forms in ${division.accent} on a deep charcoal ground; no photographic claims.`;
+  const material = MATERIALS[(rotation + CREATIVE_DIVISIONS.indexOf(input.division)) % MATERIALS.length];
+  const emotion = EMOTIONS[(rotation + CREATIVE_DIVISIONS.indexOf(input.division)) % EMOTIONS.length];
+  const usedHeadlines = new Set(recentHistory.map((item) => item.headline?.toLocaleLowerCase()).filter(Boolean));
+  const headlineBase = `${strategy.angle}: ${service}`;
+  let headline = headlineBase;
+  for (let suffix = 2; usedHeadlines.has(headline.toLocaleLowerCase()); suffix++) headline = `${headlineBase}, considered for your home ${suffix}`;
+  const prompt = strategy.category === lastStory ? STORIES[(rotation + 1) % STORIES.length].prompt : strategy.prompt;
+  const caption = `${prompt} Explore ${service} with ${division.name}. ${BRAND.tagline}`;
+  const duskCount = recentHistory.filter((item) => item.lighting === "dusk").length;
+  const lighting = (rotation + recentHistory.length) % LIGHTING.length === LIGHTING.length - 1 && duskCount < 2 ? "dusk" : LIGHTING[(rotation + recentHistory.length) % (LIGHTING.length - 1)];
+  const visualDirection = `Abstract architectural linework and geometric forms using ${material}, with ${lighting} and a ${emotion} mood, in ${division.accent} on deep charcoal; no photography or customer project claims.`;
   const result: CreativeResult = {
-    division: input.division, format: input.format, topic, headline, caption,
+    division: input.division, format: input.format, topic, scheduledFor: input.scheduledFor, headline, caption,
     brief: `${input.format === "reel" ? "Storyboard for a short reel" : `Create a ${input.format}`} about “${topic}” for ${division.name}. Focus: ${strategy.angle.toLowerCase()}. Use an abstract architectural concept graphic and the approved division accent. Do not imply a completed customer project or measured result.`,
-    rotation, visualDirection, conceptLabel: "Concept illustration",
+    rotation, visualDirection, storyCategory: strategy.category, lighting, material, emotion, conceptLabel: "Concept illustration",
   };
   if (input.format === "reel") result.storyboard = [`Opening: ${topic} as a quiet title card.`, `Middle: abstract design lines reveal ${service}.`, `Close: invite the viewer to explore ${division.name}; show “${BRAND.tagline}”.`];
   return result;
@@ -88,15 +103,17 @@ export function renderStaticCreative(input: StaticCreativeInput): string {
   const headline = boundedText(input.headline, 220, "Headline"); const caption = boundedText(input.caption, 1200, "Caption");
   const width = input.width ?? 1080; const height = input.height ?? 1080;
   if (!Number.isInteger(width) || width < 320 || width > 2160 || !Number.isInteger(height) || height < 320 || height > 2160) throw new Error("Canvas dimensions must be 320–2160 pixels");
-  const accent = BRAND.divisions[input.division].accent; const safeHeadline = wrap(headline, Math.max(20, Math.floor(width / 24)), 3);
-  const safeCaption = wrap(caption, Math.max(28, Math.floor(width / 17)), 3);
-  const title = safeHeadline.map((line, i) => `<text x="80" y="${height * 0.46 + i * 70}" font-family="Montserrat, sans-serif" font-size="54" font-weight="600" fill="#f5f5f5">${xml(line)}</text>`).join("");
-  const copy = safeCaption.map((line, i) => `<text x="80" y="${height * 0.73 + i * 34}" font-family="Open Sans, sans-serif" font-size="22" fill="#dce1e2">${xml(line)}</text>`).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${xml(headline)}"><rect width="100%" height="100%" fill="#080e11"/><path d="M0 ${height * 0.3} L${width * 0.46} 0 H${width} L${width * 0.63} ${height * 0.34} Z" fill="${accent}" opacity=".13"/><path d="M${width * 0.68} 0 L${width} 0 L${width} ${height * 0.54} Z" fill="none" stroke="${accent}" stroke-width="3" opacity=".75"/><circle cx="${width * 0.79}" cy="${height * 0.26}" r="${width * 0.13}" fill="none" stroke="${accent}" stroke-width="2" opacity=".6"/><text x="80" y="95" font-family="Montserrat, sans-serif" font-size="19" letter-spacing="4" fill="${accent}">APEX · ${xml(BRAND.divisions[input.division].name.toUpperCase())}</text>${title}${copy}<text x="80" y="${height - 88}" font-family="Montserrat, sans-serif" font-size="18" fill="#f5f5f5">${xml(BRAND.tagline)}</text><text x="${width - 80}" y="${height - 48}" text-anchor="end" font-family="Open Sans, sans-serif" font-size="13" fill="#c1c8ca">${xml(input.label ?? "Concept illustration")}</text></svg>`;
+  const accent = BRAND.divisions[input.division].accent;
+  // Draw on a 1080px design grid so every viewport scales typography and spacing together.
+  const headlineLines = wrap(headline, Math.max(12, Math.floor(34 * width / 1080)), 3);
+  const captionLines = wrap(caption, Math.max(22, Math.floor(76 * width / 1080)), 3);
+  const title = headlineLines.map((line, i) => `<text x="80" y="${500 + i * 70}" font-family="Montserrat, sans-serif" font-size="54" font-weight="600" fill="#f5f5f5">${xml(line)}</text>`).join("");
+  const copy = captionLines.map((line, i) => `<text x="80" y="${780 + i * 34}" font-family="Open Sans, sans-serif" font-size="22" fill="#dce1e2">${xml(line)}</text>`).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 1080 1080" role="img" aria-label="${xml(headline)}"><rect width="1080" height="1080" fill="#080e11"/><path d="M0 324 L496 0 H1080 L680 367 Z" fill="${accent}" opacity=".13"/><path d="M734 0 L1080 0 L1080 583 Z" fill="none" stroke="${accent}" stroke-width="3" opacity=".75"/><circle cx="853" cy="281" r="140" fill="none" stroke="${accent}" stroke-width="2" opacity=".6"/><text x="80" y="95" font-family="Montserrat, sans-serif" font-size="19" letter-spacing="4" fill="${accent}">APEX · ${xml(BRAND.divisions[input.division].name.toUpperCase())}</text>${title}${copy}<text x="80" y="992" font-family="Montserrat, sans-serif" font-size="18" fill="#f5f5f5">${xml(BRAND.tagline)}</text><text x="1000" y="1032" text-anchor="end" font-family="Open Sans, sans-serif" font-size="13" fill="#c1c8ca">Concept illustration</text></svg>`;
 }
 
 export function composeCarousel(input: { division: CreativeDivision; headline: string; caption: string; slides?: string[] }): string[] {
-  const slides = input.slides ?? [input.headline, "Explore the details that bring the design together.", input.caption];
+  const slides = input.slides ?? [input.headline, "Explore the details that bring the design together.", "A considered direction, shaped around your home."];
   if (slides.length < 2 || slides.length > 8) throw new Error("Carousel must have 2–8 slides");
   return slides.map((text, index) => renderStaticCreative({ division: input.division, headline: boundedText(text, 220, "Slide text"), caption: index === slides.length - 1 ? input.caption : `A considered approach to ${input.headline.toLocaleLowerCase()}.`, label: `Concept illustration · ${index + 1}/${slides.length}` }));
 }
@@ -106,6 +123,30 @@ export function planWeeklyCadence(weekStarting: string): string[] {
   const date = new Date(`${weekStarting}T00:00:00.000Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStarting) || Number.isNaN(date.valueOf()) || date.toISOString().slice(0, 10) !== weekStarting || date.getUTCDay() !== 1) throw new Error("Provide a valid Monday date in YYYY-MM-DD format");
   return [0, 2, 4].map((offset) => { const day = new Date(date); day.setUTCDate(date.getUTCDate() + offset); return day.toISOString().slice(0, 10); });
+}
+
+/** Build a four-week Monday/Wednesday/Friday calendar across the three divisions. */
+export function generateMonthlyPlan(input: { month: string; history?: CreativeHistoryItem[] }): CreativeResult[] {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.month)) throw new Error("month must use YYYY-MM format");
+  if ((input.history?.length ?? 0) > 500) throw new Error("History is too large");
+  const [year, month] = input.month.split("-").map(Number);
+  const first = new Date(Date.UTC(year, month - 1, 1));
+  const firstMonday = new Date(first);
+  firstMonday.setUTCDate(1 + ((8 - first.getUTCDay()) % 7));
+  const history = [...(input.history ?? [])];
+  const output: CreativeResult[] = [];
+  const formats: CreativeFormat[] = ["post", "carousel", "reel"];
+  for (let index = 0; index < 12; index++) {
+    const date = new Date(firstMonday);
+    date.setUTCDate(firstMonday.getUTCDate() + Math.floor(index / 3) * 7 + [0, 2, 4][index % 3]);
+    const scheduledFor = date.toISOString().slice(0, 10);
+    const division = CREATIVE_DIVISIONS[index % CREATIVE_DIVISIONS.length];
+    const topic = SERVICE[division][Math.floor(index / CREATIVE_DIVISIONS.length) % SERVICE[division].length];
+    const creative = generateCreative({ division, format: formats[index % formats.length], topic, scheduledFor, history });
+    output.push(creative);
+    history.push({ rotation: creative.rotation, headline: creative.headline, topic, scheduledFor, storyCategory: creative.storyCategory, lighting: creative.lighting });
+  }
+  return output;
 }
 
 export function validateCreative(item: Pick<CreativeResult, "headline" | "caption" | "brief" | "format">): { valid: boolean; issues: string[] } {
