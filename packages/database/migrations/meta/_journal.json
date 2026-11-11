@@ -29,6 +29,13 @@
       "when": 1794364893957,
       "tag": "0003_immutable_crm_evidence",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794365218417,
+      "tag": "0004_sleepy_silverclaw",
+      "breakpoints": true
     }
   ]
 }

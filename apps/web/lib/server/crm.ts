@@ -217,23 +217,21 @@ export async function mutateLead(
           .insert(s.leads)
           .values({ ...values, id: recordId, tenantId: context.tenantId })
           .returning();
-    await tx
-      .insert(s.leadActivities)
-      .values({
-        id: crypto.randomUUID(),
-        tenantId: context.tenantId,
-        leadId: recordId,
-        actorId: context.userId,
-        eventType: note
-          ? "lead.note_added"
-          : existing
-            ? "lead.updated"
-            : "lead.created",
-        summary:
-          note ?? (existing ? "Opportunity updated" : "Opportunity created"),
-        before: existing ? publicLead(existing) : null,
-        after: publicLead(updated),
-      });
+    await tx.insert(s.leadActivities).values({
+      id: crypto.randomUUID(),
+      tenantId: context.tenantId,
+      leadId: recordId,
+      actorId: context.userId,
+      eventType: note
+        ? "lead.note_added"
+        : existing
+          ? "lead.updated"
+          : "lead.created",
+      summary:
+        note ?? (existing ? "Opportunity updated" : "Opportunity created"),
+      before: existing ? publicLead(existing) : null,
+      after: publicLead(updated),
+    });
     return { id: recordId, version };
   });
 }
@@ -358,6 +356,9 @@ export async function submitInquiry(
             eq(s.leads.duplicateKey, duplicateKey),
           ),
         )
+        // Staff may be closing this opportunity concurrently. Read its stage
+        // only after their row lock commits before attaching fresh demand.
+        .for("update")
     )[0];
     if (lead && ["won", "lost"].includes(lead.stage)) {
       await tx
@@ -399,14 +400,12 @@ export async function submitInquiry(
         await tx
           .insert(s.customers)
           .values({ id: customerId, tenantId, name: data.name });
-        await tx
-          .insert(s.customerContacts)
-          .values({
-            id: crypto.randomUUID(),
-            tenantId,
-            customerId,
-            normalizedEmail: data.email,
-          });
+        await tx.insert(s.customerContacts).values({
+          id: crypto.randomUUID(),
+          tenantId,
+          customerId,
+          normalizedEmail: data.email,
+        });
       }
       const source =
         data.attribution.utm_source ||
@@ -437,41 +436,35 @@ export async function submitInquiry(
           })
           .returning()
       )[0];
-      await tx
-        .insert(s.leadActivities)
-        .values({
-          id: crypto.randomUUID(),
-          tenantId,
-          leadId: lead.id,
-          eventType: "lead.created",
-          summary: "Website inquiry received",
-          after: publicLead(lead),
-        });
-    }
-    await tx
-      .insert(s.inquiries)
-      .values({
-        id: data.submissionId,
+      await tx.insert(s.leadActivities).values({
+        id: crypto.randomUUID(),
         tenantId,
         leadId: lead.id,
-        payload,
-        payloadHash,
-        fingerprint,
+        eventType: "lead.created",
+        summary: "Website inquiry received",
+        after: publicLead(lead),
       });
+    }
+    await tx.insert(s.inquiries).values({
+      id: data.submissionId,
+      tenantId,
+      leadId: lead.id,
+      payload,
+      payloadHash,
+      fingerprint,
+    });
     await tx
       .update(s.leads)
       .set({ updatedAt: new Date() })
       .where(and(eq(s.leads.tenantId, tenantId), eq(s.leads.id, lead.id)));
-    await tx
-      .insert(s.leadActivities)
-      .values({
-        id: crypto.randomUUID(),
-        tenantId,
-        leadId: lead.id,
-        eventType: "inquiry.received",
-        summary: "Inquiry submission recorded",
-        after: { submissionId: data.submissionId },
-      });
+    await tx.insert(s.leadActivities).values({
+      id: crypto.randomUUID(),
+      tenantId,
+      leadId: lead.id,
+      eventType: "inquiry.received",
+      summary: "Inquiry submission recorded",
+      after: { submissionId: data.submissionId },
+    });
     return { replayed: false };
   });
 }

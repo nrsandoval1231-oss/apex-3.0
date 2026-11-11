@@ -2,6 +2,10 @@
 
 PostgreSQL is the operational system of record. Drizzle schema lives in `src/schema.ts`; generated, reviewed SQL and Drizzle journal/snapshots live in `migrations/`. API routes authenticate Better Auth sessions and derive the tenant from the signed-in user's membership. One membership per user is supported in this slice. All members can read workspace operations and manage tasks; managers and admins can also manage projects, milestones, and customer identity. Database composite foreign keys prevent cross-tenant project, owner, customer, and milestone relationships. Direct database access is privileged; this slice uses API authorization rather than PostgreSQL row-level security.
 
+Managers/admins additionally read and manage Leads through Opportunities; members receive no CRM data and cannot be assigned as lead owners. Leads reference the same `customers` table as projects. Public inquiry routing uses the server-only `APEX_INQUIRY_TENANT_ID`, never a caller-provided tenant. No inquiry creates a Project. Customer contact reuse requires matching normalized email and name; conflicting names remain unlinked for staff review. Exact matching contact, division, service, and inquiry details reuse an open Lead while retaining each distinct submission's attribution. A later submission after won/lost creates fresh demand.
+
+Intake receipts are immutable and keyed by submission UUID: an identical retry succeeds, changed-payload reuse conflicts. Lead edits require the current version. Inquiry evidence and lead activity reject SQL UPDATE/DELETE/TRUNCATE; only privileged database administration can bypass those protections. Public intake bounds streamed JSON to 16 KiB and transactionally limits new submissions to 10/hour per hashed Cloudflare client address (30/hour shared fallback without the trusted header), plus 120/hour per workspace. Retries do not consume the limit. These limits require no external service; production anti-abuse configuration remains an operational decision. The initial workspace snapshot loads its CRM history in full; pagination is a later scaling step.
+
 From the repository root, with PostgreSQL running locally:
 
 ```sh

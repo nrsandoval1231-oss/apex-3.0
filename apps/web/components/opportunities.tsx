@@ -217,11 +217,13 @@ export function OpportunitiesView() {
             >
               <option value="">All owners</option>
               <option value="unassigned">Unassigned</option>
-              {data.users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
+              {data.users
+                .filter((u) => u.role !== "member")
+                .map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
             </select>
           </label>
           <label>
@@ -373,7 +375,12 @@ function LeadForm({ lead, onClose }: { lead?: Lead; onClose?: () => void }) {
     const values: Record<string, unknown> = Object.fromEntries(
       fields.entries(),
     );
-    for (const key of ["ownerId", "nextFollowUp", "consultationDate"])
+    for (const key of [
+      "customerId",
+      "ownerId",
+      "nextFollowUp",
+      "consultationDate",
+    ])
       if (values[key] === "") values[key] = null;
     if (baseline) {
       for (const key of Object.keys(values))
@@ -433,138 +440,163 @@ function LeadForm({ lead, onClose }: { lead?: Lead; onClose?: () => void }) {
         className="operation-form crm-form"
         onSubmit={submit}
       >
-        <div className="form-grid">
-          <label>
-            Name
-            <input
-              name="name"
-              required
-              maxLength={200}
-              defaultValue={baseline?.name}
-            />
-          </label>
-          <label>
-            Email
-            <input
-              name="email"
-              type="email"
-              required
-              maxLength={254}
-              defaultValue={baseline?.email}
-            />
-          </label>
-          <label>
-            Phone
-            <input
-              name="phone"
-              type="tel"
-              maxLength={35}
-              defaultValue={baseline?.phone}
-            />
-          </label>
-          <label>
-            Division
-            <select
-              name="division"
-              defaultValue={baseline?.division || "designer-pools"}
-            >
-              {Object.entries(divisions).map(([value, title]) => (
-                <option key={value} value={value}>
-                  {title}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <label>
-          Service interest
-          <input
-            name="serviceInterest"
-            maxLength={200}
-            defaultValue={baseline?.serviceInterest}
-            placeholder="e.g. New pool and outdoor living"
-          />
-        </label>
-        <label>
-          Inquiry details
-          <textarea
-            name="details"
-            required
-            maxLength={4000}
-            defaultValue={baseline?.details}
-          />
-        </label>
-        <div className="form-grid">
-          <label>
-            Stage
-            <select name="stage" defaultValue={baseline?.stage || "new"}>
-              <Options values={stages} />
-            </select>
-          </label>
-          <label>
-            Qualification
-            <select
-              name="qualification"
-              defaultValue={baseline?.qualification || "unreviewed"}
-            >
-              <Options values={qualifications} />
-            </select>
-          </label>
-          <label>
-            Owner
-            <select name="ownerId" defaultValue={baseline?.ownerId || ""}>
-              <option value="">Unassigned</option>
-              {data?.users.map((u) => (
-                <option value={u.id} key={u.id}>
-                  {u.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Next follow-up
-            <input
-              type="date"
-              name="nextFollowUp"
-              defaultValue={baseline?.nextFollowUp || ""}
-            />
-          </label>
-          <label>
-            Consultation date
-            <input
-              type="date"
-              name="consultationDate"
-              defaultValue={baseline?.consultationDate || ""}
-            />
-          </label>
-          {!lead && (
+        <fieldset
+          className="operation-form crm-pending-fields"
+          disabled={pending}
+        >
+          <div className="form-grid">
             <label>
-              Source
+              Name
               <input
-                name="source"
-                defaultValue="manual"
-                maxLength={100}
+                name="name"
                 required
+                maxLength={200}
+                defaultValue={baseline?.name}
               />
             </label>
-          )}
-        </div>
-        {message && <p role={saveFailed ? "alert" : "status"}>{message}</p>}
-        {saveFailed && lead && (
-          <Button type="button" onClick={() => window.location.reload()}>
-            Reload latest details
-          </Button>
-        )}
-        <div className="form-actions">
-          {onClose && (
-            <Button type="button" onClick={onClose}>
-              Cancel
+            <label>
+              Email
+              <input
+                name="email"
+                type="email"
+                required
+                maxLength={254}
+                defaultValue={baseline?.email}
+              />
+            </label>
+            <label>
+              Phone
+              <input
+                name="phone"
+                type="tel"
+                maxLength={35}
+                defaultValue={baseline?.phone}
+              />
+            </label>
+            <label>
+              Division
+              <select
+                name="division"
+                defaultValue={baseline?.division || "designer-pools"}
+              >
+                {Object.entries(divisions).map(([value, title]) => (
+                  <option key={value} value={value}>
+                    {title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label>
+            Service interest
+            <input
+              name="serviceInterest"
+              maxLength={200}
+              defaultValue={baseline?.serviceInterest}
+              placeholder="e.g. New pool and outdoor living"
+            />
+          </label>
+          <label>
+            Inquiry details
+            <textarea
+              name="details"
+              required
+              maxLength={4000}
+              defaultValue={baseline?.details}
+            />
+          </label>
+          <div className="form-grid">
+            <label>
+              Stage
+              <select name="stage" defaultValue={baseline?.stage || "new"}>
+                <Options values={stages} />
+              </select>
+            </label>
+            <label>
+              Qualification
+              <select
+                name="qualification"
+                defaultValue={baseline?.qualification || "unreviewed"}
+              >
+                <Options values={qualifications} />
+              </select>
+            </label>
+            <label>
+              Customer
+              <select
+                name="customerId"
+                defaultValue={baseline?.customerId || ""}
+              >
+                <option value="">Not linked to a customer</option>
+                {data?.customers.map((customer) => (
+                  <option value={customer.id} key={customer.id}>
+                    {customer.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Owner
+              <select name="ownerId" defaultValue={baseline?.ownerId || ""}>
+                <option value="">Unassigned</option>
+                {data?.users
+                  .filter((u) => u.role !== "member")
+                  .map((u) => (
+                    <option value={u.id} key={u.id}>
+                      {u.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              Next follow-up
+              <input
+                type="date"
+                name="nextFollowUp"
+                defaultValue={baseline?.nextFollowUp || ""}
+              />
+            </label>
+            <label>
+              Consultation date
+              <input
+                type="date"
+                name="consultationDate"
+                defaultValue={baseline?.consultationDate || ""}
+              />
+            </label>
+            {!lead && (
+              <label>
+                Source
+                <input
+                  name="source"
+                  defaultValue="manual"
+                  maxLength={100}
+                  required
+                />
+              </label>
+            )}
+          </div>
+          {message && <p role={saveFailed ? "alert" : "status"}>{message}</p>}
+          {saveFailed && lead && (
+            <Button type="button" onClick={() => window.location.reload()}>
+              Reload latest details
             </Button>
           )}
-          <Button variant="primary" disabled={pending || stale}>
-            {pending ? "Saving…" : lead ? "Save changes" : "Create opportunity"}
-          </Button>
-        </div>
+          <div className="form-actions">
+            {onClose && (
+              <Button type="button" onClick={onClose}>
+                Cancel
+              </Button>
+            )}
+            <Button variant="primary" disabled={pending || stale}>
+              {pending
+                ? "Saving…"
+                : lead
+                  ? "Save changes"
+                  : "Create opportunity"}
+            </Button>
+          </div>
+        </fieldset>
       </form>
     </>
   );
@@ -648,18 +680,23 @@ export function OpportunityDetail({ id }: { id: string }) {
             <h2>Activity & notes</h2>
             <p>A permanent record of conversations and changes.</p>
             <form className="operation-form" onSubmit={addNote}>
-              <label>
-                Add a note
-                <textarea
-                  name="note"
-                  required
-                  maxLength={4000}
-                  placeholder="What happened, and what comes next?"
-                />
-              </label>
-              <Button variant="primary" disabled={pending}>
-                {pending ? "Adding…" : "Add note"}
-              </Button>
+              <fieldset
+                className="operation-form crm-pending-fields"
+                disabled={pending}
+              >
+                <label>
+                  Add a note
+                  <textarea
+                    name="note"
+                    required
+                    maxLength={4000}
+                    placeholder="What happened, and what comes next?"
+                  />
+                </label>
+                <Button variant="primary" disabled={pending}>
+                  {pending ? "Adding…" : "Add note"}
+                </Button>
+              </fieldset>
               {message && <p role="status">{message}</p>}
             </form>
             <div className="crm-activity">

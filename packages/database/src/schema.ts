@@ -294,10 +294,10 @@ export const leads = pgTable(
     consultationDate: date("consultation_date"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
-      .defaultNow(),
+      .default(sql`clock_timestamp()`),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
-      .defaultNow(),
+      .default(sql`clock_timestamp()`),
     version: integer("version").notNull().default(1),
     duplicateKey: text("duplicate_key"),
   },
@@ -338,7 +338,7 @@ export const inquiries = pgTable(
     fingerprint: text("fingerprint").notNull().default("global"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
-      .defaultNow(),
+      .default(sql`clock_timestamp()`),
   },
   (t) => [
     unique().on(t.tenantId, t.id),
@@ -362,7 +362,7 @@ export const leadActivities = pgTable(
     after: jsonb("after").$type<Record<string, unknown>>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
-      .defaultNow(),
+      .default(sql`clock_timestamp()`),
   },
   (t) => [
     foreignKey({
