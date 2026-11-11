@@ -1,0 +1,51 @@
+{
+  "name": "APEX - Weekly content planning",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "f5e9a0df-d84e-40b9-9509-368d8d00277f",
+      "name": "Manual trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// This export is intentionally inactive and has no signed HTTP client.\n// Use scripts/run-local-automation.mts for supported local job execution.\nreturn [{json: {workflow: 'weekly-planning', jobKind: 'weekly_planning', status: 'unavailable', reason: 'n8n signed contract client is not configured', requiresApexApproval: true}}];"
+      },
+      "id": "a1fd3ea0-9ea8-46c3-a466-b840fee29154",
+      "name": "Unavailable signed contract adapter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Manual trigger": {
+      "main": [
+        [
+          {
+            "node": "Unavailable signed contract adapter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "f27cd3bd-c811-448e-8670-73c376b83c61",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,51 @@
+{
+  "name": "APEX - Human approval notification",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "81f9272e-432a-46ae-a7ae-361688812406",
+      "name": "Manual trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// This export is intentionally inactive and has no signed HTTP client.\n// Use scripts/run-local-automation.mts for supported local job execution.\nreturn [{json: {workflow: 'approval', jobKind: 'approval_notification', status: 'unavailable', reason: 'n8n signed contract client is not configured', requiresApexApproval: true}}];"
+      },
+      "id": "814684d9-eca5-4408-8fa7-224b879c11d1",
+      "name": "Unavailable signed contract adapter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Manual trigger": {
+      "main": [
+        [
+          {
+            "node": "Unavailable signed contract adapter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "6d6731ed-fa2e-4809-a4e4-d1c6f2f994d6",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
