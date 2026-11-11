@@ -5,6 +5,8 @@ import { signIn } from "./helpers";
 test("manager creates a sourced design, appends a revision, and sees persisted history", async ({ page }) => {
   test.setTimeout(120_000);
   const id = randomUUID();
+  const firstTitle = `Fictional family pool ${id.slice(0, 8)}`;
+  const revisedTitle = `${firstTitle} update`;
   const payload = {
     submissionId: id,
     name: `Fictional Design ${id.slice(0, 8)}`,
@@ -26,20 +28,21 @@ test("manager creates a sourced design, appends a revision, and sees persisted h
   await page.goto("/design-studio");
   await expect(page.getByRole("heading", { name: "Design Studio" })).toBeVisible();
   await page.getByLabel("Existing opportunity").selectOption(opportunity.id);
-  await page.getByLabel("Design title").fill("Fictional family pool");
+  await page.getByLabel("Design title").fill(firstTitle);
   await page.getByLabel("Description").fill("Initial concept from customer supplied brief.");
   await page.getByLabel("Source reference").fill("Fictional brief received today");
   await page.getByLabel("Measurements (optional JSON)").fill('{"length":"32 ft"}');
   await page.getByRole("button", { name: "Create design" }).click();
-  await expect(page.getByText("Revision 1: Fictional family pool")).toBeVisible();
-  await page.getByLabel("Design title").fill("Fictional family pool update");
+  await expect(page.getByText(`Revision 1: ${firstTitle}`, { exact: true })).toBeVisible();
+  await page.getByLabel("Design title").fill(revisedTitle);
   await page.getByLabel("Description").fill("Revision based on additional customer direction.");
   await page.getByLabel("Source reference").fill("Fictional follow-up conversation");
   await page.getByLabel("Measurements (optional JSON)").fill("");
   await page.getByRole("button", { name: "Append revision" }).click();
-  await expect(page.getByText("Revision 2: Fictional family pool update")).toBeVisible();
+  await expect(page.getByText(`Revision 2: ${revisedTitle}`, { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByText("Revision 1: Fictional family pool")).toBeVisible();
-  await expect(page.getByText("Revision 2: Fictional family pool update")).toBeVisible();
+  await page.getByRole("button", { name: new RegExp(revisedTitle) }).click();
+  await expect(page.getByText(`Revision 1: ${firstTitle}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Revision 2: ${revisedTitle}`, { exact: true })).toBeVisible();
   await expect(page.getByText(/Unverified/)).toBeVisible();
 });
