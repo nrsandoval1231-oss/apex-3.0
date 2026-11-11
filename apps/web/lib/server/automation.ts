@@ -1,0 +1,116 @@
+import { createHash, randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
+import { canonicalJson, parseAutomationRequest, verifyAutomationSignature } from "../automation";
+import { getDatabase } from "./db";
+
+export class AutomationError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+function configuration() {
+  const secret = process.env.APEX_AUTOMATION_HMAC_SECRET;
+  const tenantId = process.env.APEX_AUTOMATION_TENANT_ID;
+  if (!secret || secret.length < 32 || !tenantId) throw new AutomationError(503, "Automation integration is not configured");
+  return { secret, tenantId };
+}
+
+export async function handleAutomation(request: Request): Promise<Response> {
+  try {
+    if (request.method !== "POST") throw new AutomationError(405, "POST required");
+    const { secret, tenantId } = configuration();
+    const rawBody = await readBoundedBody(request, 16_384);
+    if (!(await verifyAutomationSignature({ secret, rawBody, timestamp: request.headers.get("x-apex-timestamp"), signature: request.headers.get("x-apex-signature") }))) throw new AutomationError(401, "Invalid or expired automation signature");
+    let command;
+    try { command = parseAutomationRequest(rawBody); } catch (error) { throw new AutomationError(400, error instanceof Error ? error.message : "Invalid automation request"); }
+    const db = await getDatabase();
+    const response = await db.transaction(async (tx) => {
+      if (command.action === "enqueue") {
+        const digest = createHash("sha256").update(canonicalJson(command.payload)).digest("hex");
+        const inserted = await tx.execute(sql`
+          INSERT INTO automation_jobs (id, tenant_id, idempotency_key, kind, status, payload, payload_digest)
+          VALUES (${randomUUID()}::uuid, ${tenantId}::uuid, ${command.idempotencyKey}::uuid, ${command.kind}, 'queued', ${JSON.stringify(command.payload)}::jsonb, ${digest})
+          ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING id, kind, status, created_at
+        `);
+        let row = inserted.rows[0] as Record<string, unknown> | undefined;
+        let created = Boolean(row);
+        if (!row) {
+          const existing = await tx.execute(sql`SELECT id, kind, status, created_at, payload_digest FROM automation_jobs WHERE tenant_id = ${tenantId}::uuid AND idempotency_key = ${command.idempotencyKey}::uuid FOR UPDATE`);
+          row = existing.rows[0] as Record<string, unknown> | undefined;
+          if (!row) throw new AutomationError(409, "Idempotency conflict; retry the request");
+          if (row.payload_digest !== digest || row.kind !== command.kind) throw new AutomationError(409, "Idempotency key was already used for a different job");
+        }
+        if (created) await tx.execute(sql`INSERT INTO automation_job_events (id, tenant_id, job_id, event, details) VALUES (${randomUUID()}::uuid, ${tenantId}::uuid, ${row.id}::uuid, 'queued', '{}'::jsonb)`);
+        return { job: { id: row.id, kind: row.kind, status: row.status, createdAt: row.created_at }, duplicate: !created };
+      }
+      if (command.action === "claim") {
+        const token = randomUUID();
+        const claimed = await tx.execute(sql`
+          WITH candidate AS (
+            SELECT id FROM automation_jobs
+            WHERE tenant_id = ${tenantId}::uuid AND (status = 'queued' OR (status = 'running' AND lease_expires_at < now()))
+              AND kind <> 'meta_publish'
+            ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1
+          )
+          UPDATE automation_jobs j SET status = 'running', worker_id = ${command.workerId}, lease_token = ${token}::uuid,
+            claimed_at = now(), lease_expires_at = now() + interval '5 minutes', attempts = attempts + 1, updated_at = now()
+          FROM candidate WHERE j.id = candidate.id RETURNING j.id, j.kind, j.payload, j.lease_token, j.lease_expires_at
+        `);
+        const row = claimed.rows[0] as Record<string, unknown> | undefined;
+        if (!row) return { job: null };
+        await tx.execute(sql`INSERT INTO automation_job_events (id, tenant_id, job_id, event, details) VALUES (${randomUUID()}::uuid, ${tenantId}::uuid, ${row.id}::uuid, 'claimed', ${JSON.stringify({ workerId: command.workerId })}::jsonb)`);
+        return { job: row };
+      }
+      const previous = await tx.execute(sql`
+        SELECT status, lease_token, result, error FROM automation_jobs
+        WHERE tenant_id = ${tenantId}::uuid AND id = ${command.jobId}::uuid FOR UPDATE
+      `);
+      const completedBefore = previous.rows[0] as Record<string, unknown> | undefined;
+      if (completedBefore && ["succeeded", "failed"].includes(String(completedBefore.status))) {
+        const same = completedBefore.status === command.outcome
+          && completedBefore.lease_token === command.leaseToken
+          && canonicalJson(completedBefore.result ?? null) === canonicalJson(command.result ?? null)
+          && (completedBefore.error ?? null) === (command.error ?? null);
+        if (!same) throw new AutomationError(409, "Job has already been completed with a different receipt");
+        return { job: { id: command.jobId, status: completedBefore.status }, duplicate: true };
+      }
+      const updated = await tx.execute(sql`
+        UPDATE automation_jobs SET status = ${command.outcome}, result = ${command.result ? JSON.stringify(command.result) : null}::jsonb,
+          error = ${command.error ?? null}, lease_expires_at = NULL, updated_at = now()
+        WHERE tenant_id = ${tenantId}::uuid AND id = ${command.jobId}::uuid AND status = 'running' AND lease_token = ${command.leaseToken}::uuid AND lease_expires_at > now()
+        RETURNING id, status
+      `);
+      const row = updated.rows[0] as Record<string, unknown> | undefined;
+      if (!row) throw new AutomationError(409, "Job lease is invalid or expired");
+      await tx.execute(sql`INSERT INTO automation_job_events (id, tenant_id, job_id, event, details) VALUES (${randomUUID()}::uuid, ${tenantId}::uuid, ${row.id}::uuid, ${command.outcome}, ${JSON.stringify({ error: command.error ?? null })}::jsonb)`);
+      return { job: row, duplicate: false };
+    });
+    return Response.json(response, { status: 200, headers: { "cache-control": "no-store" } });
+  } catch (error) {
+    const status = error instanceof AutomationError ? error.status : 500;
+    return Response.json({ error: status === 500 ? "Automation request failed" : error instanceof Error ? error.message : "Automation request failed" }, { status, headers: { "cache-control": "no-store" } });
+  }
+}
+
+async function readBoundedBody(request: Request, limit: number): Promise<string> {
+  if (!request.body) throw new AutomationError(400, "Request body is required");
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let body = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel();
+        throw new AutomationError(413, "Request body is too large");
+      }
+      body += decoder.decode(value, { stream: true });
+    }
+    body += decoder.decode();
+    return body;
+  } finally {
+    reader.releaseLock();
+  }
+}

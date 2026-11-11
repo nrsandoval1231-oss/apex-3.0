@@ -1,0 +1,51 @@
+{
+  "name": "APEX - Approved Meta publishing",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "ea0c37c7-e77f-4933-877b-74ca10c1cabf",
+      "name": "Manual trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Bounded adapter contract. This workflow creates no external side effects.\n// Import with this workflow inactive; configure the signed APEX endpoint only after owner authorization.\nreturn [{json: {workflow: 'meta-publishing', jobKind: 'meta_publish', status: 'prepared', instruction: \"Publishing is intentionally blocked until the APEX owner configures a verified official Meta provider and an authorized human approval record.\", requiresApexApproval: true, externalProvider: 'official-provider-placeholder'}}];"
+      },
+      "id": "2fcc87a5-3e43-41ee-896e-b5d42726039c",
+      "name": "Prepare bounded job contract",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Manual trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare bounded job contract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "0c66d2bb-7b03-401d-882d-60aa6d3b0185",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,51 @@
+{
+  "name": "APEX - Competitor intelligence",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "88793977-18da-482e-afe5-5e263ab086cf",
+      "name": "Manual trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Bounded adapter contract. This workflow creates no external side effects.\n// Import with this workflow inactive; configure the signed APEX endpoint only after owner authorization.\nreturn [{json: {workflow: 'competitor-intelligence', jobKind: 'competitor_intelligence', status: 'prepared', instruction: \"Collect dated public Meta Ad Library observations through an approved provider adapter. Record uncertainty; never copy competitor creative.\", requiresApexApproval: true, externalProvider: 'official-provider-placeholder'}}];"
+      },
+      "id": "283e8cb0-70d6-41fe-850d-99ee20b22685",
+      "name": "Prepare bounded job contract",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Manual trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare bounded job contract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "096f4514-5b99-47fd-af2c-163dbc6271e0",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

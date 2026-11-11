@@ -1,0 +1,51 @@
+{
+  "name": "APEX - Creative production",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "eb834c64-c438-4713-8ced-d34741c9cd40",
+      "name": "Manual trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Bounded adapter contract. This workflow creates no external side effects.\n// Import with this workflow inactive; configure the signed APEX endpoint only after owner authorization.\nreturn [{json: {workflow: 'production', jobKind: 'production', status: 'prepared', instruction: \"Prepare an original copy and rendering brief from APEX-approved inputs only.\", requiresApexApproval: true, externalProvider: 'official-provider-placeholder'}}];"
+      },
+      "id": "92d791f1-9b27-47de-b9f0-4cfc3d3f198c",
+      "name": "Prepare bounded job contract",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Manual trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare bounded job contract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "b9a2f18e-2fd4-42be-b082-8ed78e6b0f53",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

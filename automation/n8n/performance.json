@@ -1,0 +1,51 @@
+{
+  "name": "APEX - Meta performance snapshot",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "d508dc25-e1be-4411-bd20-ca105a3a1fa4",
+      "name": "Manual trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Bounded adapter contract. This workflow creates no external side effects.\n// Import with this workflow inactive; configure the signed APEX endpoint only after owner authorization.\nreturn [{json: {workflow: 'performance', jobKind: 'performance_snapshot', status: 'prepared', instruction: \"Retrieve permitted performance metrics from the official Meta Graph API after provider authorization. Do not infer revenue or ROI.\", requiresApexApproval: true, externalProvider: 'official-provider-placeholder'}}];"
+      },
+      "id": "f04ff09d-65d2-472e-b14f-17fcf09fae72",
+      "name": "Prepare bounded job contract",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Manual trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare bounded job contract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "308984ed-1e37-4b77-8256-4ba18599512c",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
