@@ -1,4 +1,4 @@
-import { cubicFeetToGallons, slopedFloorLengthFt, trapezoidalSectionAreaSqFt, US_GALLONS_PER_CUBIC_FOOT } from './geometry.js';
+import { cubicFeetToGallons, slopedFloorLengthFt, trapezoidalSectionAreaSqFt, US_GALLONS_PER_CUBIC_FOOT } from './geometry';
 
 /** A rectangular internal water boundary; depths run longitudinally across the full width. */
 export interface PrecisionPlan {

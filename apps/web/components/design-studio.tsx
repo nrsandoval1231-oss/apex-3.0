@@ -4,12 +4,16 @@ import { useOperations } from "./operations-provider";
 import { Button, EmptyState, PageHeader } from "./ui";
 import type { DesignRevision } from "../lib/design";
 import "./design-studio.css";
+import { PrecisionPlanEditor } from "./precision-plan";
+import { validatePrecisionPlan, type PrecisionPlan } from "../../../packages/domain/src/precision";
 
 type StoredRevision = DesignRevision & { version: number };
 export function DesignStudio() {
   const { data } = useOperations();
   const [designs, setDesigns] = useState<StoredRevision[]>([]);
   const [selected, setSelected] = useState("");
+  const [precisionSource, setPrecisionSource] = useState("Unsaved draft");
+  const [precisionPlan, setPrecisionPlan] = useState<PrecisionPlan | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ opportunityId: "", title: "", description: "", sourceReference: "", measurements: "" });
@@ -27,27 +31,30 @@ export function DesignStudio() {
     event.preventDefault(); setBusy(true); setError("");
     try {
       const measurements = form.measurements.trim() ? JSON.parse(form.measurements) : undefined;
-      const payload = { title: form.title, description: form.description, sourceReference: form.sourceReference, ...(measurements === undefined ? {} : { measurements }) };
+      if (precisionPlan) validatePrecisionPlan(precisionPlan);
+      const payload = { ...(precisionPlan ? { precisionPlan } : {}), title: form.title, description: form.description, sourceReference: form.sourceReference, ...(measurements === undefined ? {} : { measurements }) };
       const response = await fetch(current ? `/api/designs?id=${encodeURIComponent(current.designId)}` : "/api/designs", {
         method: current ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(current ? { ...payload, version: current.version } : { ...payload, opportunityId: form.opportunityId }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Could not save design");
-      await load(); setSelected(result.designId); setForm((f) => ({ ...f, title: "", description: "", sourceReference: "", measurements: "" }));
+      await load(); setSelected(result.designId); setPrecisionSource(`Revision ${result.revision} · ${result.id}`);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not save design"); }
     finally { setBusy(false); }
   };
   const chosen = current;
   return <main className="design-studio">
-    <PageHeader title="Design Studio" description="Capture sourced design concepts and preserve each revision for an existing opportunity." />
+    <PageHeader title="Design Studio" description="Dimension a pool, inspect traceable geometric quantities, and preserve each revision for an existing opportunity." />
+    <fieldset disabled={busy} className="design-edit-lock">
+    <PrecisionPlanEditor key={`${selected}-${precisionPlan === null ? "empty" : "plan"}`} plan={precisionPlan} onChange={(plan)=>{setPrecisionPlan(plan);setPrecisionSource(current ? `Unsaved draft after revision ${current.revision}` : "Unsaved draft");}} sourceRevision={precisionSource} />
     <section className="design-grid">
       <div className="design-panel">
         <h2>{chosen ? `Revise ${chosen.title}` : "Start a design record"}</h2>
         <p>Design records remain precontract. Measurements are stored as unverified input.</p>
         <form onSubmit={(e) => void submit(e)} className="design-form">
           {!chosen && <label>Existing opportunity<select required value={form.opportunityId} onChange={(e) => setForm({ ...form, opportunityId: e.target.value })}><option value="">Select opportunity</option>{(data.crm?.leads ?? []).map((lead) => <option key={lead.id} value={lead.id}>{lead.name} · {lead.serviceInterest || lead.division}</option>)}</select></label>}
-          {chosen && <button type="button" className="design-link" onClick={() => setSelected("")}>Create another design</button>}
+          {chosen && <button type="button" className="design-link" onClick={() => {setSelected("");setPrecisionPlan(null);setForm({opportunityId:"",title:"",description:"",sourceReference:"",measurements:""});}}>Create another design</button>}
           <label>Design title<input required maxLength={160} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
           <label>Description<textarea required maxLength={10000} rows={4} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
           <label>Source reference<input required maxLength={2000} placeholder="Customer conversation, sketch, or supplied reference" value={form.sourceReference} onChange={(e) => setForm({ ...form, sourceReference: e.target.value })} /></label>
@@ -59,9 +66,10 @@ export function DesignStudio() {
       </div>
       <div className="design-panel">
         <h2>Design history</h2>
-        {!designs.length ? <p>No design records yet.</p> : <div className="design-list">{designs.filter((d, i, all) => all.findIndex((x) => x.designId === d.designId) === i).map((d) => <button key={d.designId} className={d.designId === selected ? "design-record active" : "design-record"} onClick={() => { setSelected(d.designId); setForm({ opportunityId: "", title: d.title, description: d.description, sourceReference: d.sourceReference, measurements: d.measurements ? JSON.stringify(d.measurements, null, 2) : "" }); }}><strong>{d.title}</strong><span>Opportunity · {d.opportunityId.slice(0, 8)} · {designs.filter((r) => r.designId === d.designId).length} revisions</span></button>)}</div>}
-        {chosen && <div className="design-revisions"><h3>Revisions</h3>{history.map((r) => <article key={r.revision}><strong>Revision {r.revision}: {r.title}</strong><p>{r.description}</p><small>Source: {r.sourceReference} · {new Date(r.createdAt).toLocaleString()}</small>{r.measurements && <pre>{JSON.stringify(r.measurements, null, 2)}{"\n"}Unverified</pre>}</article>)}</div>}
+        {!designs.length ? <p>No design records yet.</p> : <div className="design-list">{designs.filter((d, i, all) => all.findIndex((x) => x.designId === d.designId) === i).map((d) => <button key={d.designId} className={d.designId === selected ? "design-record active" : "design-record"} onClick={() => { setSelected(d.designId); setPrecisionSource(`Revision ${d.revision} · ${d.id}`); setPrecisionPlan(d.precisionPlan ?? null); setForm({ opportunityId: "", title: d.title, description: d.description, sourceReference: d.sourceReference, measurements: d.measurements ? JSON.stringify(d.measurements, null, 2) : "" }); }}><strong>{d.title}</strong><span>Opportunity · {d.opportunityId.slice(0, 8)} · {designs.filter((r) => r.designId === d.designId).length} revisions</span></button>)}</div>}
+        {chosen && <div className="design-revisions"><h3>Revisions</h3>{history.map((r) => <article key={r.revision}><strong>Revision {r.revision}: {r.title}</strong><p>{r.description}</p><small>Source: {r.sourceReference} · {new Date(r.createdAt).toLocaleString()}</small>{r.precisionPlan && <button type="button" onClick={()=>{setPrecisionPlan(r.precisionPlan);setPrecisionSource(`Revision ${r.revision} · ${r.id}`);}}>View geometry revision {r.revision}</button>}{r.measurements && <pre>{JSON.stringify(r.measurements, null, 2)}{"\n"}Unverified</pre>}</article>)}</div>}
       </div>
     </section>
+    </fieldset>
   </main>;
 }

@@ -161,3 +161,24 @@
     padding: 17px;
   }
 }
+
+.precision-workspace { margin-top:24px; padding:20px; border:1px solid var(--rule); border-radius:var(--radius-panel); background:var(--panel); color:var(--ink); }
+.precision-workspace h2 { margin:0; font-size:20px; }
+.precision-workspace h3 { margin:18px 0 10px; font-size:15px; }
+.precision-workspace p,.precision-workspace li { color:var(--ink-2); font-size:13px; }
+.precision-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+.precision-toolbar h2 { margin-right:auto; }
+.precision-workspace button,.design-revisions button { padding:8px 12px; border:1px solid var(--rule-bright); border-radius:7px; background:var(--panel-2); color:var(--ink); cursor:pointer; }
+.precision-workspace button:disabled { opacity:.45; cursor:default; }
+.precision-canvas { width:100%; height:clamp(240px,45vw,480px); touch-action:none; cursor:grab; border-radius:8px; font-family:Montserrat,sans-serif; font-size:15px; }
+.precision-fields { display:flex; gap:12px; flex-wrap:wrap; margin:12px 0; }
+.precision-fields label { display:grid; gap:5px; flex:1 1 150px; font-size:13px; color:var(--ink-2); }
+.precision-fields input,.precision-fields select { width:100%; min-width:0; padding:9px; border:1px solid var(--rule-bright); border-radius:7px; background:var(--panel-2); color:var(--ink); }
+.precision-quantities { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; }
+.precision-quantities details { min-width:0; border:1px solid var(--rule); padding:12px; border-radius:8px; }
+.precision-quantities summary { cursor:pointer; font-size:13px; }
+.precision-quantities strong { display:block; color:var(--ink); font-size:20px; margin-top:6px; }
+.precision-quantities pre { font-size:11px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.design-grid { grid-template-columns:1fr; }
+
+.design-edit-lock { min-width:0; width:100%; border:0; padding:0; margin:0; }
