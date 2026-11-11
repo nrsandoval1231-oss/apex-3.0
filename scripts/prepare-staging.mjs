@@ -2,7 +2,8 @@
 // Local artifact preparation only. This script never contacts Cloudflare.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,7 +17,15 @@ if (args.length !== 2 || args[0] !== "--reviewed-commit" || !/^[a-f0-9]{40}$/.te
 const commit = git("rev-parse", "HEAD");
 if (commit !== args[1]) throw new Error("HEAD does not match the reviewed release commit");
 if (git("status", "--porcelain")) throw new Error("Release checkout must be clean");
-execFileSync("corepack", ["pnpm", "--filter", "@apex/web", "build:worker"], { cwd: root, stdio: "inherit" });
+// Package scripts invoke pnpm recursively. Pin those child calls too, even if
+// the operator's global pnpm differs from packageManager in package.json.
+const bin = mkdtempSync(join(tmpdir(), "apex-corepack-"));
+try {
+  execFileSync("corepack", ["enable", "--install-directory", bin]);
+  execFileSync("corepack", ["pnpm", "--filter", "@apex/web", "build:worker"], {
+    cwd: root, stdio: "inherit", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+  });
+} finally { rmSync(bin, { recursive: true, force: true }); }
 const worker = join(root, "apps/web/.open-next/worker.js");
 if (!existsSync(worker)) throw new Error("Build the OpenNext Worker before preparing the package");
 const migrations = JSON.parse(readFileSync(join(root, "packages/database/migrations/meta/_journal.json"), "utf8")).entries;
