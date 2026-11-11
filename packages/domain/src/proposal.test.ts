@@ -328,6 +328,92 @@ describe("proposal readiness and immutable evidence", () => {
       "Blocked",
     );
   });
+  it("blocks stale takeoff evidence after the selected design revision changes", () => {
+    const proposal = snapshot();
+    if (proposal.design.status !== "available")
+      throw new Error("Fixture design unavailable");
+    proposal.design.value.revision = "2";
+    proposal.design.reference = { ...proposal.design.reference, revision: "2" };
+    proposal.design.value.geometry = {
+      schemaVersion: 1,
+      unit: "ft",
+      length: 40,
+      width: 10,
+      profile: [{ length: 40, startDepth: 4, endDepth: 4 }],
+    };
+    for (const requested of ["preliminary", "contract-ready"] as const) {
+      const receipt = assessProposalReadiness(proposal, requested, true);
+      expect(receipt.state).toBe("Blocked");
+      expect(
+        receipt.issues.some(
+          (issue) =>
+            issue.code === "source-evidence-invalid" &&
+            issue.critical &&
+            issue.message.includes("design revision"),
+        ),
+      ).toBe(true);
+    }
+  });
+  it("blocks a design value/reference revision mismatch and stale BOM-to-takeoff lineage", () => {
+    const designMismatch = snapshot();
+    if (designMismatch.design.status === "available")
+      designMismatch.design.reference = {
+        ...designMismatch.design.reference,
+        revision: "old-design",
+      };
+    expect(
+      assessProposalReadiness(designMismatch, "preliminary", true).state,
+    ).toBe("Blocked");
+    const staleBom = snapshot();
+    if (staleBom.takeoff.status === "available")
+      staleBom.takeoff.value.revision = "takeoff-v2";
+    expect(assessProposalReadiness(staleBom, "preliminary", true).state).toBe(
+      "Blocked",
+    );
+  });
+  it("accepts consistent independent design, takeoff and BOM revision chains", () => {
+    const proposal = snapshot();
+    if (
+      proposal.design.status !== "available" ||
+      proposal.takeoff.status !== "available" ||
+      proposal.bom.status !== "available"
+    )
+      throw new Error("Fixture sources unavailable");
+    proposal.design.value.revision = "design-v2";
+    proposal.design.reference = {
+      ...proposal.design.reference,
+      revision: "design-v2",
+    };
+    proposal.takeoff.value = {
+      revision: "takeoff-v3",
+      quantities: [
+        {
+          code: "water-volume",
+          quantity: 800,
+          unit: "ft3",
+          formula: "20×10×4",
+          sourceRevision: "design-v2",
+          validationStatus: "validated",
+        },
+      ],
+    };
+    proposal.bom.value = {
+      revision: "bom-v4",
+      lines: [
+        {
+          id: "shell",
+          description: "Specified shell",
+          quantity: 1,
+          unit: "assembly",
+          assemblyVersion: "shell-v1",
+          sourceRevision: "takeoff-v3",
+        },
+      ],
+    };
+    expect(
+      assessProposalReadiness(proposal, "contract-ready", true).state,
+    ).toBe("Ready");
+  });
   it("classifies complete pinned verified data as Ready", () =>
     expect(
       assessProposalReadiness(snapshot(), "contract-ready", true).state,

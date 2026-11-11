@@ -21,7 +21,7 @@ test("keyboard dialogs, search, sign out and responsive navigation", async ({
   await signIn(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   const search = page.getByRole("button", {
-    name: "Search records",
+    name: "Search ⌘ K — records",
     exact: true,
   });
   await search.focus();
@@ -68,7 +68,7 @@ test("keyboard dialogs, search, sign out and responsive navigation", async ({
     page.getByRole("button", { name: "Create project", exact: true }),
   ).toBeFocused();
   await page
-    .getByRole("button", { name: "Open account menu", exact: true })
+    .getByRole("button", { name: "Open account menu for FI Fixture Manager", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(
@@ -170,7 +170,7 @@ test("successful sign-out clears cached workspace across tabs during an outage",
       route.fulfill({ status: 503, json: { error: "Temporary outage" } }),
     );
   await page
-    .getByRole("button", { name: "Open account menu", exact: true })
+    .getByRole("button", { name: "Open account menu for FI Fixture Manager", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(
@@ -274,7 +274,7 @@ test("late sign-out after returning to the public site clears the other tab duri
     await route.fulfill({ response });
   });
   await page
-    .getByRole("button", { name: "Open account menu", exact: true })
+    .getByRole("button", { name: "Open account menu for FI Fixture Manager", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await serverSignedOut;

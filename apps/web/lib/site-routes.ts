@@ -6,6 +6,7 @@ const operationsRoots = [
   "/more",
   "/marketing-studio",
   "/design-studio",
+  "/proposal-studio",
   "/opportunities",
 ];
 
