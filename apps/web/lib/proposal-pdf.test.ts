@@ -14,7 +14,7 @@ describe("deterministic proposal PDF", () => {
     expect(pdf.getPageCount()).toBe(7);
     expect(pdf.getTitle()).toBe(doc.title);
     expect(pdf.getSubject()).toContain(doc.contentHash);
-    expect(first.rendererVersion).toBe("apex-proposal-vector-v1");
+    expect(first.rendererVersion).toBe("apex-proposal-vector-v3-accessible");
     expect(first.assetManifest.logo.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(first.assetManifest.fonts).toHaveLength(2);
   });
@@ -28,5 +28,20 @@ describe("deterministic proposal PDF", () => {
     const output = await renderProposalPdf(doc);
     const pdf = await PDFDocument.load(output.bytes);
     expect(pdf.getPageCount()).toBeGreaterThan(7);
+  });
+  it("renders a reconciled signed credit through the shared customer money model", async () => {
+    const doc = documentFixture();
+    doc.investment = {
+      currency: "USD",
+      rows: [
+        { label: "Estimated cost", amountMinor: 10000 },
+        { label: "Approved change-order credit", amountMinor: -1000 },
+      ],
+      totalMinor: 9000,
+    };
+    const output = await renderProposalPdf(doc);
+    const pdf = await PDFDocument.load(output.bytes);
+    expect(pdf.getPageCount()).toBe(7);
+    expect(output.sha256).toMatch(/^[a-f0-9]{64}$/);
   });
 });
