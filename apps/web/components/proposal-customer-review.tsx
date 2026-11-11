@@ -184,19 +184,15 @@ export function ProposalCustomerReview({ token }: { token: string }) {
   return (
     <main className="proposal-customer">
       <header className="proposal-customer-header">
-        <svg
-          viewBox="974 164 286 92"
-          role="img"
-          aria-label="APEX Designer Pools"
-          className="proposal-customer-logo"
-        >
-          <image
-            href="/brand/apex-brand-kit.jpg"
-            width="1280"
-            height="853"
-            preserveAspectRatio="none"
+        <span className="proposal-customer-logo-plate">
+          <img
+            src="/brand/apex-designer-pools.png"
+            alt="APEX Designer Pools"
+            width={800}
+            height={228}
+            className="proposal-customer-logo"
           />
-        </svg>
+        </span>
         <div>
           <p className="proposal-eyebrow">
             Your private architectural proposal

@@ -37,7 +37,7 @@ async function main() {
     assert.equal(Buffer.from(bytes.subarray(0, 5)).toString(), "%PDF-");
     const digest = createHash("sha256").update(bytes).digest("hex");
     assert.equal(response.headers.get("x-proposal-content-sha256"), digest);
-    assert.equal(response.headers.get("x-proposal-renderer"), "apex-proposal-vector-v1");
+    assert.equal(response.headers.get("x-proposal-renderer"), "apex-proposal-vector-v2-original-logo");
     const repeated = new Uint8Array(await (await fetch(`${origin}/proposal.pdf`)).arrayBuffer());
     assert.deepEqual(repeated, bytes, "Pinned snapshot renders identical bytes in actual workerd");
     const pdf = await PDFDocument.load(bytes);
