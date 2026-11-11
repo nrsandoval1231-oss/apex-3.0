@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useOperations } from "./operations-provider";
 import { Button, EmptyState, PageHeader } from "./ui";
+import type { contractReviewPacket } from "../lib/proposal-handoff";
 import type { ProposalDesignOption } from "./proposal-launchpad";
 import "./proposal-studio.css";
 
@@ -68,6 +69,9 @@ export function ProposalStudio({
   const [manualVerified, setManualVerified] = useState(false);
   const [expiresAt, setExpiresAt] = useState("");
   const [reviewUrl, setReviewUrl] = useState("");
+  const [handoff, setHandoff] = useState<ReturnType<
+    typeof contractReviewPacket
+  > | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -97,6 +101,7 @@ export function ProposalStudio({
     void loadSources().catch((cause) => setError(cause.message));
   }, [loadSources]);
   useEffect(() => {
+    setHandoff(null);
     if (!selected) {
       setDetail(null);
       return;
@@ -145,6 +150,7 @@ export function ProposalStudio({
     setBusy(true);
     setError("");
     setNotice("");
+    setHandoff(null);
     setReviewUrl("");
     try {
       const parsed = manual.trim() ? JSON.parse(manual) : undefined;
@@ -210,6 +216,7 @@ export function ProposalStudio({
     setBusy(true);
     setError("");
     setNotice("");
+    setHandoff(null);
     try {
       if (action === "share" && !expiresAt)
         throw new Error(
@@ -237,6 +244,7 @@ export function ProposalStudio({
             "This action is unavailable for the selected version.",
         );
       attempt.current = null;
+      if (result.handoff) setHandoff(result.handoff);
       if (result.reviewUrl) setReviewUrl(result.reviewUrl);
       await Promise.all([loadSources(), loadDetail(detail.id)]);
       setNotice(
@@ -254,7 +262,7 @@ export function ProposalStudio({
   }
   const current = detail && detail.version === detail.currentVersion;
   return (
-    <main className="proposal-studio">
+    <div className="proposal-studio">
       <PageHeader
         title="Proposal Studio"
         description="A considered invitation. Grounded in your project. Preserved with every decision."
@@ -393,6 +401,7 @@ export function ProposalStudio({
                     setSelected(proposal.id);
                     setSelectedVersion("");
                     setReviewUrl("");
+                    setHandoff(null);
                     setError("");
                     setOpportunityId(proposal.opportunityId);
                   }}
@@ -427,6 +436,7 @@ export function ProposalStudio({
                   onChange={(event) => {
                     setSelectedVersion(event.target.value);
                     setReviewUrl("");
+                    setHandoff(null);
                   }}
                 >
                   {detail.versions.map((version) => (
@@ -547,6 +557,43 @@ export function ProposalStudio({
               title={`Proposal version ${detail.version} private preview`}
               src={`/api/proposals/${encodeURIComponent(detail.id)}/preview?versionId=${encodeURIComponent(detail.versionId)}`}
             />
+            {current &&
+              [
+                "shared",
+                "customer-review",
+                "accepted",
+                "declined",
+                "revision-requested",
+              ].includes(detail.status) && (
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void act("revoke")}
+                >
+                  Revoke customer access
+                </Button>
+              )}
+            {current && detail.status === "accepted" && (
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={() => void act("handoff")}
+              >
+                Prepare contract review packet
+              </Button>
+            )}
+            {handoff !== null &&
+              handoff.source.proposalId === detail.id &&
+              handoff.source.versionId === detail.versionId &&
+              handoff.source.contentHash === detail.document.contentHash && (
+                <details open>
+                  <summary>
+                    Contract review packet · no contract signed or project
+                    created
+                  </summary>
+                  <pre>{JSON.stringify(handoff, null, 2)}</pre>
+                </details>
+              )}
             <details className="proposal-audit">
               <summary>Version and action receipt</summary>
               <p className="proposal-hash">
@@ -568,6 +615,6 @@ export function ProposalStudio({
           </section>
         )}
       </fieldset>
-    </main>
+    </div>
   );
 }
