@@ -4,6 +4,7 @@ import {
   ChevronDown,
   FolderKanban,
   LayoutDashboard,
+  Megaphone,
   Menu,
   MoreHorizontal,
   Search,
@@ -25,13 +26,14 @@ const workspaceDestinations = [
   { label: "Projects", href: "/projects", icon: FolderKanban },
   { label: "Calendar", href: "/calendar", icon: CalendarDays },
   { label: "More", href: "/more", icon: MoreHorizontal },
+  { label: "Marketing Studio", href: "/marketing-studio", icon: Megaphone },
 ];
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { data, refresh, clearSession } = useOperations();
   const destinations = workspaceDestinations.filter(
     (item) =>
-      item.href !== "/opportunities" ||
+      (item.href !== "/opportunities" && item.href !== "/marketing-studio") ||
       data?.role === "admin" ||
       data?.role === "manager",
   );
