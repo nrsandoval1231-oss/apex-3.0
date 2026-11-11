@@ -317,8 +317,8 @@ export async function renderProposalPdf(
         );
         y -= height;
         page.drawLine({
-          start: { x: margin, y: y + 8 },
-          end: { x: pageWidth - margin, y: y + 8 },
+          start: { x: margin, y: y + 12 },
+          end: { x: pageWidth - margin, y: y + 12 },
           color: stone,
           opacity: 0.3,
           thickness: 0.4,
