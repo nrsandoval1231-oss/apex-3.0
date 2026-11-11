@@ -31,6 +31,12 @@ async function catalog(pool: Pool) {
     SELECT 'trigger', c.relname, pg_get_triggerdef(t.oid)
     FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
     JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal
+    UNION ALL
+    SELECT 'index', tablename, indexdef FROM pg_indexes WHERE schemaname='public'
+    UNION ALL
+    SELECT 'function', p.proname, pg_get_functiondef(p.oid)
+    FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname='public' AND p.prokind='f'
     ORDER BY 1,2,3
   `)).rows;
 }
@@ -57,7 +63,10 @@ try {
   }
   assert.deepEqual(await catalog(pools[0]), await catalog(pools[1]), "Fresh and upgraded schemas differ");
   const triggers = (await catalog(pools[0])).filter((row) => row.kind === "trigger");
-  for (const table of ["inquiries", "lead_activities"]) {
+  const tables = ["inquiries", "lead_activities", "marketing_assets", "marketing_revisions", "marketing_events", "marketing_approvals", "design_revisions", "automation_job_events"];
+  for (const table of tables) {
+    // A baseline-only run verifies CRM; integrated runs verify every new evidence table.
+    if (!(await catalog(pools[0])).some((row) => row.kind === "column" && row.name === table)) continue;
     assert(triggers.some((row) => row.name === table), `Immutable ${table} trigger missing`);
     await assert.rejects(pools[0].query(`UPDATE ${table} SET id = id`), /immutable/i);
     await assert.rejects(pools[0].query(`DELETE FROM ${table}`), /immutable/i);
