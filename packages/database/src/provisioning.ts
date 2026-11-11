@@ -61,11 +61,11 @@ function validate(input: WorkspaceProvisionInput): WorkspaceProvisionInput {
   if (
     typeof input.password !== "string" ||
     input.password.length < 12 ||
-    input.password.length > 1024
+    input.password.length > 128
   )
     throw new ProvisioningError(
       "invalid_input",
-      "Password must contain 12 to 1024 characters",
+      "Password must contain 12 to 128 characters",
     );
   return {
     ...input,
@@ -168,7 +168,7 @@ export async function provisionWorkspace(
       id: userId,
       name: input.personName,
       email: input.email,
-      emailVerified: true,
+      emailVerified: false,
     });
     const passwordHash = await hashPassword(input.password);
     await tx.insert(s.account).values({

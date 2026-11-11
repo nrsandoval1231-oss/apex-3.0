@@ -17,7 +17,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     const tenantId = crypto.randomUUID();
     const otherTenantId = crypto.randomUUID();
     const email = `provision-${crypto.randomUUID()}@example.test`;
-    const password = "Long secure test phrase 2026!";
+    const password = "Long secure test phrase 2026!".padEnd(128, "!");
     const input: WorkspaceProvisionInput = {
       tenantId,
       tenantName: "Provisioning Integration",
@@ -65,6 +65,13 @@ describe.skipIf(!process.env.DATABASE_URL)(
       ]);
       expect(results[0].tenantId).toBe(tenantId);
       expect(results[0].userId).toBe(results[1].userId);
+      const provisionedUser = (
+        await db
+          .select({ emailVerified: s.user.emailVerified })
+          .from(s.user)
+          .where(eq(s.user.id, results[0].userId))
+      )[0];
+      expect(provisionedUser.emailVerified).toBe(false);
 
       const account = (
         await db
@@ -161,9 +168,17 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await expect(
         provisionWorkspace(db, { ...input, password: "short" }),
       ).rejects.toMatchObject({ code: "invalid_input" });
+      const tooLongEmail = `too-long-${crypto.randomUUID()}@example.test`;
       await expect(
-        provisionWorkspace(db, { ...input, password: "x".repeat(1025) }),
+        provisionWorkspace(db, {
+          ...input,
+          email: tooLongEmail,
+          password: "x".repeat(129),
+        }),
       ).rejects.toMatchObject({ code: "invalid_input" });
+      expect(
+        await db.select().from(s.user).where(eq(s.user.email, tooLongEmail)),
+      ).toHaveLength(0);
     });
   },
 );
