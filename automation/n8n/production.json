@@ -1,0 +1,51 @@
+{
+  "name": "APEX - Creative production",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "eb834c64-c438-4713-8ced-d34741c9cd40",
+      "name": "Manual trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// This export is intentionally inactive and has no signed HTTP client.\n// Use scripts/run-local-automation.mts for supported local job execution.\nreturn [{json: {workflow: 'production', jobKind: 'production', status: 'unavailable', reason: 'n8n signed contract client is not configured', requiresApexApproval: true}}}];"
+      },
+      "id": "92d791f1-9b27-47de-b9f0-4cfc3d3f198c",
+      "name": "Unavailable signed contract adapter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Manual trigger": {
+      "main": [
+        [
+          {
+            "node": "Unavailable signed contract adapter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "b9a2f18e-2fd4-42be-b082-8ed78e6b0f53",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

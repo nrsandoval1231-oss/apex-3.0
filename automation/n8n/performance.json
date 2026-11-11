@@ -1,0 +1,51 @@
+{
+  "name": "APEX - Meta performance snapshot",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "d508dc25-e1be-4411-bd20-ca105a3a1fa4",
+      "name": "Manual trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// This export is intentionally inactive and has no signed HTTP client.\n// Use scripts/run-local-automation.mts for supported local job execution.\nreturn [{json: {workflow: 'performance', jobKind: 'performance_snapshot', status: 'unavailable', reason: 'n8n signed contract client is not configured', requiresApexApproval: true}}}];"
+      },
+      "id": "f04ff09d-65d2-472e-b14f-17fcf09fae72",
+      "name": "Unavailable signed contract adapter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Manual trigger": {
+      "main": [
+        [
+          {
+            "node": "Unavailable signed contract adapter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "308984ed-1e37-4b77-8256-4ba18599512c",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
