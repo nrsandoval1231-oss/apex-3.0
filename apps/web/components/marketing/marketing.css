@@ -2074,3 +2074,18 @@
   filter: grayscale(1) invert(1) brightness(4) contrast(3);
   mix-blend-mode: screen;
 }
+
+.inquiry-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.inquiry-form .inquiry-consent { display: flex; flex-direction: row; align-items: flex-start; gap: 12px; }
+.inquiry-form .inquiry-consent input { width: 20px; height: 20px; min-height: 20px; padding: 0; flex: 0 0 20px; margin-top: 3px; accent-color: var(--m-accent); }
+.inquiry-form .inquiry-consent > span { display: block; color: inherit; font-size: 14px; line-height: 1.6; }
+.inquiry-fields:disabled .m-button { opacity: .65; cursor: wait; }
+@media (max-width: 600px) { .inquiry-fields { grid-template-columns: 1fr; } }

@@ -1,0 +1,1 @@
+ALTER TABLE "inquiries" ADD COLUMN "fingerprint" text DEFAULT 'global' NOT NULL;
