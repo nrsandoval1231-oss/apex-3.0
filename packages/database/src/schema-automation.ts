@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { tenants } from "./schema";
 
 export const automationJobs = pgTable("automation_jobs", {
@@ -38,4 +38,16 @@ export const automationJobEvents = pgTable("automation_job_events", {
 }, (t) => [
   index("automation_job_events_job").on(t.tenantId, t.jobId, t.createdAt),
   foreignKey({ name: "automation_job_events_job_fk", columns: [t.tenantId, t.jobId], foreignColumns: [automationJobs.tenantId, automationJobs.id] }),
+]);
+
+export const automationClaimReceipts = pgTable("automation_claim_receipts", {
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id),
+  requestHash: text("request_hash").notNull(),
+  jobId: uuid("job_id"),
+  response: jsonb("response").$type<Record<string, unknown>>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ name: "automation_claim_receipts_pk", columns: [t.tenantId, t.requestHash] }),
+  check("automation_claim_receipts_hash", sql`${t.requestHash} ~ '^[a-f0-9]{64}$'`),
+  foreignKey({ name: "automation_claim_receipts_job_fk", columns: [t.tenantId, t.jobId], foreignColumns: [automationJobs.tenantId, automationJobs.id] }),
 ]);
