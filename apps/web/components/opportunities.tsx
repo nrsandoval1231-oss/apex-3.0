@@ -268,7 +268,7 @@ export function OpportunitiesView() {
                   {lead.name.slice(0, 1).toUpperCase()}
                 </span>
                 <div>
-                  <Link href={`/opportunities/${lead.id}`}>
+                  <Link prefetch={false} href={`/opportunities/${lead.id}`}>
                     {lead.name}
                     <ArrowUpRight size={14} aria-hidden="true" />
                   </Link>
