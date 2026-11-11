@@ -5,18 +5,28 @@ import {
   FileText,
   HandCoins,
   LifeBuoy,
+  Megaphone,
   Settings2,
   Users,
   Wrench,
 } from "lucide-react";
 import { PageHeader } from "../../components/ui";
+import Link from "next/link";
 
 const modules = [
+  {
+    name: "Marketing Studio",
+    category: "Marketing",
+    description: "Campaigns, creative review, and scheduled content.",
+    icon: Megaphone,
+    href: "/marketing-studio",
+  },
   {
     name: "Design Studio",
     category: "Design",
     description: "Pool layouts, revisions, and measured quantities.",
     icon: DraftingCompass,
+    href: "/design-studio",
   },
   {
     name: "Estimating",
@@ -79,10 +89,10 @@ export default function MorePage() {
           <CircleSlash size={19} />
         </div>
         <div>
-          <strong>Modules are being built</strong>
+          <strong>More workspace modules</strong>
           <p>
-            These capabilities are not implemented. They will become accessible
-            when implemented.
+            Marketing and design workspaces are ready to open. Other modules are
+            being built.
           </p>
         </div>
       </section>
@@ -99,10 +109,10 @@ export default function MorePage() {
                 <h2>{module.name}</h2>
                 <p>{module.description}</p>
               </div>
-              <span className="module-state">
+              {module.href ? <Link className="module-state" href={module.href}>Open studio ↗</Link> : <span className="module-state">
                 <span />
                 Unavailable
-              </span>
+              </span>}
             </article>
           );
         })}
