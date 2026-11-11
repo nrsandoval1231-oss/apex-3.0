@@ -68,11 +68,15 @@ describe.skipIf(!enabled)("signed automation job receipts", () => {
   it("rejects expired leases and stops oversized request bodies while streaming", async () => {
     const queued = await send({ action: "enqueue", idempotencyKey: crypto.randomUUID(), kind: "production", payload: {} });
     const jobId = ((await queued.json()) as { job: { id: string } }).job.id;
-    const claimed = await send({ action: "claim", workerId: "worker-expiry" });
+    const claimCommand = { action: "claim", workerId: "worker-expiry" };
+    const claimTimestamp = String(Date.now());
+    const claimed = await send(claimCommand, claimTimestamp);
     const lease = ((await claimed.json()) as { job: { id: string; lease_token: string } }).job;
     await db.execute(sql`UPDATE automation_jobs SET lease_expires_at = now() - interval '1 second' WHERE tenant_id = ${tenantId}::uuid AND id = ${jobId}::uuid`);
     const expired = await send({ action: "complete", jobId, leaseToken: lease.lease_token, outcome: "succeeded" });
     expect(expired.status).toBe(409);
+    const replayedExpiredClaim = await send(claimCommand, claimTimestamp);
+    expect(replayedExpiredClaim.status).toBe(409);
     const hugeBody = JSON.stringify({ action: "claim", workerId: "x".repeat(17_000) });
     const timestamp = String(Date.now());
     const oversized = await handleAutomation(new Request("http://localhost/api/automation/jobs", {
@@ -84,13 +88,31 @@ describe.skipIf(!enabled)("signed automation job receipts", () => {
     await db.execute(sql`UPDATE automation_jobs SET status = 'succeeded' WHERE tenant_id = ${tenantId}::uuid`);
     const ids = [crypto.randomUUID(), crypto.randomUUID()];
     for (const idempotencyKey of ids) await send({ action: "enqueue", idempotencyKey, kind: "weekly_planning", payload: {} });
-    const [a, b] = await Promise.all([
-      send({ action: "claim", workerId: "parallel-a" }),
-      send({ action: "claim", workerId: "parallel-b" }),
+    const sameClaim = { action: "claim", workerId: "parallel-a" };
+    const sameTimestamp = String(Date.now());
+    const [a, replay] = await Promise.all([
+      send(sameClaim, sameTimestamp),
+      send(sameClaim, sameTimestamp),
     ]);
-    const jobA = ((await a.json()) as { job: { id: string } }).job;
+    const jobA = ((await a.json()) as { job: { id: string; lease_token: string } }).job;
+    const replayedJob = ((await replay.json()) as { job: { id: string; lease_token: string } }).job;
+    expect(replayedJob.id).toBe(jobA.id);
+    expect(replayedJob.lease_token).toBe(jobA.lease_token);
+    const b = await send({ action: "claim", workerId: "parallel-b" });
     const jobB = ((await b.json()) as { job: { id: string } }).job;
     expect(jobA.id).not.toBe(jobB.id);
     await expect(db.execute(sql`UPDATE automation_job_events SET event = 'forged' WHERE tenant_id = ${tenantId}::uuid`)).rejects.toThrow();
+  });
+  it("replays an idle claim receipt after new work arrives without consuming it", async () => {
+    await db.execute(sql`UPDATE automation_jobs SET status = 'succeeded' WHERE tenant_id = ${tenantId}::uuid`);
+    const command = { action: "claim", workerId: "idle-worker" };
+    const timestamp = String(Date.now());
+    const idle = await send(command, timestamp);
+    expect((await idle.json() as { job: unknown }).job).toBeNull();
+    await send({ action: "enqueue", idempotencyKey: crypto.randomUUID(), kind: "weekly_planning", payload: { weekStarting: "2026-11-09" } });
+    const replay = await send(command, timestamp);
+    expect((await replay.json() as { job: unknown }).job).toBeNull();
+    const nextClaim = await send({ action: "claim", workerId: "new-request" });
+    expect((await nextClaim.json() as { job: unknown }).job).toMatchObject({ kind: "weekly_planning" });
   });
 });

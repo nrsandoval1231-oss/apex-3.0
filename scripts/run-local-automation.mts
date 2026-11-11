@@ -18,6 +18,7 @@ async function post(command: AutomationCommand): Promise<{ job?: { id: string; k
   const signature = await signAutomationBody(secret!, timestamp, body);
   const response = await fetch(new URL("/api/automation/jobs", origin), {
     method: "POST",
+    redirect: "error",
     headers: { "content-type": "application/json", "x-apex-timestamp": timestamp, "x-apex-signature": signature },
     body,
   });

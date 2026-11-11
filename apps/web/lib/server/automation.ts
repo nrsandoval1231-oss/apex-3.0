@@ -19,9 +19,13 @@ export async function handleAutomation(request: Request): Promise<Response> {
     if (request.method !== "POST") throw new AutomationError(405, "POST required");
     const { secret, tenantId } = configuration();
     const rawBody = await readBoundedBody(request, 16_384);
-    if (!(await verifyAutomationSignature({ secret, rawBody, timestamp: request.headers.get("x-apex-timestamp"), signature: request.headers.get("x-apex-signature") }))) throw new AutomationError(401, "Invalid or expired automation signature");
+    const timestamp = request.headers.get("x-apex-timestamp");
+    if (!(await verifyAutomationSignature({ secret, rawBody, timestamp, signature: request.headers.get("x-apex-signature") }))) throw new AutomationError(401, "Invalid or expired automation signature");
     let command;
     try { command = parseAutomationRequest(rawBody); } catch (error) { throw new AutomationError(400, error instanceof Error ? error.message : "Invalid automation request"); }
+    const claimRequestHash = command.action === "claim"
+      ? createHash("sha256").update(`${timestamp}.${rawBody}`).digest("hex")
+      : undefined;
     const db = await getDatabase();
     const response = await db.transaction(async (tx) => {
       if (command.action === "enqueue") {
@@ -43,6 +47,23 @@ export async function handleAutomation(request: Request): Promise<Response> {
         return { job: { id: row.id, kind: row.kind, status: row.status, createdAt: row.created_at }, duplicate: !created };
       }
       if (command.action === "claim") {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${tenantId}:${claimRequestHash}`}, 0))`);
+        const priorReceipt = await tx.execute(sql`
+          SELECT job_id, response FROM automation_claim_receipts
+          WHERE tenant_id = ${tenantId}::uuid AND request_hash = ${claimRequestHash} FOR UPDATE
+        `);
+        const prior = priorReceipt.rows[0] as { job_id: string | null; response: { job: Record<string, unknown> | null } } | undefined;
+        if (prior) {
+          if (prior.job_id) {
+            const leaseToken = prior.response.job?.lease_token;
+            const stillCurrent = await tx.execute(sql`
+              SELECT id FROM automation_jobs WHERE tenant_id = ${tenantId}::uuid AND id = ${prior.job_id}::uuid
+                AND status = 'running' AND lease_token = ${leaseToken}::uuid AND lease_expires_at > now()
+            `);
+            if (!stillCurrent.rows[0]) throw new AutomationError(409, "Claim replay lease is expired or has been replaced");
+          }
+          return prior.response;
+        }
         const token = randomUUID();
         const claimed = await tx.execute(sql`
           WITH candidate AS (
@@ -56,9 +77,15 @@ export async function handleAutomation(request: Request): Promise<Response> {
           FROM candidate WHERE j.id = candidate.id RETURNING j.id, j.kind, j.payload, j.lease_token, j.lease_expires_at
         `);
         const row = claimed.rows[0] as Record<string, unknown> | undefined;
-        if (!row) return { job: null };
+        if (!row) {
+          const idle = { job: null };
+          await tx.execute(sql`INSERT INTO automation_claim_receipts (tenant_id, request_hash, job_id, response) VALUES (${tenantId}::uuid, ${claimRequestHash}, NULL, ${JSON.stringify(idle)}::jsonb)`);
+          return idle;
+        }
         await tx.execute(sql`INSERT INTO automation_job_events (id, tenant_id, job_id, event, details) VALUES (${randomUUID()}::uuid, ${tenantId}::uuid, ${row.id}::uuid, 'claimed', ${JSON.stringify({ workerId: command.workerId })}::jsonb)`);
-        return { job: row };
+        const receipt = { job: row };
+        await tx.execute(sql`INSERT INTO automation_claim_receipts (tenant_id, request_hash, job_id, response) VALUES (${tenantId}::uuid, ${claimRequestHash}, ${row.id}::uuid, ${JSON.stringify(receipt)}::jsonb)`);
+        return receipt;
       }
       const previous = await tx.execute(sql`
         SELECT status, lease_token, result, error FROM automation_jobs
