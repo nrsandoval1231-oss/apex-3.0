@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { Socket } from "node:net";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import * as schema from "../../../../packages/database/src/schema";
+import * as schema from "../../../../packages/database/src/index";
 type RequestDatabase = {
   pool?: Pool;
   db?: ReturnType<typeof drizzle<typeof schema>>;
