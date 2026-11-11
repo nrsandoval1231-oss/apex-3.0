@@ -93,6 +93,7 @@ test("public division inquiries persist once with provenance and become actionab
       division === "designer-pools" &&
       [390, 1440].includes(info.project.use.viewport!.width)
     ) {
+      await page.getByRole("heading", { level: 1 }).click();
       await page.evaluate(() => {
         if (document.activeElement instanceof HTMLElement)
           document.activeElement.blur();
@@ -149,27 +150,7 @@ test("public division inquiries persist once with provenance and become actionab
     await expect(
       page.getByRole("heading", { name: "Opportunities", exact: true }),
     ).toBeVisible();
-    if (
-      submission.division === "designer-pools" &&
-      [390, 1440].includes(info.project.use.viewport!.width)
-    ) {
-      await expect(
-        page.getByRole("heading", { name: "Opportunities", exact: true }),
-      ).toBeVisible();
-      await expect(
-        page.getByRole("link", { name: lead.name, exact: true }),
-      ).toBeVisible();
-      await page.evaluate(() => {
-        if (document.activeElement instanceof HTMLElement)
-          document.activeElement.blur();
-        window.scrollTo({ top: 0, behavior: "instant" });
-      });
-      await page.screenshot({
-        path: `tests/screenshots/crm-opportunities-${info.project.name}.png`,
-        fullPage: true,
-        animations: "disabled",
-      });
-    }
+
     await page
       .getByLabel("Search opportunities", { exact: true })
       .fill(lead.name);
@@ -203,21 +184,7 @@ test("public division inquiries persist once with provenance and become actionab
         exact: true,
       }),
     ).toBeVisible();
-    if (
-      submission.division === "designer-pools" &&
-      [390, 1440].includes(info.project.use.viewport!.width)
-    ) {
-      await page.evaluate(() => {
-        if (document.activeElement instanceof HTMLElement)
-          document.activeElement.blur();
-        window.scrollTo({ top: 0, behavior: "instant" });
-      });
-      await page.screenshot({
-        path: `tests/screenshots/crm-today-${info.project.name}.png`,
-        fullPage: true,
-        animations: "disabled",
-      });
-    }
+
     await page
       .getByRole("link", { name: `Follow up today: ${lead.name}`, exact: true })
       .click();
@@ -264,21 +231,57 @@ test("public division inquiries persist once with provenance and become actionab
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    if (
-      submission.division === "designer-pools" &&
-      [390, 1440].includes(info.project.use.viewport!.width)
-    ) {
-      await page.evaluate(() => {
-        if (document.activeElement instanceof HTMLElement)
-          document.activeElement.blur();
-        window.scrollTo({ top: 0, behavior: "instant" });
-      });
+  }
+  if ([390, 1440].includes(info.project.use.viewport!.width)) {
+    const target = before.crm.leads.find(
+      (lead) => lead.name === submitted[0].name,
+    )!;
+    async function capture(name: string) {
+      await page.getByRole("heading", { level: 1 }).click();
+      await page.evaluate(() =>
+        window.scrollTo({ top: 0, behavior: "instant" }),
+      );
       await page.screenshot({
-        path: `tests/screenshots/crm-opportunity-${info.project.name}.png`,
+        path: `tests/screenshots/crm-${name}-${info.project.name}.png`,
         fullPage: true,
         animations: "disabled",
       });
     }
+    await page.goto(`/opportunities/${target.id}`);
+    await expect(
+      page.getByRole("heading", { name: target.name, exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("combobox", { name: "Owner", exact: true }),
+    ).toHaveValue("dev-manager");
+    await expect(
+      page.getByRole("combobox", { name: "Stage", exact: true }),
+    ).toHaveValue("contacted");
+    await capture("opportunity");
+    await page.goto("/today");
+    await expect(
+      page.getByRole("heading", { name: "Today", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", {
+        name: `Follow up today: ${target.name}`,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await capture("today");
+    await page.goto("/opportunities");
+    await expect(
+      page.getByRole("heading", { name: "Opportunities", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("searchbox", { name: "Search opportunities", exact: true })
+      .fill(suffix);
+    await expect(
+      page
+        .getByRole("list", { name: "Opportunities", exact: true })
+        .getByRole("listitem"),
+    ).toHaveCount(3);
+    await capture("opportunities");
   }
 });
 
