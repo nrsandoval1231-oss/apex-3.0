@@ -16,6 +16,8 @@ test("an unavailable marketing feed never becomes an all-clear and can be retrie
   await expect(page.getByText("Schedule unavailable", { exact: true })).toBeVisible();
   await expect(page.getByText("Nothing waiting for review", { exact: true })).toHaveCount(0);
   for (const stat of await page.locator(".studio-stat strong").all()) await expect(stat).toHaveText("—");
+  await page.getByRole("tab", { name: "Reporting", exact: true }).click();
+  for (const stat of await page.locator(".studio-stat strong").all()) await expect(stat).toHaveText("—");
   unavailable = false;
   await page.locator(".studio-alert").getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.locator(".studio-alert")).toHaveCount(0);
