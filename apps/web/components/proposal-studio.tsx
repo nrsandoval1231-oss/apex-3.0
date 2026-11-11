@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useOperations } from "./operations-provider";
 import { Button, EmptyState, PageHeader } from "./ui";
+import type { contractReviewPacket } from "../lib/proposal-handoff";
 import type { ProposalDesignOption } from "./proposal-launchpad";
 import "./proposal-studio.css";
 
@@ -68,7 +69,9 @@ export function ProposalStudio({
   const [manualVerified, setManualVerified] = useState(false);
   const [expiresAt, setExpiresAt] = useState("");
   const [reviewUrl, setReviewUrl] = useState("");
-  const [handoff, setHandoff] = useState<unknown>(null);
+  const [handoff, setHandoff] = useState<ReturnType<
+    typeof contractReviewPacket
+  > | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -98,6 +101,7 @@ export function ProposalStudio({
     void loadSources().catch((cause) => setError(cause.message));
   }, [loadSources]);
   useEffect(() => {
+    setHandoff(null);
     if (!selected) {
       setDetail(null);
       return;
@@ -397,6 +401,7 @@ export function ProposalStudio({
                     setSelected(proposal.id);
                     setSelectedVersion("");
                     setReviewUrl("");
+                    setHandoff(null);
                     setError("");
                     setOpportunityId(proposal.opportunityId);
                   }}
@@ -431,6 +436,7 @@ export function ProposalStudio({
                   onChange={(event) => {
                     setSelectedVersion(event.target.value);
                     setReviewUrl("");
+                    setHandoff(null);
                   }}
                 >
                   {detail.versions.map((version) => (
@@ -576,14 +582,18 @@ export function ProposalStudio({
                 Prepare contract review packet
               </Button>
             )}
-            {handoff !== null && (
-              <details open>
-                <summary>
-                  Contract review packet · no contract signed or project created
-                </summary>
-                <pre>{JSON.stringify(handoff, null, 2)}</pre>
-              </details>
-            )}
+            {handoff !== null &&
+              handoff.source.proposalId === detail.id &&
+              handoff.source.versionId === detail.versionId &&
+              handoff.source.contentHash === detail.document.contentHash && (
+                <details open>
+                  <summary>
+                    Contract review packet · no contract signed or project
+                    created
+                  </summary>
+                  <pre>{JSON.stringify(handoff, null, 2)}</pre>
+                </details>
+              )}
             <details className="proposal-audit">
               <summary>Version and action receipt</summary>
               <p className="proposal-hash">

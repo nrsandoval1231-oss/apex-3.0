@@ -42,6 +42,7 @@ export function ProposalCustomerReview({ token }: { token: string }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [refreshNeeded, setRefreshNeeded] = useState(false);
   const [message, setMessage] = useState("");
   const [acknowledged, setAcknowledged] = useState(false);
   const [compare, setCompare] = useState(false);
@@ -81,10 +82,25 @@ export function ProposalCustomerReview({ token }: { token: string }) {
       active = false;
     };
   }, [base]);
+  async function refreshHistory() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await load();
+      setRefreshNeeded(false);
+    } catch {
+      setError(
+        "Your response was recorded, but proposal history could not refresh. Refresh the history before submitting another response.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   async function respond(
     action: "comment" | "change-request" | "acknowledge" | "decline",
   ) {
-    if (busy || !review) return;
+    if (busy || refreshNeeded || !review) return;
     setError("");
     setNotice("");
     if (
@@ -125,7 +141,11 @@ export function ProposalCustomerReview({ token }: { token: string }) {
         );
       attempt.current = null;
       setMessage("");
-      await load();
+      setReview((current) =>
+        current && current.versionId === result.versionId
+          ? { ...current, status: result.status }
+          : current,
+      );
       setNotice(
         action === "acknowledge"
           ? "Acknowledgment recorded for this proposal version. No construction contract has been signed."
@@ -135,6 +155,15 @@ export function ProposalCustomerReview({ token }: { token: string }) {
               ? "Your response has been recorded."
               : "Your comment has been recorded.",
       );
+      try {
+        await load();
+        setRefreshNeeded(false);
+      } catch {
+        setRefreshNeeded(true);
+        setError(
+          "Your response was recorded, but proposal history could not refresh. Refresh the history before submitting another response.",
+        );
+      }
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Could not record response",
@@ -184,6 +213,15 @@ export function ProposalCustomerReview({ token }: { token: string }) {
         <p className="proposal-notice" role="status">
           {notice}
         </p>
+      )}
+      {refreshNeeded && (
+        <Button
+          type="button"
+          disabled={busy}
+          onClick={() => void refreshHistory()}
+        >
+          {busy ? "Refreshing history…" : "Refresh proposal history"}
+        </Button>
       )}
       {!review && !error && (
         <p role="status">Preparing your private proposal…</p>
@@ -320,7 +358,10 @@ export function ProposalCustomerReview({ token }: { token: string }) {
                 your APEX team if you need a new proposal or review link.
               </p>
             ) : (
-              <fieldset disabled={busy} className="proposal-edit-lock">
+              <fieldset
+                disabled={busy || refreshNeeded}
+                className="proposal-edit-lock"
+              >
                 <label>
                   Your comments or requested changes
                   <textarea

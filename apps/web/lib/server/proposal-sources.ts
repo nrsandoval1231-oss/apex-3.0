@@ -84,7 +84,12 @@ export async function resolveProposalSources(
     reference: {
       module: `manual-${name}`,
       recordId: input.idempotencyKey,
-      revision: "1",
+      revision:
+        value &&
+        typeof value === "object" &&
+        typeof (value as { revision?: unknown }).revision === "string"
+          ? String((value as { revision?: unknown }).revision)
+          : "1",
       provenance: manual!.sourceReference,
     },
   });

@@ -29,4 +29,19 @@ describe("deterministic proposal PDF", () => {
     const pdf = await PDFDocument.load(output.bytes);
     expect(pdf.getPageCount()).toBeGreaterThan(7);
   });
+  it("renders a reconciled signed credit through the shared customer money model", async () => {
+    const doc = documentFixture();
+    doc.investment = {
+      currency: "USD",
+      rows: [
+        { label: "Estimated cost", amountMinor: 10000 },
+        { label: "Approved change-order credit", amountMinor: -1000 },
+      ],
+      totalMinor: 9000,
+    };
+    const output = await renderProposalPdf(doc);
+    const pdf = await PDFDocument.load(output.bytes);
+    expect(pdf.getPageCount()).toBe(7);
+    expect(output.sha256).toMatch(/^[a-f0-9]{64}$/);
+  });
 });
