@@ -64,7 +64,7 @@ try {
   }
   assert.deepEqual(await catalog(pools[0]), await catalog(pools[1]), "Fresh and upgraded schemas differ");
   const triggers = (await catalog(pools[0])).filter((row) => row.kind === "trigger");
-  const tables = ["inquiries", "lead_activities", "marketing_assets", "marketing_revisions", "marketing_events", "marketing_approvals", "design_revisions", "automation_job_events"];
+  const tables = ["inquiries", "lead_activities", "marketing_assets", "marketing_revisions", "marketing_events", "marketing_approvals", "design_revisions", "automation_job_events", "automation_claim_receipts", "marketing_commands"];
   for (const table of tables) {
     // A baseline-only run verifies CRM; integrated runs verify every new evidence table.
     if (!(await catalog(pools[0])).some((row) => row.kind === "column" && row.name === table)) continue;
@@ -73,7 +73,7 @@ try {
     await assert.rejects(pools[0].query(`DELETE FROM ${table}`), /immutable/i);
     await assert.rejects(pools[0].query(`TRUNCATE ${table} CASCADE`), /immutable/i);
   }
-  console.log("Fresh/upgrade schema parity and immutable CRM triggers: PASS");
+  console.log("Fresh/upgrade schema parity and immutable evidence protections: PASS");
 } finally {
   await Promise.all(pools.map((pool) => pool.end()));
   for (const name of names) await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
