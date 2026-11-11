@@ -1,1 +1,163 @@
-.design-studio{max-width:1280px;margin:0 auto;padding:28px 24px 64px}.design-grid{display:grid;grid-template-columns:minmax(300px,.85fr) minmax(360px,1.15fr);gap:20px;margin-top:24px}.design-panel{background:#fff;border:1px solid #dce3e9;border-radius:14px;padding:22px;min-width:0}.design-panel h2{font-size:18px;margin:0 0 8px}.design-panel>p{color:#64748b;font-size:13px;margin:0 0 18px}.design-form{display:grid;gap:15px}.design-form label{display:grid;gap:7px;font-size:13px;font-weight:600;color:#334155}.design-form input,.design-form select,.design-form textarea{width:100%;border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:10px 11px;font:inherit;font-weight:400;color:#0f172a}.design-form textarea{resize:vertical}.design-unverified{margin:0;color:#8a5900;font-size:12px}.design-error{margin:0;color:#b42318;font-size:13px}.design-link{background:none;border:0;color:#126b68;text-align:left;padding:0;cursor:pointer}.design-list{display:grid;gap:8px}.design-record{display:grid;gap:5px;text-align:left;background:#f8fafb;border:1px solid #e2e8f0;border-radius:9px;padding:13px;cursor:pointer;color:#102a38}.design-record.active{border-color:#16817c;background:#effaf8}.design-record span,.design-revisions small{font-size:12px;color:#64748b}.design-revisions{margin-top:22px}.design-revisions h3{font-size:15px}.design-revisions article{border-top:1px solid #e2e8f0;padding:14px 0}.design-revisions article p{white-space:pre-wrap}.design-revisions pre{white-space:pre-wrap;background:#f8fafb;border-radius:8px;padding:12px;font-size:12px}@media(max-width:760px){.design-studio{padding:20px 16px 48px}.design-grid{grid-template-columns:1fr}.design-panel{padding:17px}}
+.design-studio {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+}
+
+.design-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 0.85fr) minmax(360px, 1.15fr);
+  gap: 20px;
+  margin-top: 24px;
+}
+
+.design-panel {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.design-panel h2,
+.design-revisions h3 {
+  color: var(--ink);
+}
+
+.design-panel h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.design-panel > p {
+  margin: 0 0 18px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.design-form {
+  display: grid;
+  gap: 15px;
+}
+
+.design-form label {
+  display: grid;
+  gap: 7px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.design-form input,
+.design-form select,
+.design-form textarea {
+  width: 100%;
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius-control);
+  background: var(--panel-2);
+  padding: 10px 11px;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+
+.design-form textarea {
+  resize: vertical;
+}
+
+.design-unverified {
+  margin: 0;
+  color: var(--warning);
+  font-size: 12px;
+}
+
+.design-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.design-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #8bc9e1;
+  text-align: left;
+  cursor: pointer;
+}
+
+.design-list {
+  display: grid;
+  gap: 8px;
+}
+
+.design-record {
+  display: grid;
+  gap: 5px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: var(--panel-2);
+  padding: 13px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.design-record.active {
+  border-color: #579b96;
+  background: #263b3a;
+}
+
+.design-record span,
+.design-revisions small {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.design-revisions {
+  margin-top: 22px;
+}
+
+.design-revisions h3 {
+  font-size: 15px;
+}
+
+.design-revisions article {
+  border-top: 1px solid var(--rule);
+  padding: 14px 0;
+  color: var(--ink-2);
+}
+
+.design-revisions article strong {
+  color: var(--ink);
+}
+
+.design-revisions article p {
+  color: var(--ink-2);
+  white-space: pre-wrap;
+}
+
+.design-revisions pre {
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--panel-2);
+  padding: 12px;
+  color: var(--ink-2);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 760px) {
+  .design-studio {
+    padding: 20px 16px 48px;
+  }
+
+  .design-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .design-panel {
+    padding: 17px;
+  }
+}
