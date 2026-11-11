@@ -30,11 +30,14 @@ test("marketing studio persists campaign creative through review and schedule", 
   await expect(contentRow.getByText("in review", { exact: true })).toBeVisible();
   await contentRow.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(contentRow.getByText("approved", { exact: true })).toBeVisible();
-  await Promise.all([
-    page.waitForEvent("dialog").then((dialog) => dialog.accept(new Date(Date.now() + 86400000).toISOString())),
-    contentRow.getByRole("button", { name: "Schedule", exact: true }).click(),
-  ]);
+  const prompts: string[] = [];
+  page.on("dialog", async (dialog) => {
+    prompts.push(dialog.message());
+    await dialog.accept(dialog.message().startsWith("Channel:") ? "instagram" : new Date(Date.now() + 86400000).toISOString());
+  });
+  await contentRow.getByRole("button", { name: "Schedule", exact: true }).click();
   await expect(contentRow.getByText("scheduled", { exact: true })).toBeVisible();
+  expect(prompts).toHaveLength(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   if (info.project.name === "1440px" || info.project.name === "390px") {
     mkdirSync("tests/screenshots/studio", { recursive: true });
