@@ -47,6 +47,17 @@ test("CRM one-click creates a private preliminary proposal and a verified revisi
   const revised = await (await page.request.get(`/api/proposals/${proposalId}`)).json();
   expect(revised.document.investment.totalMinor).toBe(143000);
   expect(revised.versions).toHaveLength(2);
+  // The operational shell owns the one main landmark; preview accessibility is checked directly, not hidden by iframe exclusion.
+  await expect(page.locator("main")).toHaveCount(1);
+  await expect(page.locator("main main")).toHaveCount(0);
+  const staffAccessibility = await new AxeBuilder({page}).exclude("iframe").analyze();
+  expect(staffAccessibility.violations).toEqual([]);
+  const documentPage = await page.context().newPage();
+  await documentPage.goto(`${origin}/api/proposals/${proposalId}/preview?versionId=${revised.versionId}`);
+  await expect(documentPage.getByRole("heading", {name:"The Invitation",exact:true})).toBeVisible();
+  const documentAccessibility = await new AxeBuilder({page:documentPage}).analyze();
+  expect(documentAccessibility.violations).toEqual([]);
+  await documentPage.close();
   const currentPreview = page.frameLocator("iframe.proposal-preview");
   await expect(currentPreview.getByText("USD 1,430.00",{exact:true}).last()).toBeVisible();
   const pdfResponse = await page.request.get(`/api/proposals/${proposalId}/pdf?versionId=${revised.versionId}`);
