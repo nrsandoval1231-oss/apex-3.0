@@ -721,6 +721,13 @@ export function assessProposalReadiness(
       false,
     );
   try {
+    if (
+      snapshot.design.status === "available" &&
+      snapshot.design.reference.revision !== snapshot.design.value.revision
+    )
+      throw new RangeError(
+        "The selected design revision does not match its pinned source reference.",
+      );
     if (snapshot.takeoff.status === "available") {
       const evidence = snapshot.takeoff.value;
       if (
@@ -751,6 +758,14 @@ export function assessProposalReadiness(
           )
             throw new RangeError(
               "Takeoff quantities must be finite and non-negative.",
+            );
+          // Quantity sourceRevision names the selected design revision, not the takeoff run.
+          if (
+            snapshot.design.status === "available" &&
+            item.sourceRevision !== snapshot.design.value.revision
+          )
+            throw new RangeError(
+              "Takeoff quantity evidence does not match the selected design revision.",
             );
           if (item.validationStatus !== "validated")
             add(
@@ -791,6 +806,16 @@ export function assessProposalReadiness(
           )
             throw new RangeError(
               "BOM quantities must be finite and non-negative.",
+            );
+          // BOM sourceRevision names the takeoff revision whose quantities produced the line.
+          if (
+            snapshot.takeoff.status === "available" &&
+            typeof snapshot.takeoff.value.revision === "string" &&
+            snapshot.takeoff.value.revision.trim() &&
+            item.sourceRevision !== snapshot.takeoff.value.revision
+          )
+            throw new RangeError(
+              "BOM quantity evidence does not match the selected takeoff revision.",
             );
         }
     }

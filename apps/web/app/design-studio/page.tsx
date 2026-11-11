@@ -1,2 +1,10 @@
 import { DesignStudio } from "../../components/design-studio";
-export default function Page() { return <DesignStudio />; }
+import { DesignProposalLaunchpad } from "../../components/proposal-launchpad";
+export default function Page() {
+  return (
+    <>
+      <DesignStudio />
+      <DesignProposalLaunchpad />
+    </>
+  );
+}

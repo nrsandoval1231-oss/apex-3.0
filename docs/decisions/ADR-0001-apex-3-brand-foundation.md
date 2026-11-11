@@ -21,7 +21,7 @@ The owner supplied the kit image and explicitly requested its integration. The a
 
 ## Artwork source and limitation
 
-`apps/web/public/brand/apex-brand-kit.jpg` preserves the owner-supplied sheet. The application displays the Designer Pools lockup directly from that raster source, without inventing or generating replacement artwork. A standalone original vector/high-resolution division logo remains desirable for sharper large-format and print use. The earlier aqua legacy logo is not used as the Designer Pools identity.
+`apps/web/public/brand/apex-brand-kit.jpg` preserves the owner-supplied sheet. The operational shell continues to display its existing division lockup from that sheet. Proposal Studio uses the unchanged original Designer Pools division lockup, recovered from commit `a33a5b7b3bd79dfe7536ca50b1ac4920d6def36f`, path `website/brand-assets/apex-designer-pools.png`, and retained at `apps/web/public/brand/apex-designer-pools.png`. Its 800 × 228 transparent PNG has SHA-256 `2da2dcea33383e81e00ba10b413615fe9022cf7d4a73a08c4a9b9c47864c6646`; the identical bytes also appear in the initial saved-site commit. The image matches the approved lion/APEX/DESIGNER POOLS lockup and is framed with charcoal so the original white division lettering remains visible. Preserve its original proportions and artwork. The prior proposal brand-sheet crop is superseded by renderer `apex-proposal-vector-v2-original-logo`; retained earlier proposal artifacts are not rewritten. A vector division asset remains desirable for larger-format print. The earlier aqua legacy parent logo is not used as the Designer Pools identity.
 
 ## Consequences
 
