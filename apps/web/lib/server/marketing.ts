@@ -485,6 +485,8 @@ export async function mutateMarketing(
               ),
             )
         )[0];
+        if ((rev.payload.creative as CreativeArtifact | undefined)?.available !== true)
+          throw new OperationError(409, "Revise this content and approve its exact generated artwork before scheduling.");
         if (!approval || json(approval.assetHashes) !== json(rev.assetHashes))
           throw new OperationError(
             409,
