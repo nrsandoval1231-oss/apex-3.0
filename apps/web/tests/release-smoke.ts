@@ -140,8 +140,8 @@ async function main() {
     await page.goto("/marketing-studio");
     await expect(page.getByRole("heading", { name: "Marketing Studio", exact: true })).toBeVisible();
     await page.getByRole("button", { name: /New campaign/ }).first().click();
-    await page.getByLabel("Campaign name", { exact: true }).fill(campaignName);
-    await page.getByLabel("Objective", { exact: true }).fill("Verify sourced creative review and internal scheduling.");
+    await page.getByLabel("Campaign name").fill(campaignName);
+    await page.getByLabel("Objective").fill("Verify sourced creative review and internal scheduling.");
     await page.getByRole("button", { name: "Create campaign", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("Saved");
     const campaign = (await snapshot()).campaigns.find((row) => row.name === campaignName);
@@ -156,19 +156,19 @@ async function main() {
     await command({ ...assetCommand, name: `${assetName} conflict` }, 409, assetKey);
     await page.reload();
     await page.getByRole("button", { name: /Create content/ }).click();
-    await page.getByLabel("Content title", { exact: true }).fill(title);
+    await page.getByLabel("Content title").fill(title);
     await page.getByLabel("Campaign").selectOption(campaign.id);
-    await page.getByLabel("Creative topic", { exact: true }).fill("Fictional poolside relaxation");
+    await page.getByLabel("Creative topic").fill("Fictional poolside relaxation");
     await page.getByRole("button", { name: "Generate concept copy", exact: true }).click();
-    await expect(page.getByLabel("Headline", { exact: true })).not.toHaveValue("");
-    await page.getByLabel("Caption", { exact: true }).fill("A fictional local release concept for a welcoming backyard.");
+    await expect(page.getByLabel("Headline")).not.toHaveValue("");
+    await page.getByLabel("Caption").fill("A fictional local release concept for a welcoming backyard.");
     await page.getByLabel(`${assetName} · owned`, { exact: true }).check();
     await page.getByRole("button", { name: "Save draft", exact: true }).click();
     await expect(card()).toBeVisible();
     const original = item(await snapshot());
     assert.deepEqual(original.assetIds, [asset.id]);
     await card().getByRole("button", { name: "Edit", exact: true }).click();
-    await page.getByLabel("Headline", { exact: true }).fill("A sourced concept ready for review");
+    await page.getByLabel("Headline").fill("A sourced concept ready for review");
     await page.getByRole("button", { name: "Save revision", exact: true }).click();
     await expect(card()).toContainText("A sourced concept ready for review");
     await command({ action: "reviseContent", id: original.id, version: original.version, title, headline: "Stale overwrite", caption: "Stale", assetIds: [asset.id] }, 409);
@@ -188,7 +188,7 @@ async function main() {
 
     // Changing approved copy must preserve its old approval without authorizing the new revision.
     await card().getByRole("button", { name: "Edit", exact: true }).click();
-    await page.getByLabel("Headline", { exact: true }).fill("A revised concept needs its own approval");
+    await page.getByLabel("Headline").fill("A revised concept needs its own approval");
     await page.getByRole("button", { name: "Save revision", exact: true }).click();
     await expect(card()).toContainText("draft");
     const revised = await snapshot();
@@ -230,19 +230,19 @@ async function main() {
 
     await page.goto("/design-studio");
     await page.getByLabel("Existing opportunity").selectOption(opportunity.id);
-    await page.getByLabel("Design title", { exact: true }).fill(designTitle);
-    await page.getByLabel("Description", { exact: true }).fill("Initial concept from a fictional customer brief.");
-    await page.getByLabel("Source reference", { exact: true }).fill("Disposable release brief version one");
-    await page.getByLabel("Measurements (optional JSON)", { exact: true }).fill('{"length":"32 ft"}');
+    await page.getByLabel("Design title").fill(designTitle);
+    await page.getByLabel("Description").fill("Initial concept from a fictional customer brief.");
+    await page.getByLabel("Source reference").fill("Disposable release brief version one");
+    await page.getByLabel("Measurements (optional JSON)").fill('{"length":"32 ft"}');
     await page.getByRole("button", { name: "Create design", exact: true }).click();
     await expect(page.getByText(`Revision 1: ${designTitle}`, { exact: true })).toBeVisible();
     const initialDesign = (await call<Design[]>(page, "/api/designs")).find((row) => row.title === designTitle);
     assert(initialDesign);
     const nextDesignTitle = `${designTitle} revised`;
-    await page.getByLabel("Design title", { exact: true }).fill(nextDesignTitle);
-    await page.getByLabel("Description", { exact: true }).fill("Revision from additional fictional customer direction.");
-    await page.getByLabel("Source reference", { exact: true }).fill("Disposable release brief version two");
-    await page.getByLabel("Measurements (optional JSON)", { exact: true }).fill("");
+    await page.getByLabel("Design title").fill(nextDesignTitle);
+    await page.getByLabel("Description").fill("Revision from additional fictional customer direction.");
+    await page.getByLabel("Source reference").fill("Disposable release brief version two");
+    await page.getByLabel("Measurements (optional JSON)").fill("");
     await page.getByRole("button", { name: "Append revision", exact: true }).click();
     await expect(page.getByText(`Revision 2: ${nextDesignTitle}`, { exact: true })).toBeVisible();
     const staleDesign = { version: initialDesign.version, title: "Stale design overwrite", description: "Stale", sourceReference: "Stale" };
