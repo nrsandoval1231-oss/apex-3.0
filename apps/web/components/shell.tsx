@@ -37,10 +37,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       data?.role === "admin" ||
       data?.role === "manager",
   );
-  // Keep five mobile destinations; Tasks remains in the top bar and mobile menu.
+  // Keep five mobile destinations; Tasks and Marketing Studio remain in the menu and More.
   const mobileDestinations =
     destinations.length > 5
-      ? destinations.filter((item) => item.href !== "/tasks")
+      ? destinations.filter((item) => item.href !== "/tasks" && item.href !== "/marketing-studio")
       : destinations;
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
