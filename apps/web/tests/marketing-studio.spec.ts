@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { signIn } from "./helpers";
+import { mkdirSync } from "node:fs";
 
 test("marketing studio persists campaign creative through review and schedule", async ({ page }, info) => {
   const suffix = `Studio ${info.project.name} ${Date.now()}`;
@@ -36,6 +37,7 @@ test("marketing studio persists campaign creative through review and schedule", 
   await expect(contentRow.getByText("scheduled", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   if (info.project.name === "1440px" || info.project.name === "390px") {
+    mkdirSync("tests/screenshots/studio", { recursive: true });
     await page.screenshot({ path: `tests/screenshots/studio/marketing-studio-${info.project.name}.png`, fullPage: true, animations: "disabled" });
   }
 });
