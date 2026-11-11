@@ -11,6 +11,15 @@
       "localPath": "/brand/apex-original-logo.png",
       "sourcePath": "website/brand-assets/apex-logo.png",
       "treatment": "Original unchanged PNG. Wordmark displayed through an SVG viewport with white inverse CSS treatment, omitting surrounding panels. No mockup extraction or redraw."
+    },
+    {
+      "localPath": "/brand/apex-designer-pools.png",
+      "sourcePath": "website/brand-assets/apex-designer-pools.png",
+      "sourceCommit": "a33a5b7b3bd79dfe7536ca50b1ac4920d6def36f",
+      "sha256": "2da2dcea33383e81e00ba10b413615fe9022cf7d4a73a08c4a9b9c47864c6646",
+      "width": 800,
+      "height": 228,
+      "treatment": "Original unchanged transparent Designer Pools division lockup, verified against the approved brand reference; displayed on charcoal to preserve white division lettering. No AI, redraw or brand-sheet crop."
     }
   ],
   "contactVerification": {
