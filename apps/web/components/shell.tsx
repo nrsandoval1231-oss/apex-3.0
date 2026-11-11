@@ -4,6 +4,7 @@ import {
   ChevronDown,
   FolderKanban,
   LayoutDashboard,
+  Megaphone,
   Menu,
   MoreHorizontal,
   Search,
@@ -25,20 +26,21 @@ const workspaceDestinations = [
   { label: "Projects", href: "/projects", icon: FolderKanban },
   { label: "Calendar", href: "/calendar", icon: CalendarDays },
   { label: "More", href: "/more", icon: MoreHorizontal },
+  { label: "Marketing Studio", href: "/marketing-studio", icon: Megaphone },
 ];
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { data, refresh, clearSession } = useOperations();
   const destinations = workspaceDestinations.filter(
     (item) =>
-      item.href !== "/opportunities" ||
+      (item.href !== "/opportunities" && item.href !== "/marketing-studio") ||
       data?.role === "admin" ||
       data?.role === "manager",
   );
-  // Keep five mobile destinations; Tasks remains in the top bar and mobile menu.
+  // Keep five mobile destinations; Tasks and Marketing Studio remain in the menu and More.
   const mobileDestinations =
     destinations.length > 5
-      ? destinations.filter((item) => item.href !== "/tasks")
+      ? destinations.filter((item) => item.href !== "/tasks" && item.href !== "/marketing-studio")
       : destinations;
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
