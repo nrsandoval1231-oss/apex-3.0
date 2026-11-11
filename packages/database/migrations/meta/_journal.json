@@ -57,6 +57,13 @@
       "when": 1794376597029,
       "tag": "0007_automation_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1794381372734,
+      "tag": "0008_clear_wong",
+      "breakpoints": true
     }
   ]
 }

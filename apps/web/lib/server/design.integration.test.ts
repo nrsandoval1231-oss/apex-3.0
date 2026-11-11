@@ -46,4 +46,22 @@ describe.skipIf(!process.env.DATABASE_URL)("Design Studio PostgreSQL evidence", 
     await expect(db.update(d.designRevisions).set({ title: "Changed" }).where(eq(d.designRevisions.id, created.id))).rejects.toThrow();
     await expect(db.delete(d.designRevisions).where(eq(d.designRevisions.id, created.id))).rejects.toThrow();
   });
+  it("preserves exact geometry through immutable revisions and isolates it from another tenant", async () => {
+    const precisionPlan = { schemaVersion: 1 as const, unit: "ft" as const, length: 30, width: 15, profile: [{ length: 30, startDepth: 4, endDepth: 6 }] };
+    const details = { opportunityId, title: "Dimensioned plan", description: "Explicit longitudinal slope", sourceReference: "Fictional dimension fixture", precisionPlan };
+    const created = await createDesign(db, manager, details);
+    expect(created.precisionPlan).toEqual(precisionPlan);
+    const updatedPlan = { ...precisionPlan, width: 18 };
+    await appendDesignRevision(db, manager, created.designId, { title: details.title, description: details.description, sourceReference: details.sourceReference, version: 1, precisionPlan: updatedPlan });
+    const history = (await listDesigns(db, manager)).filter((r) => r.designId === created.designId);
+    expect(history.map((r) => r.precisionPlan)).toEqual([updatedPlan, precisionPlan]);
+    expect((await listDesigns(db, { ...manager, tenantId: otherTenant })).some((r) => r.designId === created.designId)).toBe(false);
+    await expect(appendDesignRevision(db, { ...manager, tenantId: otherTenant }, created.designId, { version: 2, title: "Forged", description: "Forged", sourceReference: "Forged", precisionPlan })).rejects.toMatchObject({ status: 404 });
+    await expect(createDesign(db, manager, { ...details, precisionPlan: { ...precisionPlan, width: 0 } })).rejects.toMatchObject({ status: 400 });
+    await expect(db.update(d.designRevisions).set({ precisionPlan: updatedPlan }).where(eq(d.designRevisions.id, created.id))).rejects.toThrow();
+    const { opportunityId: _, precisionPlan: __, ...withoutPlan } = details;
+    const appended = await appendDesignRevision(db, manager, created.designId, { ...withoutPlan, version: 2 });
+    expect(appended.precisionPlan).toBeNull();
+  });
+
 });

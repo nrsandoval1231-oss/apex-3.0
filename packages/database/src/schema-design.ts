@@ -1,5 +1,6 @@
 import { pgTable, uuid, text, timestamp, integer, jsonb, boolean, unique, foreignKey, index, check } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { PrecisionPlan } from "../../domain/src/precision";
 import { leads, memberships, tenants } from "./schema";
 
 export const designs = pgTable("designs", {
@@ -26,6 +27,7 @@ export const designRevisions = pgTable("design_revisions", {
   description: text("description").notNull(),
   sourceReference: text("source_reference").notNull(),
   measurements: jsonb("measurements").$type<Record<string, unknown> | null>(),
+  precisionPlan: jsonb("precision_plan").$type<PrecisionPlan | null>(),
   measurementsVerified: boolean("measurements_verified").notNull().default(false),
   createdBy: text("created_by").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

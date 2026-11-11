@@ -35,7 +35,7 @@ export async function createDesign(db: Database, context: Context, input: unknow
     const [revision] = await tx.insert(d.designRevisions).values({
       id: crypto.randomUUID(), tenantId: context.tenantId, designId: id, revision: 1,
       title: values.title, description: values.description, sourceReference: values.sourceReference,
-      measurements: values.measurements ?? null, measurementsVerified: false, createdBy: context.userId,
+      measurements: values.measurements ?? null, precisionPlan: values.precisionPlan ?? null, measurementsVerified: false, createdBy: context.userId,
     }).returning();
     return { ...publicRevision(revision, values.opportunityId), version: 1 };
   });
@@ -52,7 +52,7 @@ export async function appendDesignRevision(db: Database, context: Context, desig
     const [revision] = await tx.insert(d.designRevisions).values({
       id: crypto.randomUUID(), tenantId: context.tenantId, designId, revision: nextVersion,
       title: values.title, description: values.description, sourceReference: values.sourceReference,
-      measurements: values.measurements ?? null, measurementsVerified: false, createdBy: context.userId,
+      measurements: values.measurements ?? null, precisionPlan: values.precisionPlan ?? null, measurementsVerified: false, createdBy: context.userId,
     }).returning();
     return { ...publicRevision(revision, existing.opportunityId), version: nextVersion };
   });

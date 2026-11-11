@@ -1,4 +1,10 @@
 import { z } from "zod";
+import { validatePrecisionPlan, type PrecisionPlan } from "../../../packages/domain/src/precision";
+
+const precisionPlanInput = z.unknown().transform((value, ctx): PrecisionPlan => {
+  try { return validatePrecisionPlan(value); }
+  catch { ctx.addIssue({ code: "custom", message: "Provide a valid dimensioned precision plan" }); return z.NEVER; }
+});
 
 const measurementsInput = z.record(
   z.string().trim().min(1).max(64),
@@ -10,6 +16,7 @@ export const designInput = z.object({
   description: z.string().trim().min(1).max(10000),
   sourceReference: z.string().trim().min(1).max(2000),
   measurements: measurementsInput.optional(),
+  precisionPlan: precisionPlanInput.optional(),
 }).strict();
 export const revisionInput = designInput.omit({ opportunityId: true }).extend({
   version: z.number().int().positive(),
@@ -25,6 +32,7 @@ export type DesignRevision = {
   sourceReference: string;
   measurements: Record<string, unknown> | null;
   measurementsVerified: false;
+  precisionPlan: PrecisionPlan | null;
   createdBy: string;
   createdAt: string;
 };
