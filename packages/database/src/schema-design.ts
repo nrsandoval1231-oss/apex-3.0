@@ -35,6 +35,9 @@ export const designRevisions = pgTable("design_revisions", {
   foreignKey({ columns: [t.tenantId, t.designId], foreignColumns: [designs.tenantId, designs.id] }),
   foreignKey({ columns: [t.tenantId, t.createdBy], foreignColumns: [memberships.tenantId, memberships.userId] }),
   index("design_revisions_history").on(t.tenantId, t.designId, t.revision),
+  check("design_title_length", sql`length(trim(${t.title})) BETWEEN 1 AND 160`),
+  check("design_description_length", sql`length(trim(${t.description})) BETWEEN 1 AND 10000`),
+  check("design_source_length", sql`length(trim(${t.sourceReference})) BETWEEN 1 AND 2000`),
   check("design_revision_positive", sql`${t.revision} > 0`),
   check("design_measurements_unverified", sql`not ${t.measurementsVerified}`),
 ]);
