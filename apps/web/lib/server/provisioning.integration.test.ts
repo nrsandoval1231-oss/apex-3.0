@@ -180,5 +180,20 @@ describe.skipIf(!process.env.DATABASE_URL)(
         await db.select().from(s.user).where(eq(s.user.email, tooLongEmail)),
       ).toHaveLength(0);
     });
+
+    it("uses Better Auth's email validator and inserts none of its rejected addresses", async () => {
+      for (const invalidEmail of [
+        "admin@example..test",
+        "admin@example.c",
+        "a..b@example.test",
+      ]) {
+        await expect(
+          provisionWorkspace(db, { ...input, email: invalidEmail }),
+        ).rejects.toMatchObject({ code: "invalid_input" });
+        expect(
+          await db.select().from(s.user).where(eq(s.user.email, invalidEmail)),
+        ).toHaveLength(0);
+      }
+    });
   },
 );

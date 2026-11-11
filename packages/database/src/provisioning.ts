@@ -1,6 +1,7 @@
 import { hashPassword } from "better-auth/crypto";
 import { and, eq, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import { z } from "zod";
 import * as s from "./schema";
 
 export type ProvisioningRole = "admin" | "manager";
@@ -49,7 +50,7 @@ function validate(input: WorkspaceProvisionInput): WorkspaceProvisionInput {
   const email = input.email.trim().toLowerCase();
   if (
     email.length > 254 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+    !z.email().safeParse(email).success ||
     /[\u0000-\u001f\u007f]/.test(email)
   )
     throw new ProvisioningError("invalid_input", "Invalid email address");
