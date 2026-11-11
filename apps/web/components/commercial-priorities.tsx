@@ -74,7 +74,7 @@ export function CommercialPriorities() {
                 <ul className="finding-list">
                   {items.map((f) => (
                     <li key={f.leadId}>
-                      <Link href={`/opportunities/${f.leadId}`}>
+                      <Link prefetch={false} href={`/opportunities/${f.leadId}`}>
                         {f.summary}
                       </Link>
                     </li>
