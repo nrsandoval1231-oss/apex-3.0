@@ -1,0 +1,793 @@
+"use client";
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+import {
+  ArrowUpRight,
+  Plus,
+  Search,
+  Phone,
+  Mail,
+  CalendarClock,
+} from "lucide-react";
+import { useOperations } from "./operations-provider";
+import { Button, EmptyState, PageHeader, StatusBadge } from "./ui";
+import {
+  divisionLabels as divisions,
+  stages,
+  qualifications,
+  type Lead,
+} from "../lib/crm";
+import "./opportunities.css";
+
+const label = (value: string) =>
+  value.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
+const today = () => new Date().toISOString().slice(0, 10);
+const dateLabel = (value: string | null) =>
+  value
+    ? new Date(`${value.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
+    : "Not scheduled";
+function Options({ values }: { values: readonly string[] }) {
+  return values.map((v) => (
+    <option key={v} value={v}>
+      {label(v)}
+    </option>
+  ));
+}
+function AccessDenied() {
+  return (
+    <EmptyState
+      kind="locked"
+      title="Opportunities access restricted"
+      description="Lead intake and customer inquiries are available to managers and administrators."
+    />
+  );
+}
+
+export function OpportunitiesView() {
+  const { data, refresh } = useOperations();
+  const [query, setQuery] = useState("");
+  const [filters, setFilters] = useState({
+    division: "",
+    source: "",
+    stage: "",
+    owner: "",
+    qualification: "",
+    view: "active",
+    sort: "followup",
+  });
+  const [creating, setCreating] = useState(false);
+  if (!data) return null;
+  if (data.role === "member") return <AccessDenied />;
+  const crm = data.crm;
+  if (!crm)
+    return (
+      <EmptyState
+        kind="error"
+        title="Opportunities unavailable"
+        description="Lead data could not be loaded. Retry to reconnect."
+        action={<Button onClick={() => void refresh()}>Retry</Button>}
+      />
+    );
+  const leads = crm.leads;
+  const active = leads.filter((lead) => !["won", "lost"].includes(lead.stage));
+  const records = leads
+    .filter(
+      (lead) =>
+        (filters.view !== "active" || !["won", "lost"].includes(lead.stage)) &&
+        (filters.view !== "new" || lead.stage === "new") &&
+        (!filters.division || lead.division === filters.division) &&
+        (!filters.source || lead.source === filters.source) &&
+        (!filters.stage || lead.stage === filters.stage) &&
+        (!filters.qualification ||
+          lead.qualification === filters.qualification) &&
+        (!filters.owner ||
+          (filters.owner === "unassigned"
+            ? !lead.ownerId
+            : lead.ownerId === filters.owner)) &&
+        `${lead.name} ${lead.email} ${lead.phone} ${lead.serviceInterest} ${lead.details}`
+          .toLowerCase()
+          .includes(query.toLowerCase()),
+    )
+    .sort((a, b) =>
+      filters.sort === "name"
+        ? a.name.localeCompare(b.name)
+        : filters.sort === "newest"
+          ? b.createdAt.localeCompare(a.createdAt)
+          : (a.nextFollowUp || "9999").localeCompare(
+              b.nextFollowUp || "9999",
+            ) || b.createdAt.localeCompare(a.createdAt),
+    );
+  const setFilter = (key: keyof typeof filters, value: string) =>
+    setFilters({ ...filters, [key]: value });
+  return (
+    <div className="crm-workspace">
+      <PageHeader
+        title="Opportunities"
+        description="Every inquiry, a clear next step."
+      >
+        <Button variant="primary" onClick={() => setCreating(!creating)}>
+          <Plus size={16} /> Add opportunity
+        </Button>
+      </PageHeader>
+      <div className="crm-metrics">
+        <div>
+          <span>Active opportunities</span>
+          <strong>{active.length}</strong>
+        </div>
+        <div>
+          <span>New inquiries</span>
+          <strong>{leads.filter((l) => l.stage === "new").length}</strong>
+        </div>
+        <div>
+          <span>Follow-up due</span>
+          <strong>
+            {
+              active.filter((l) => l.nextFollowUp && l.nextFollowUp <= today())
+                .length
+            }
+          </strong>
+        </div>
+        <div>
+          <span>Consultations scheduled</span>
+          <strong>
+            {
+              active.filter(
+                (l) => l.consultationDate && l.consultationDate >= today(),
+              ).length
+            }
+          </strong>
+        </div>
+      </div>
+      {creating && (
+        <section className="panel crm-section">
+          <h2>New opportunity</h2>
+          <p>Capture the contact and what they have in mind.</p>
+          <LeadForm onClose={() => setCreating(false)} />
+        </section>
+      )}
+      <section className="panel crm-list-panel">
+        <div className="crm-list-heading">
+          <div className="crm-tabs" aria-label="Opportunity view">
+            {[
+              ["active", "Active leads"],
+              ["new", "New leads"],
+              ["all", "All opportunities"],
+            ].map(([value, title]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={filters.view === value}
+                onClick={() => setFilter("view", value)}
+              >
+                {title}
+              </button>
+            ))}
+          </div>
+          <span className="crm-result-count">
+            {records.length}{" "}
+            {records.length === 1 ? "opportunity" : "opportunities"}
+          </span>
+        </div>
+        <div className="operation-filters crm-filters">
+          <label className="crm-search">
+            Search opportunities
+            <div>
+              <Search size={16} />
+              <input
+                type="search"
+                placeholder="Name, contact, or service…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+          </label>
+          <label>
+            Division
+            <select
+              value={filters.division}
+              onChange={(e) => setFilter("division", e.target.value)}
+            >
+              <option value="">All divisions</option>
+              {Object.entries(divisions).map(([v, title]) => (
+                <option key={v} value={v}>
+                  {title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Stage
+            <select
+              value={filters.stage}
+              onChange={(e) => setFilter("stage", e.target.value)}
+            >
+              <option value="">All stages</option>
+              <Options values={stages} />
+            </select>
+          </label>
+          <label>
+            Owner
+            <select
+              value={filters.owner}
+              onChange={(e) => setFilter("owner", e.target.value)}
+            >
+              <option value="">All owners</option>
+              <option value="unassigned">Unassigned</option>
+              {data.users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Qualification
+            <select
+              value={filters.qualification}
+              onChange={(e) => setFilter("qualification", e.target.value)}
+            >
+              <option value="">All qualifications</option>
+              <Options values={qualifications} />
+            </select>
+          </label>
+          <label>
+            Source
+            <select
+              value={filters.source}
+              onChange={(e) => setFilter("source", e.target.value)}
+            >
+              <option value="">All sources</option>
+              <Options values={[...new Set(leads.map((l) => l.source))]} />
+            </select>
+          </label>
+          <label>
+            Sort by
+            <select
+              value={filters.sort}
+              onChange={(e) => setFilter("sort", e.target.value)}
+            >
+              <option value="followup">Next follow-up</option>
+              <option value="newest">Newest first</option>
+              <option value="name">Name A–Z</option>
+            </select>
+          </label>
+        </div>
+        <div className="crm-table" role="list" aria-label="Opportunities">
+          {records.map((lead) => (
+            <article className="crm-lead-row" role="listitem" key={lead.id}>
+              <div className="crm-lead-identity">
+                <span className="crm-avatar" aria-hidden="true">
+                  {lead.name.slice(0, 1).toUpperCase()}
+                </span>
+                <div>
+                  <Link href={`/opportunities/${lead.id}`}>
+                    {lead.name}
+                    <ArrowUpRight size={14} aria-hidden="true" />
+                  </Link>
+                  <small>
+                    {lead.serviceInterest || "Service interest not provided"}
+                  </small>
+                  <small>
+                    {lead.email || lead.phone || "Contact details needed"}
+                  </small>
+                </div>
+              </div>
+              <div>
+                <span>{divisions[lead.division]}</span>
+                <small>
+                  {label(lead.source)} · {label(lead.qualification)}
+                </small>
+              </div>
+              <div>
+                <StatusBadge>{label(lead.stage)}</StatusBadge>
+                <small>
+                  {data.users.find((u) => u.id === lead.ownerId)?.name ||
+                    "Unassigned"}
+                </small>
+              </div>
+              <div
+                className={
+                  lead.nextFollowUp &&
+                  lead.nextFollowUp < today() &&
+                  !["won", "lost"].includes(lead.stage)
+                    ? "crm-overdue"
+                    : ""
+                }
+              >
+                <span>
+                  <CalendarClock size={14} />
+                  {dateLabel(lead.nextFollowUp)}
+                </span>
+                <small>
+                  {lead.nextFollowUp ? "Next follow-up" : "Set a follow-up"}
+                </small>
+              </div>
+            </article>
+          ))}
+        </div>
+        {!records.length && (
+          <EmptyState
+            kind={leads.length ? "search" : "empty"}
+            title={
+              leads.length
+                ? "No matching opportunities"
+                : "Your next opportunity starts here"
+            }
+            description={
+              leads.length
+                ? "Adjust your search or filters to see more leads."
+                : "Website inquiries will appear here. You can also add an opportunity manually."
+            }
+            action={
+              leads.length ? (
+                <Button
+                  onClick={() => {
+                    setQuery("");
+                    setFilters({
+                      division: "",
+                      source: "",
+                      stage: "",
+                      owner: "",
+                      qualification: "",
+                      view: "all",
+                      sort: "followup",
+                    });
+                  }}
+                >
+                  Clear filters
+                </Button>
+              ) : (
+                <Button onClick={() => setCreating(true)}>
+                  Add opportunity
+                </Button>
+              )
+            }
+          />
+        )}
+      </section>
+    </div>
+  );
+}
+
+function LeadForm({ lead, onClose }: { lead?: Lead; onClose?: () => void }) {
+  const { data, mutate } = useOperations();
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState("");
+  const [baseline, setBaseline] = useState(lead);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const stale = Boolean(lead && baseline && lead.version !== baseline.version);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (stale) {
+      setMessage(
+        "This opportunity has changed. Reload the latest details before saving.",
+      );
+      return;
+    }
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const values: Record<string, unknown> = Object.fromEntries(
+      fields.entries(),
+    );
+    for (const key of ["ownerId", "nextFollowUp", "consultationDate"])
+      if (values[key] === "") values[key] = null;
+    if (baseline) {
+      for (const key of Object.keys(values))
+        if (values[key] === baseline[key as keyof Lead]) delete values[key];
+      values.version = baseline.version;
+    }
+    setPending(true);
+    setMessage("");
+    setSaveFailed(false);
+    try {
+      const saved = (await mutate(
+        lead ? `/api/opportunities/${lead.id}` : "/api/opportunities",
+        lead ? "PATCH" : "POST",
+        values,
+      )) as { version?: number };
+      if (baseline)
+        setBaseline({
+          ...baseline,
+          ...values,
+          version: saved.version ?? baseline.version + 1,
+        } as Lead);
+      setMessage(lead ? "Changes saved." : "Opportunity created.");
+      if (!lead) form.reset();
+      onClose?.();
+    } catch (error) {
+      setSaveFailed(true);
+      setMessage(
+        error instanceof Error ? error.message : "Unable to save opportunity.",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <>
+      <div aria-live="polite">
+        {stale && (
+          <div className="crm-stale" role="alert">
+            <p>
+              This opportunity changed since you opened it. Your edits are still
+              shown. Reload the latest details before saving.
+            </p>
+            <Button
+              type="button"
+              onClick={() => {
+                setBaseline(lead);
+                setMessage("");
+              }}
+            >
+              Reload latest details
+            </Button>
+          </div>
+        )}
+      </div>
+      <form
+        key={baseline?.version || "new"}
+        className="operation-form crm-form"
+        onSubmit={submit}
+      >
+        <div className="form-grid">
+          <label>
+            Name
+            <input
+              name="name"
+              required
+              maxLength={200}
+              defaultValue={baseline?.name}
+            />
+          </label>
+          <label>
+            Email
+            <input
+              name="email"
+              type="email"
+              required
+              maxLength={254}
+              defaultValue={baseline?.email}
+            />
+          </label>
+          <label>
+            Phone
+            <input
+              name="phone"
+              type="tel"
+              maxLength={35}
+              defaultValue={baseline?.phone}
+            />
+          </label>
+          <label>
+            Division
+            <select
+              name="division"
+              defaultValue={baseline?.division || "designer-pools"}
+            >
+              {Object.entries(divisions).map(([value, title]) => (
+                <option key={value} value={value}>
+                  {title}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <label>
+          Service interest
+          <input
+            name="serviceInterest"
+            maxLength={200}
+            defaultValue={baseline?.serviceInterest}
+            placeholder="e.g. New pool and outdoor living"
+          />
+        </label>
+        <label>
+          Inquiry details
+          <textarea
+            name="details"
+            required
+            maxLength={4000}
+            defaultValue={baseline?.details}
+          />
+        </label>
+        <div className="form-grid">
+          <label>
+            Stage
+            <select name="stage" defaultValue={baseline?.stage || "new"}>
+              <Options values={stages} />
+            </select>
+          </label>
+          <label>
+            Qualification
+            <select
+              name="qualification"
+              defaultValue={baseline?.qualification || "unreviewed"}
+            >
+              <Options values={qualifications} />
+            </select>
+          </label>
+          <label>
+            Owner
+            <select name="ownerId" defaultValue={baseline?.ownerId || ""}>
+              <option value="">Unassigned</option>
+              {data?.users.map((u) => (
+                <option value={u.id} key={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Next follow-up
+            <input
+              type="date"
+              name="nextFollowUp"
+              defaultValue={baseline?.nextFollowUp || ""}
+            />
+          </label>
+          <label>
+            Consultation date
+            <input
+              type="date"
+              name="consultationDate"
+              defaultValue={baseline?.consultationDate || ""}
+            />
+          </label>
+          {!lead && (
+            <label>
+              Source
+              <input
+                name="source"
+                defaultValue="manual"
+                maxLength={100}
+                required
+              />
+            </label>
+          )}
+        </div>
+        {message && <p role={saveFailed ? "alert" : "status"}>{message}</p>}
+        {saveFailed && lead && (
+          <Button type="button" onClick={() => window.location.reload()}>
+            Reload latest details
+          </Button>
+        )}
+        <div className="form-actions">
+          {onClose && (
+            <Button type="button" onClick={onClose}>
+              Cancel
+            </Button>
+          )}
+          <Button variant="primary" disabled={pending || stale}>
+            {pending ? "Saving…" : lead ? "Save changes" : "Create opportunity"}
+          </Button>
+        </div>
+      </form>
+    </>
+  );
+}
+
+export function OpportunityDetail({ id }: { id: string }) {
+  const { data, mutate } = useOperations();
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState("");
+  if (!data) return null;
+  if (data.role === "member") return <AccessDenied />;
+  const lead = data.crm?.leads.find((l) => l.id === id);
+  if (!lead)
+    return (
+      <EmptyState
+        title="Opportunity not found"
+        description="This lead may be unavailable or you may not have access."
+        action={<Link href="/opportunities">Back to opportunities</Link>}
+      />
+    );
+  const activities = data.crm?.activities.filter((a) => a.leadId === id) || [];
+  const inquiries = data.crm?.inquiries.filter((i) => i.leadId === id) || [];
+  async function addNote(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!lead) return;
+    const form = event.currentTarget;
+    setPending(true);
+    setMessage("");
+    try {
+      await mutate(`/api/opportunities/${id}`, "PATCH", {
+        version: lead.version,
+        note: new FormData(form).get("note"),
+      });
+      form.reset();
+      setMessage("Note added.");
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Unable to add note.",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <div className="crm-workspace">
+      <Link className="crm-back" href="/opportunities">
+        ← Opportunities
+      </Link>
+      <PageHeader
+        title={lead.name}
+        description={`${divisions[lead.division]} · ${lead.serviceInterest || "Service interest not provided"}`}
+      >
+        <StatusBadge>{label(lead.stage)}</StatusBadge>
+      </PageHeader>
+      <div className="crm-contact-strip">
+        {lead.email && (
+          <a href={`mailto:${lead.email}`}>
+            <Mail size={16} />
+            {lead.email}
+          </a>
+        )}
+        {lead.phone && (
+          <a href={`tel:${lead.phone}`}>
+            <Phone size={16} />
+            {lead.phone}
+          </a>
+        )}
+        <span>
+          <CalendarClock size={16} />
+          Follow-up: {dateLabel(lead.nextFollowUp)}
+        </span>
+      </div>
+      <div className="crm-detail-grid">
+        <section className="panel crm-section">
+          <h2>Opportunity details</h2>
+          <p>Keep contact information and the next step up to date.</p>
+          <LeadForm key={lead.id} lead={lead} />
+        </section>
+        <div>
+          <section className="panel crm-section">
+            <h2>Activity & notes</h2>
+            <p>A permanent record of conversations and changes.</p>
+            <form className="operation-form" onSubmit={addNote}>
+              <label>
+                Add a note
+                <textarea
+                  name="note"
+                  required
+                  maxLength={4000}
+                  placeholder="What happened, and what comes next?"
+                />
+              </label>
+              <Button variant="primary" disabled={pending}>
+                {pending ? "Adding…" : "Add note"}
+              </Button>
+              {message && <p role="status">{message}</p>}
+            </form>
+            <div className="crm-activity">
+              {activities.length ? (
+                [...activities]
+                  .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+                  .map((activity) => (
+                    <article key={activity.id}>
+                      <ActivityRecord
+                        value={activity as unknown as Record<string, unknown>}
+                        users={data.users}
+                      />
+                    </article>
+                  ))
+              ) : (
+                <p>No activity recorded yet.</p>
+              )}
+            </div>
+          </section>
+          <section className="panel crm-section">
+            <h2>Inquiry & attribution</h2>
+            <dl className="crm-facts">
+              <dt>Source</dt>
+              <dd>{label(lead.source)}</dd>
+              <dt>Created</dt>
+              <dd>{dateLabel(lead.createdAt)}</dd>
+            </dl>
+            {inquiries.length ? (
+              inquiries.map((inquiry) => (
+                <div className="crm-inquiry" key={inquiry.id}>
+                  <Evidence
+                    value={inquiry as unknown as Record<string, unknown>}
+                  />
+                </div>
+              ))
+            ) : (
+              <p>
+                This opportunity was entered manually. No website inquiry
+                evidence is attached.
+              </p>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
+function readable(value: unknown): string {
+  if (value === null || value === "") return "Not set";
+  if (typeof value === "object")
+    return Object.entries(value as Record<string, unknown>)
+      .map(
+        ([key, entry]) =>
+          `${label(key.replace(/([A-Z])/g, " $1"))}: ${readable(entry)}`,
+      )
+      .join(" · ");
+  return String(value);
+}
+function Evidence({ value }: { value: Record<string, unknown> }) {
+  return (
+    <dl className="crm-facts">
+      {Object.entries(value)
+        .filter(
+          ([key, entry]) =>
+            !["id", "leadId", "customerId"].includes(key) &&
+            entry !== null &&
+            entry !== "",
+        )
+        .map(([key, entry]) => (
+          <div key={key}>
+            <dt>{label(key.replace(/([A-Z])/g, " $1"))}</dt>
+            <dd>{readable(entry)}</dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+function ActivityRecord({
+  value,
+  users,
+}: {
+  value: Record<string, unknown>;
+  users: { id: string; name: string }[];
+}) {
+  const before = value.before as Record<string, unknown> | null;
+  const after = value.after as Record<string, unknown> | null;
+  const changed = Object.keys(after || {}).filter(
+    (key) =>
+      !["id", "version", "createdAt", "updatedAt"].includes(key) &&
+      JSON.stringify(before?.[key]) !== JSON.stringify(after?.[key]),
+  );
+  const fieldValue = (key: string, entry: unknown) =>
+    key === "ownerId"
+      ? users.find((u) => u.id === entry)?.name ||
+        (entry ? "Former workspace user" : "Unassigned")
+      : key === "division" && typeof entry === "string"
+        ? divisions[entry as keyof typeof divisions] || entry
+        : readable(entry);
+  return (
+    <>
+      <small>
+        {dateLabel(String(value.createdAt))} ·{" "}
+        {users.find((u) => u.id === value.actorId)?.name ||
+          (value.actorId ? "Workspace user" : "Website intake")}
+      </small>
+      <p className="crm-activity-summary">
+        {String(value.summary || label(String(value.eventType || "Updated")))}
+      </p>
+      {changed.length > 0 && (
+        <dl className="crm-facts">
+          {changed.map((key) => (
+            <div key={key}>
+              <dt>{label(key.replace(/([A-Z])/g, " $1"))}</dt>
+              <dd>
+                {before && (
+                  <>
+                    <span className="crm-before">
+                      {fieldValue(key, before[key])}
+                    </span>{" "}
+                    →{" "}
+                  </>
+                )}
+                {fieldValue(key, after?.[key])}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </>
+  );
+}

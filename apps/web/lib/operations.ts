@@ -89,8 +89,14 @@ export type Activity = {
   createdAt: string;
   summary: string;
 };
-export type Person = { id: string; name: string; email: string };
+export type Person = {
+  id: string;
+  name: string;
+  email: string;
+  role?: "admin" | "manager" | "member";
+};
 export type Snapshot = {
+  crm?: import("./crm").CrmSnapshot | null;
   projects: Project[];
   tasks: Task[];
   milestones: Milestone[];

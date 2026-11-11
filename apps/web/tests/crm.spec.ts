@@ -1,0 +1,139 @@
+import { randomUUID } from "node:crypto";
+import { test, expect, type Page } from "@playwright/test";
+import { signIn } from "./helpers";
+import type { CrmSnapshot } from "../lib/crm";
+
+const origin = "http://127.0.0.1:3100";
+const headers = { Origin: origin };
+async function snapshot(page: Page): Promise<{ projects: { id: string }[]; crm: CrmSnapshot }> {
+  const response = await page.request.get("/api/operations");
+  expect(response.ok()).toBe(true);
+  return response.json();
+}
+
+// These are fictional acceptance records in the disposable local fixture database.
+test("public division inquiries persist once with provenance and become actionable CRM follow-ups", async ({ page, browser }, info) => {
+  test.setTimeout(120_000);
+  const suffix = `${info.project.name}-${Date.now()}`;
+  const today = new Date().toISOString().slice(0, 10);
+  const staffContext = await browser.newContext({ baseURL: origin });
+  let projectIds: string[];
+  try {
+    const staff = await staffContext.newPage();
+    await signIn(staff);
+    projectIds = (await snapshot(staff)).projects.map(project => project.id).sort();
+  } finally { await staffContext.close(); }
+  const submitted: { name: string; division: string; submissionId: string; landingPage: string }[] = [];
+  for (const division of ["designer-pools", "concrete-coating", "design-renovation"]) {
+    const name = `Fictional ${division} ${suffix}`;
+    await page.goto(`/contact?division=${division}&utm_source=instagram&utm_medium=paid-social&utm_campaign=fictional-acceptance`);
+    await page.getByLabel("Your name", { exact: true }).fill(name);
+    await page.getByLabel("Email address", { exact: true }).fill(`fictional-${division}-${Date.now()}@example.com`);
+    await page.getByLabel("Phone number", { exact: false }).fill("512-555-0100");
+    await page.getByLabel("Tell us about your project", { exact: true }).fill("Fictional acceptance project: a family outdoor space consultation.");
+    await page.getByLabel("Service interest", { exact: true }).fill("Consultation");
+    await page.getByRole("checkbox").check();
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.url().endsWith("/api/inquiries") && r.request().method() === "POST"),
+      page.getByRole("button", { name: "Submit inquiry", exact: true }).click(),
+    ]);
+    expect(response.ok()).toBe(true);
+    const receipt = { received: true };
+    await expect(page.getByRole("status")).toContainText(/received|sent/i);
+    const payload = response.request().postDataJSON();
+    submitted.push({ name, division, submissionId: payload.submissionId, landingPage: payload.landingPage });
+    // A browser/network retry must acknowledge the same receipt, without another lead.
+    const retried = await page.request.post("/api/inquiries", { headers, data: payload });
+    expect(retried.ok()).toBe(true);
+    expect(await retried.json()).toEqual(receipt);
+    if (division === "designer-pools" && [390, 1440].includes(info.project.use.viewport!.width)) {
+      await page.screenshot({ path: `tests/screenshots/crm-public-receipt-${info.project.name}.png`, fullPage: true, animations: "disabled" });
+    }
+  }
+  await signIn(page);
+  const before = await snapshot(page);
+  expect(before.projects.map(project => project.id).sort()).toEqual(projectIds);
+  for (const inquiry of submitted) {
+    const matches = before.crm.leads.filter(lead => lead.name === inquiry.name);
+    expect(matches).toHaveLength(1);
+    const lead = matches[0];
+    expect(lead.division).toBe(inquiry.division);
+    expect(lead.source).toBe("instagram");
+    const envelopes = before.crm.inquiries.filter(item => item.leadId === lead.id);
+    expect(envelopes).toHaveLength(1);
+    expect(envelopes[0].payload).toMatchObject({
+      submissionId: inquiry.submissionId,
+      landingPage: inquiry.landingPage,
+      attribution: { utm_source: "instagram", utm_medium: "paid-social", utm_campaign: "fictional-acceptance" },
+    });
+  }
+  for (const submission of submitted) {
+    const lead = before.crm.leads.find(item => item.name === submission.name)!;
+    await page.goto("/opportunities");
+    await page.getByLabel("Search opportunities", { exact: true }).fill(lead.name);
+    await expect(page.getByRole("list", { name: "Opportunities", exact: true }).getByRole("listitem")).toHaveCount(1);
+    await page.getByRole("link", { name: lead.name, exact: true }).click();
+    await page.getByLabel("Owner", { exact: true }).selectOption({ label: "Fixture Manager" });
+    await page.getByLabel("Next follow-up", { exact: true }).fill(today);
+    await page.getByRole("button", { name: "Save changes", exact: true }).click();
+    await expect(page.getByRole("status")).toContainText("Changes saved.");
+    await page.goto("/today");
+    await expect(page.getByRole("link", { name: `Follow up today: ${lead.name}`, exact: true })).toBeVisible();
+    if (submission.division === "designer-pools" && [390, 1440].includes(info.project.use.viewport!.width)) {
+      await page.screenshot({ path: `tests/screenshots/crm-today-${info.project.name}.png`, fullPage: true, animations: "disabled" });
+    }
+    await page.getByRole("link", { name: `Follow up today: ${lead.name}`, exact: true }).click();
+    await page.getByLabel("Stage", { exact: true }).selectOption("contacted");
+    await page.getByRole("button", { name: "Save changes", exact: true }).click();
+    await expect(page.getByRole("status")).toContainText("Changes saved.");
+    await page.getByLabel("Add a note", { exact: true }).fill("Fictional follow-up: consultation requested by email.");
+    await page.getByRole("button", { name: "Add note", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Note added." })).toBeVisible();
+    await page.reload();
+    await expect(page.getByText("Fictional follow-up: consultation requested by email.", { exact: true })).toBeVisible();
+    const after = await snapshot(page);
+    expect(after.crm.leads.find(item => item.id === lead.id)).toMatchObject({ ownerId: "dev-manager", nextFollowUp: today, stage: "contacted", source: lead.source });
+    expect(after.crm.inquiries.find(item => item.leadId === lead.id)).toEqual(before.crm.inquiries.find(item => item.leadId === lead.id));
+    expect(after.crm.activities.filter(item => item.leadId === lead.id).length).toBeGreaterThan(before.crm.activities.filter(item => item.leadId === lead.id).length);
+    expect(after.projects.map(project => project.id).sort()).toEqual(projectIds);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (submission.division === "designer-pools" && [390, 1440].includes(info.project.use.viewport!.width)) {
+      await page.screenshot({ path: `tests/screenshots/crm-opportunity-${info.project.name}.png`, fullPage: true, animations: "disabled" });
+    }
+  }
+});
+
+test("CRM mutation denies members and foreign tenant records", async ({ page, browser }, info) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  const created = await page.request.post("/api/opportunities", { headers, data: {
+    name: `Fictional isolation ${info.project.name}-${randomUUID()}`,
+    email: "fictional-isolation@example.com", division: "designer-pools", details: "Fictional authorization fixture",
+  } });
+  expect(created.ok()).toBe(true);
+  const lead = await created.json();
+  for (const email of ["member@apex.local", "outsider@apex.local"]) {
+    const context = await browser.newContext({ baseURL: origin });
+    try {
+      const other = await context.newPage();
+      await signIn(other, email);
+      const mutation = await other.request.patch(`/api/opportunities/${lead.id}`, { headers, data: { version: lead.version, stage: "won" } });
+      expect(mutation.status()).toBe(email.startsWith("member") ? 403 : 404);
+      if (email.startsWith("member")) {
+        expect((await snapshot(other)).crm).toBeNull();
+        expect((await other.request.get("/api/opportunities")).status()).toBe(403);
+        await other.goto("/opportunities");
+        await expect(other.getByRole("button", { name: "Add opportunity", exact: true })).toHaveCount(0);
+        const denied = await other.request.post("/api/opportunities", { headers, data: { name: "Denied fictional lead", email: "denied@example.com", division: "designer-pools", details: "Denied" } });
+        expect(denied.status()).toBe(403);
+      } else {
+        expect((await other.request.get(`/api/opportunities/${lead.id}`)).status()).toBe(404);
+        const isolated = await snapshot(other);
+        expect(isolated.crm.leads.some(item => item.id === lead.id)).toBe(false);
+        expect(isolated.crm.activities.some(item => item.leadId === lead.id)).toBe(false);
+        expect(isolated.crm.inquiries.some(item => item.leadId === lead.id)).toBe(false);
+      }
+    } finally { await context.close(); }
+  }
+  expect((await snapshot(page)).crm.leads.find(item => item.id === lead.id)).toMatchObject({ stage: "new", version: lead.version });
+});
