@@ -74,6 +74,24 @@ describe.skipIf(!process.env.DATABASE_URL)(
         send({ ...cmd, name: "Other" }, "campaign-key"),
       ).rejects.toMatchObject({ status: 409 });
     });
+    it("retains exact artwork bytes in approved evidence and blocks invalid creative approval", async () => {
+      const command = { action: "createContent", title: "Pinned concept", division: "designer-pools", format: "static", headline: "Room for memories", caption: "An original architectural concept.", assetIds: [] };
+      const created = (await send(command)).contents.find((c) => c.title === command.title)!;
+      expect(created.creative?.available).toBe(true);
+      expect(created.creative?.svgs[0]).toContain("Concept illustration");
+      await send({ action: "submitContent", id: created.id, version: 1 });
+      const approved = await send({ action: "approveContent", id: created.id, version: 2 });
+      const revision = approved.revisions.find((r) => r.contentId === created.id)!;
+      const approval = approved.approvals.find((a) => a.contentId === created.id)!;
+      expect(approval.contentHash).toBe(revision.contentHash);
+      expect(revision.payload.creative).toEqual(created.creative);
+      await send({ ...command, title: "An unrelated story", headline: "Another direction" });
+      expect((await getMarketingSnapshot(db, ctx)).contents.find((c) => c.id === created.id)?.creative).toEqual(created.creative);
+      const invalid = (await send({ ...command, title: "Long draft", caption: "C".repeat(1201) })).contents.find((c) => c.title === "Long draft")!;
+      expect(invalid.creative?.available).toBe(false);
+      await send({ action: "submitContent", id: invalid.id, version: 1 });
+      await expect(send({ action: "approveContent", id: invalid.id, version: 2 })).rejects.toMatchObject({ status: 400 });
+    });
     it("blocks unconsented assets and enforces tenant, revision, approval, and concurrency boundaries", async () => {
       const unconsented = (
         await send({
