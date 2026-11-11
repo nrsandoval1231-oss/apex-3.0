@@ -69,7 +69,7 @@ try {
     // A baseline-only run verifies CRM; integrated runs verify every new evidence table.
     if (!(await catalog(pools[0])).some((row) => row.kind === "column" && row.name === table)) continue;
     assert(triggers.some((row) => row.name === table), `Immutable ${table} trigger missing`);
-    await assert.rejects(pools[0].query(`UPDATE ${table} SET id = id`), /immutable/i);
+    await assert.rejects(pools[0].query(`UPDATE ${table} SET tenant_id = tenant_id`), /immutable/i);
     await assert.rejects(pools[0].query(`DELETE FROM ${table}`), /immutable/i);
     await assert.rejects(pools[0].query(`TRUNCATE ${table} CASCADE`), /immutable/i);
   }
