@@ -11,6 +11,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 // Destructive operations are limited to two new, randomly named local databases.
 const connection = new URL(process.env.DATABASE_URL ?? "postgres://invalid");
 assert(process.env.APEX_ALLOW_DEV_FIXTURES === "1", "Opt into disposable local databases");
+assert(["postgres:", "postgresql:"].includes(connection.protocol) && !connection.search, "Use a PostgreSQL URL without driver query overrides");
 assert(["127.0.0.1", "localhost", "[::1]"].includes(connection.hostname), "Migration checks are local only");
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const base = process.env.APEX_MIGRATION_BASE ?? "5bb1998f758391716ad939917810eb643cbbbd38";
