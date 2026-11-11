@@ -1,6 +1,6 @@
 import { chromium, expect, type Page } from "@playwright/test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { signIn } from "./helpers";
@@ -77,6 +77,54 @@ async function main() {
     await call(page, "/api/marketing", "GET", undefined, 401);
     await call(page, "/api/designs", "GET", undefined, 401);
     await signIn(page);
+
+    // Optional: use the same LOCAL HMAC secret configured on this app process.
+    // The fixture tenant must have no unrelated queued jobs; never consume one.
+    const automationSecret = process.env.APEX_AUTOMATION_HMAC_SECRET;
+    if (automationSecret) {
+      assert(automationSecret.length >= 32, "Automation fixture secret must have at least 32 characters");
+      async function automate<T>(data: Record<string, unknown>, status = 200, invalidSignature = false): Promise<T> {
+        const body = JSON.stringify(data);
+        const timestamp = String(Date.now());
+        const signature = createHmac("sha256", automationSecret!).update(`${timestamp}.${body}`).digest("hex");
+        const response = await page.request.post("/api/automation/jobs", {
+          headers: { "Content-Type": "application/json", "X-APEX-Timestamp": timestamp, "X-APEX-Signature": invalidSignature ? "0".repeat(64) : signature },
+          data: body,
+        });
+        const result: unknown = await response.json();
+        assert.equal(response.status(), status, `Automation ${String(data.action)}: ${JSON.stringify(result)}`);
+        return result as T;
+      }
+      type JobReceipt = { job: { id: string; kind: string; status: string }; duplicate: boolean };
+      await automate({ action: "claim", workerId: "release-invalid-signature" }, 401, true);
+      await automate({ action: "claim", workerId: "release-forged-tenant", tenantId: randomUUID() }, 400);
+      await automate({ action: "enqueue", idempotencyKey: randomUUID(), kind: "meta_publish", payload: {} }, 400);
+      const enqueue = { action: "enqueue", idempotencyKey: randomUUID(), kind: "weekly_planning", payload: { fixture: suffix, publish: false } };
+      const queued = await automate<JobReceipt>(enqueue);
+      assert.equal(queued.duplicate, false);
+      assert.equal(queued.job.status, "queued");
+      const queueReplay = await automate<JobReceipt>(enqueue);
+      assert.equal(queueReplay.duplicate, true);
+      assert.equal(queueReplay.job.id, queued.job.id);
+      await automate({ ...enqueue, payload: { fixture: suffix, publish: false, changed: true } }, 409);
+      const claimed = await automate<{ job: { id: string; kind: string; lease_token: string } | null }>({ action: "claim", workerId: `release-${suffix}` });
+      assert(claimed.job, "Created weekly planning fixture is claimable");
+      assert.equal(claimed.job.id, queued.job.id, "Automation fixture tenant must have no unrelated queued jobs");
+      assert.equal(claimed.job.kind, "weekly_planning");
+      const receipt = { action: "complete", jobId: queued.job.id, leaseToken: claimed.job.lease_token, outcome: "succeeded", result: { fixture: suffix, published: false } };
+      await automate({ ...receipt, leaseToken: randomUUID() }, 409);
+      const completed = await automate<JobReceipt>(receipt);
+      assert.equal(completed.job.status, "succeeded");
+      assert.equal(completed.duplicate, false);
+      assert.equal((await automate<JobReceipt>(receipt)).duplicate, true);
+      await automate({ ...receipt, result: { fixture: suffix, changed: true } }, 409);
+      const persistedReceipt = await automate<JobReceipt>(enqueue);
+      assert.equal(persistedReceipt.job.id, queued.job.id);
+      assert.equal(persistedReceipt.job.status, "succeeded");
+      console.log("Automation smoke PASS: real signed local HTTP enqueue/replay/claim/lease/complete/receipt persistence; forged tenant, invalid signature and meta_publish refused. No external connectivity exercised.");
+    } else {
+      console.log("Automation smoke SKIPPED: APEX_AUTOMATION_HMAC_SECRET absent; no signed automation connectivity claimed.");
+    }
 
     // Public intake must reach the same persisted opportunity used by Design Studio.
     const inquiryName = `Fictional release customer ${suffix}`;
