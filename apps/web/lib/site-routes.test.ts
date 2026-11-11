@@ -18,6 +18,8 @@ describe("public and operations route boundaries", () => {
       "/marketing-studio",
       "/marketing-studio/calendar",
       "/design-studio",
+      "/proposal-studio",
+      "/proposal-studio/missing",
     ]) {
       expect(isOperationsPath(path), path).toBe(true);
     }
@@ -36,6 +38,8 @@ describe("public and operations route boundaries", () => {
       "/calendarical",
       "/opportunities-public",
       "/marketing-studio-old",
+      "/proposal-review/private-token",
+      "/proposal-studio-public",
     ]) {
       expect(isOperationsPath(path), String(path)).toBe(false);
     }
