@@ -24,7 +24,7 @@ test("marketing studio persists campaign creative through review and schedule", 
   await contentRow.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByLabel("Headline").fill("A considered place to come home to");
   await page.getByRole("button", { name: "Save revision" }).click();
-  await expect(page.getByText("A considered place to come home to")).toBeVisible();
+  await expect(contentRow.getByText("A considered place to come home to", { exact: true })).toBeVisible();
 
   await contentRow.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(contentRow.getByText("in review", { exact: true })).toBeVisible();
