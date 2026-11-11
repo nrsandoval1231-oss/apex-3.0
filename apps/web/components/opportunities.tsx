@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { useForm } from "react-hook-form";
 import {
   ArrowUpRight,
   Plus,
@@ -15,6 +16,7 @@ import {
   divisionLabels as divisions,
   stages,
   qualifications,
+  leadInput,
   type Lead,
 } from "../lib/crm";
 import "./opportunities.css";
@@ -355,6 +357,27 @@ export function OpportunitiesView() {
   );
 }
 
+type LeadFields = Omit<Lead, "id" | "createdAt" | "updatedAt" | "version">;
+type LeadFormValues = {
+  [Key in keyof LeadFields]: NonNullable<LeadFields[Key]>;
+};
+function leadDefaults(lead?: Lead): LeadFormValues {
+  return {
+    name: lead?.name ?? "",
+    email: lead?.email ?? "",
+    phone: lead?.phone ?? "",
+    division: lead?.division ?? "designer-pools",
+    serviceInterest: lead?.serviceInterest ?? "",
+    details: lead?.details ?? "",
+    source: lead?.source ?? "manual",
+    stage: lead?.stage ?? "new",
+    qualification: lead?.qualification ?? "unreviewed",
+    customerId: lead?.customerId ?? "",
+    ownerId: lead?.ownerId ?? "",
+    nextFollowUp: lead?.nextFollowUp ?? "",
+    consultationDate: lead?.consultationDate ?? "",
+  };
+}
 function LeadForm({ lead, onClose }: { lead?: Lead; onClose?: () => void }) {
   const { data, mutate } = useOperations();
   const [pending, setPending] = useState(false);
@@ -362,31 +385,63 @@ function LeadForm({ lead, onClose }: { lead?: Lead; onClose?: () => void }) {
   const [baseline, setBaseline] = useState(lead);
   const [saveFailed, setSaveFailed] = useState(false);
   const stale = Boolean(lead && baseline && lead.version !== baseline.version);
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    clearErrors,
+    formState: { dirtyFields },
+  } = useForm<LeadFormValues>({ defaultValues: leadDefaults(lead) });
+  async function submit(draft: LeadFormValues) {
     if (stale) {
       setMessage(
         "This opportunity has changed. Reload the latest details before saving.",
       );
       return;
     }
-    const form = event.currentTarget;
-    const fields = new FormData(form);
-    const values: Record<string, unknown> = Object.fromEntries(
-      fields.entries(),
-    );
-    for (const key of [
-      "customerId",
-      "ownerId",
-      "nextFollowUp",
-      "consultationDate",
-    ])
-      if (values[key] === "") values[key] = null;
-    if (baseline) {
-      for (const key of Object.keys(values))
-        if (values[key] === baseline[key as keyof Lead]) delete values[key];
-      values.version = baseline.version;
+    clearErrors();
+    const parsed = leadInput.safeParse({
+      ...draft,
+      customerId: draft.customerId || null,
+      ownerId: draft.ownerId || null,
+      nextFollowUp: draft.nextFollowUp || null,
+      consultationDate: draft.consultationDate || null,
+    });
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const field = issue?.path[0] as keyof LeadFormValues | undefined;
+      if (field)
+        setError(
+          field,
+          { type: "validate", message: issue.message },
+          { shouldFocus: true },
+        );
+      setSaveFailed(true);
+      setMessage(
+        parsed.error.issues
+          .map(
+            (entry) =>
+              `${label(String(entry.path[0] || "Opportunity"))}: ${entry.message}`,
+          )
+          .join(". "),
+      );
+      return;
     }
+    const changes = baseline
+      ? Object.fromEntries(
+          Object.entries(parsed.data).filter(
+            ([key]) => dirtyFields[key as keyof LeadFormValues],
+          ),
+        )
+      : parsed.data;
+    if (baseline && !Object.keys(changes).length) {
+      setMessage("No changes to save.");
+      return;
+    }
+    const values = baseline
+      ? { ...changes, version: baseline.version }
+      : parsed.data;
     setPending(true);
     setMessage("");
     setSaveFailed(false);
@@ -396,14 +451,16 @@ function LeadForm({ lead, onClose }: { lead?: Lead; onClose?: () => void }) {
         lead ? "PATCH" : "POST",
         values,
       )) as { version?: number };
-      if (baseline)
-        setBaseline({
+      if (baseline) {
+        const updated = {
           ...baseline,
-          ...values,
+          ...changes,
           version: saved.version ?? baseline.version + 1,
-        } as Lead);
+        } as Lead;
+        setBaseline(updated);
+        reset(leadDefaults(updated));
+      } else reset(leadDefaults());
       setMessage(lead ? "Changes saved." : "Opportunity created.");
-      if (!lead) form.reset();
       onClose?.();
     } catch (error) {
       setSaveFailed(true);
@@ -427,7 +484,9 @@ function LeadForm({ lead, onClose }: { lead?: Lead; onClose?: () => void }) {
               type="button"
               onClick={() => {
                 setBaseline(lead);
+                reset(leadDefaults(lead));
                 setMessage("");
+                setSaveFailed(false);
               }}
             >
               Reload latest details
@@ -435,11 +494,7 @@ function LeadForm({ lead, onClose }: { lead?: Lead; onClose?: () => void }) {
           </div>
         )}
       </div>
-      <form
-        key={baseline?.version || "new"}
-        className="operation-form crm-form"
-        onSubmit={submit}
-      >
+      <form className="operation-form crm-form" onSubmit={handleSubmit(submit)}>
         <fieldset
           className="operation-form crm-pending-fields"
           disabled={pending}
@@ -447,38 +502,24 @@ function LeadForm({ lead, onClose }: { lead?: Lead; onClose?: () => void }) {
           <div className="form-grid">
             <label>
               Name
-              <input
-                name="name"
-                required
-                maxLength={200}
-                defaultValue={baseline?.name}
-              />
+              <input {...register("name")} required maxLength={200} />
             </label>
             <label>
               Email
               <input
-                name="email"
+                {...register("email")}
                 type="email"
                 required
                 maxLength={254}
-                defaultValue={baseline?.email}
               />
             </label>
             <label>
               Phone
-              <input
-                name="phone"
-                type="tel"
-                maxLength={35}
-                defaultValue={baseline?.phone}
-              />
+              <input {...register("phone")} type="tel" maxLength={35} />
             </label>
             <label>
               Division
-              <select
-                name="division"
-                defaultValue={baseline?.division || "designer-pools"}
-              >
+              <select {...register("division")}>
                 {Object.entries(divisions).map(([value, title]) => (
                   <option key={value} value={value}>
                     {title}
@@ -490,43 +531,31 @@ function LeadForm({ lead, onClose }: { lead?: Lead; onClose?: () => void }) {
           <label>
             Service interest
             <input
-              name="serviceInterest"
+              {...register("serviceInterest")}
               maxLength={200}
-              defaultValue={baseline?.serviceInterest}
               placeholder="e.g. New pool and outdoor living"
             />
           </label>
           <label>
             Inquiry details
-            <textarea
-              name="details"
-              required
-              maxLength={4000}
-              defaultValue={baseline?.details}
-            />
+            <textarea {...register("details")} required maxLength={4000} />
           </label>
           <div className="form-grid">
             <label>
               Stage
-              <select name="stage" defaultValue={baseline?.stage || "new"}>
+              <select {...register("stage")}>
                 <Options values={stages} />
               </select>
             </label>
             <label>
               Qualification
-              <select
-                name="qualification"
-                defaultValue={baseline?.qualification || "unreviewed"}
-              >
+              <select {...register("qualification")}>
                 <Options values={qualifications} />
               </select>
             </label>
             <label>
               Customer
-              <select
-                name="customerId"
-                defaultValue={baseline?.customerId || ""}
-              >
+              <select {...register("customerId")}>
                 <option value="">Not linked to a customer</option>
                 {data?.customers.map((customer) => (
                   <option value={customer.id} key={customer.id}>
@@ -537,7 +566,7 @@ function LeadForm({ lead, onClose }: { lead?: Lead; onClose?: () => void }) {
             </label>
             <label>
               Owner
-              <select name="ownerId" defaultValue={baseline?.ownerId || ""}>
+              <select {...register("ownerId")}>
                 <option value="">Unassigned</option>
                 {data?.users
                   .filter((u) => u.role !== "member")
@@ -550,29 +579,16 @@ function LeadForm({ lead, onClose }: { lead?: Lead; onClose?: () => void }) {
             </label>
             <label>
               Next follow-up
-              <input
-                type="date"
-                name="nextFollowUp"
-                defaultValue={baseline?.nextFollowUp || ""}
-              />
+              <input type="date" {...register("nextFollowUp")} />
             </label>
             <label>
               Consultation date
-              <input
-                type="date"
-                name="consultationDate"
-                defaultValue={baseline?.consultationDate || ""}
-              />
+              <input type="date" {...register("consultationDate")} />
             </label>
             {!lead && (
               <label>
                 Source
-                <input
-                  name="source"
-                  defaultValue="manual"
-                  maxLength={100}
-                  required
-                />
+                <input {...register("source")} maxLength={100} required />
               </label>
             )}
           </div>

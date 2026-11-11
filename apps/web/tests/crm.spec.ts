@@ -472,3 +472,87 @@ test("pending opportunity saves and notes preserve edits by disabling their subm
   ).toHaveValue("Second fictional detail edit after the save");
   await expect(page.getByText(note, { exact: true })).toHaveCount(1);
 });
+
+test("stale opportunity edits preserve the draft until an explicit reload", async ({
+  page,
+}, info) => {
+  await signIn(page);
+  const name = `Fictional stale editor ${info.project.name}-${randomUUID()}`;
+  const created = await page.request.post("/api/opportunities", {
+    headers,
+    data: {
+      name,
+      email: "stale-editor@example.com",
+      division: "designer-pools",
+      details: "Original fictional detail",
+      source: "instagram",
+    },
+  });
+  expect(created.ok()).toBe(true);
+  const { id, version } = await created.json();
+  await page.goto(`/opportunities/${id}`);
+  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  const details = page.getByRole("textbox", {
+    name: "Inquiry details",
+    exact: true,
+  });
+  await details.fill("Unsaved local fictional draft");
+  // Another editor commits while this form retains its original baseline.
+  const concurrent = await page.request.patch(`/api/opportunities/${id}`, {
+    headers,
+    data: { version, details: "Coworker fictional detail" },
+  });
+  expect(concurrent.ok()).toBe(true);
+  const [conflict] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/opportunities/${id}`) &&
+        response.request().method() === "PATCH",
+    ),
+    page.getByRole("button", { name: "Save changes", exact: true }).click(),
+  ]);
+  expect(conflict.status()).toBe(409);
+  await expect(details).toHaveValue("Unsaved local fictional draft");
+  // Refreshing the snapshot exposes the conflict without discarding the draft.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(
+    page.getByText("This opportunity changed since you opened it.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await expect(details).toHaveValue("Unsaved local fictional draft");
+  await expect(
+    page.getByRole("button", { name: "Save changes", exact: true }),
+  ).toBeDisabled();
+  await page
+    .getByRole("button", { name: "Reload latest details", exact: true })
+    .first()
+    .click();
+  await expect(details).toHaveValue("Coworker fictional detail");
+  await page.getByLabel("Email", { exact: true }).fill("CHANGED@example.com");
+  const [saved] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/opportunities/${id}`) &&
+        response.request().method() === "PATCH",
+    ),
+    page.getByRole("button", { name: "Save changes", exact: true }).click(),
+  ]);
+  expect(saved.ok()).toBe(true);
+  expect(saved.request().postDataJSON()).toEqual({
+    email: "changed@example.com",
+    version: version + 1,
+  });
+  await expect(page.getByRole("status")).toContainText("Changes saved.");
+  await expect(page.getByLabel("Email", { exact: true })).toHaveValue(
+    "changed@example.com",
+  );
+  const final = (await snapshot(page)).crm.leads.find(
+    (lead) => lead.id === id,
+  )!;
+  expect(final).toMatchObject({
+    email: "changed@example.com",
+    details: "Coworker fictional detail",
+    source: "instagram",
+  });
+});
