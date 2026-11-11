@@ -157,7 +157,7 @@ async function main() {
     await page.reload();
     await page.getByRole("button", { name: /Create content/ }).click();
     await page.getByLabel("Content title", { exact: true }).fill(title);
-    await page.getByLabel("Campaign", { exact: true }).selectOption(campaign.id);
+    await page.getByLabel("Campaign").selectOption(campaign.id);
     await page.getByLabel("Creative topic", { exact: true }).fill("Fictional poolside relaxation");
     await page.getByRole("button", { name: "Generate concept copy", exact: true }).click();
     await expect(page.getByLabel("Headline", { exact: true })).not.toHaveValue("");
@@ -229,7 +229,7 @@ async function main() {
     assert(contentEvents.every((event) => !/publish|deliver/i.test(event.eventType)), "Workflow recorded no publication or delivery");
 
     await page.goto("/design-studio");
-    await page.getByLabel("Existing opportunity", { exact: true }).selectOption(opportunity.id);
+    await page.getByLabel("Existing opportunity").selectOption(opportunity.id);
     await page.getByLabel("Design title", { exact: true }).fill(designTitle);
     await page.getByLabel("Description", { exact: true }).fill("Initial concept from a fictional customer brief.");
     await page.getByLabel("Source reference", { exact: true }).fill("Disposable release brief version one");
@@ -295,6 +295,10 @@ async function main() {
     assert.deepEqual(pageErrors, []);
     assert.deepEqual(externalRequests, [], "Browser made no external network requests");
     console.log(`Integrated release smoke PASS: real signed sessions/API/UI; inquiry→opportunity→sourced design history; campaign/assets/creative→exact-revision approval→internal schedule/cancel; persisted reloads; stale409; idempotency; member/tenant denial; no published state/events or browser external requests. Four screenshots: ${screenshots}`);
+  } catch (error) {
+    console.error("Release smoke diagnostics:", { url: page.url(), pageErrors, externalRequests });
+    await page.screenshot({ path: join(screenshots, "failure.png"), fullPage: true, animations: "disabled" }).catch(() => undefined);
+    throw error;
   } finally { await browser.close(); }
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });
