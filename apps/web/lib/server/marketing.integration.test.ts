@@ -92,6 +92,15 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await send({ action: "submitContent", id: invalid.id, version: 1 });
       await expect(send({ action: "approveContent", id: invalid.id, version: 2 })).rejects.toMatchObject({ status: 400 });
     });
+    it("requires retained artwork when scheduling an older approved revision", async () => {
+      const id = crypto.randomUUID(), revisionId = crypto.randomUUID(), contentHash = "a".repeat(64);
+      await db.transaction(async (tx) => {
+        await tx.insert(m.marketingContents).values({ id, tenantId, title: "Legacy draft", division: "designer-pools", format: "static", caption: "Recorded before artwork pinning", headline: "Legacy concept", status: "approved", version: 1, currentRevisionId: revisionId, createdBy: userId });
+        await tx.insert(m.marketingRevisions).values({ id: revisionId, tenantId, contentId: id, version: 1, payload: { title: "Legacy draft" }, contentHash, assetHashes: {}, createdBy: userId });
+        await tx.insert(m.marketingApprovals).values({ id: crypto.randomUUID(), tenantId, contentId: id, revisionId, contentHash, assetHashes: {}, actorId: userId, decision: "approved" });
+      });
+      await expect(send({ action: "scheduleContent", id, version: 1, scheduledAt: new Date(Date.now() + 86400000).toISOString(), channel: "instagram" })).rejects.toMatchObject({ status: 409 });
+    });
     it("blocks unconsented assets and enforces tenant, revision, approval, and concurrency boundaries", async () => {
       const unconsented = (
         await send({
