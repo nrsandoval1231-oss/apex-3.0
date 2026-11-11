@@ -12,7 +12,9 @@ if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
 if (process.env.NODE_ENV === "production")
   throw new Error("Development fixtures are prohibited in production");
 const url = new URL(process.env.DATABASE_URL);
-if (!["localhost", "127.0.0.1", "::1"].includes(url.hostname))
+if (!["postgres:", "postgresql:"].includes(url.protocol) || url.search)
+  throw new Error("Fixtures require a PostgreSQL URL without driver query overrides");
+if (!["localhost", "127.0.0.1", "::1", "[::1]"].includes(url.hostname))
   throw new Error("Fixtures require a loopback PostgreSQL database");
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const db = drizzle(pool);
