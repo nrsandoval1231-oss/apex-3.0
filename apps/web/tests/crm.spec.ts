@@ -96,6 +96,7 @@ test("public division inquiries persist once with provenance and become actionab
       await page.evaluate(() => {
         if (document.activeElement instanceof HTMLElement)
           document.activeElement.blur();
+        window.scrollTo({ top: 0, behavior: "instant" });
       });
       await page.screenshot({
         path: `tests/screenshots/crm-public-receipt-${info.project.name}.png`,
@@ -135,7 +136,19 @@ test("public division inquiries persist once with provenance and become actionab
     const lead = before.crm.leads.find(
       (item) => item.name === submission.name,
     )!;
-    await page.goto("/opportunities");
+    const navigation = page.getByRole("navigation", {
+      name:
+        info.project.use.viewport!.width <= 1000
+          ? "Mobile primary navigation"
+          : "Primary navigation",
+      exact: true,
+    });
+    await navigation
+      .getByRole("link", { name: "Opportunities", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Opportunities", exact: true }),
+    ).toBeVisible();
     if (
       submission.division === "designer-pools" &&
       [390, 1440].includes(info.project.use.viewport!.width)
@@ -149,6 +162,7 @@ test("public division inquiries persist once with provenance and become actionab
       await page.evaluate(() => {
         if (document.activeElement instanceof HTMLElement)
           document.activeElement.blur();
+        window.scrollTo({ top: 0, behavior: "instant" });
       });
       await page.screenshot({
         path: `tests/screenshots/crm-opportunities-${info.project.name}.png`,
@@ -196,6 +210,7 @@ test("public division inquiries persist once with provenance and become actionab
       await page.evaluate(() => {
         if (document.activeElement instanceof HTMLElement)
           document.activeElement.blur();
+        window.scrollTo({ top: 0, behavior: "instant" });
       });
       await page.screenshot({
         path: `tests/screenshots/crm-today-${info.project.name}.png`,
@@ -256,6 +271,7 @@ test("public division inquiries persist once with provenance and become actionab
       await page.evaluate(() => {
         if (document.activeElement instanceof HTMLElement)
           document.activeElement.blur();
+        window.scrollTo({ top: 0, behavior: "instant" });
       });
       await page.screenshot({
         path: `tests/screenshots/crm-opportunity-${info.project.name}.png`,
@@ -298,6 +314,11 @@ test("CRM mutation denies members and foreign tenant records", async ({
         expect((await other.request.get("/api/opportunities")).status()).toBe(
           403,
         );
+        await expect(
+          other
+            .getByRole("navigation")
+            .getByRole("link", { name: "Opportunities", exact: true }),
+        ).toHaveCount(0);
         await other.goto("/opportunities");
         await expect(
           other.getByRole("button", { name: "Add opportunity", exact: true }),

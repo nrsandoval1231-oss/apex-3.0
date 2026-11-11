@@ -18,8 +18,9 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useOperations, WorkspaceGate } from "./operations-provider";
 import { BrandLogo } from "./brand-logo";
-const destinations = [
+const workspaceDestinations = [
   { label: "Today", href: "/today", icon: LayoutDashboard },
+  { label: "Opportunities", href: "/opportunities", icon: Users },
   { label: "Tasks", href: "/tasks", icon: ListChecks },
   { label: "Projects", href: "/projects", icon: FolderKanban },
   { label: "Calendar", href: "/calendar", icon: CalendarDays },
@@ -28,6 +29,17 @@ const destinations = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { data, refresh, clearSession } = useOperations();
+  const destinations = workspaceDestinations.filter(
+    (item) =>
+      item.href !== "/opportunities" ||
+      data?.role === "admin" ||
+      data?.role === "manager",
+  );
+  // Keep five mobile destinations; Tasks remains in the top bar and mobile menu.
+  const mobileDestinations =
+    destinations.length > 5
+      ? destinations.filter((item) => item.href !== "/tasks")
+      : destinations;
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [navOpen, setNavOpen] = useState(false);
@@ -252,7 +264,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <WorkspaceGate>{children}</WorkspaceGate>
       </main>
       <nav className="bottom-nav" aria-label="Mobile primary navigation">
-        {destinations.map((item) => {
+        {mobileDestinations.map((item) => {
           const Icon = item.icon;
           return (
             <Link
