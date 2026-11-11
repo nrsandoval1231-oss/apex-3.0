@@ -37,6 +37,10 @@ describe("CRM validation", () => {
         .success,
     ).toBe(false);
     expect(leadUpdateInput.safeParse({ stage: "won" }).success).toBe(false);
+    expect(
+      leadUpdateInput.safeParse({ version: 1, nextFollowUp: "0000-01-01" })
+        .success,
+    ).toBe(false);
     expect(leadUpdateInput.parse({ version: 1, note: " Staff note " })).toEqual(
       { version: 1, note: "Staff note" },
     );
