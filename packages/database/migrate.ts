@@ -9,7 +9,11 @@ try {
   await migrate(drizzle(pool), {
     migrationsFolder: fileURLToPath(new URL("./migrations", import.meta.url)),
   });
-  console.log("PostgreSQL migrations applied");
+  await migrate(drizzle(pool), {
+    migrationsFolder: fileURLToPath(new URL("./proposal-migrations", import.meta.url)),
+    migrationsTable: "__drizzle_proposal_migrations",
+  });
+  console.log("PostgreSQL core and proposal migrations applied");
 } finally {
   await pool.end();
 }
