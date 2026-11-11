@@ -117,11 +117,12 @@ export async function renderProposalPdf(
       color: ivory,
     });
     wash(pageWidth - 30, pageHeight - 60, 220, 210, 0.08);
+    page.drawRectangle({ x: margin - 6, y: pageHeight - 94, width: 165, height: 153 * logo.height / logo.width + 12, color: ink });
     page.drawImage(logoImage, {
       x: margin,
       y: pageHeight - 88,
       width: 153,
-      height: (153 * 92) / 286,
+      height: (153 * logo.height) / logo.width,
     });
     drawText(
       `PRIVATE PROPOSAL · V${document.version}`,
