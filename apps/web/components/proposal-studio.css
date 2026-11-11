@@ -1,0 +1,456 @@
+.proposal-studio {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+  color: var(--ink);
+}
+.proposal-studio-intro {
+  margin: 24px 0;
+  padding: 28px;
+  background: linear-gradient(120deg, #f5f3e9, #eaf2ee);
+  border: 1px solid #d9d9d9;
+  border-radius: 12px;
+  color: #2b2b2b;
+}
+.proposal-eyebrow {
+  margin: 0 0 10px;
+  font:
+    600 11px Montserrat,
+    sans-serif;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: #078ccc;
+}
+.proposal-studio-intro h2,
+.proposal-design-launch h2 {
+  font-weight: 500;
+  font-size: clamp(21px, 3vw, 32px);
+  margin: 0 0 12px;
+}
+.proposal-studio-intro > p:last-child {
+  max-width: 750px;
+  margin-bottom: 0;
+  line-height: 1.7;
+}
+.proposal-edit-lock {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.proposal-controls,
+.proposal-library,
+.proposal-inspection {
+  padding: 24px;
+  margin: 20px 0;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.proposal-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 0.7fr);
+  gap: 24px;
+}
+.proposal-controls h2,
+.proposal-library h2,
+.proposal-inspection h2 {
+  margin: 0 0 14px;
+  font-size: 19px;
+}
+.proposal-studio label,
+.proposal-design-launch label,
+.proposal-customer-response label,
+.proposal-share-receipt label {
+  display: grid;
+  gap: 7px;
+  margin: 10px 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.proposal-studio input,
+.proposal-studio select,
+.proposal-studio textarea,
+.proposal-design-launch select,
+.proposal-customer-response textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--rule-bright);
+  border-radius: 7px;
+  padding: 11px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font:
+    400 13px "Open Sans",
+    sans-serif;
+}
+.proposal-studio textarea,
+.proposal-customer-response textarea {
+  resize: vertical;
+}
+.proposal-generation-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-self: center;
+}
+.proposal-generation-actions p,
+.proposal-manual p,
+.proposal-controls p,
+.proposal-inspection p {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+.proposal-manual {
+  grid-column: 1/-1;
+  border-top: 1px solid var(--rule);
+  padding-top: 16px;
+}
+.proposal-manual summary,
+.proposal-readiness summary,
+.proposal-audit summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+}
+.proposal-records {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+}
+.proposal-records button {
+  display: grid;
+  gap: 7px;
+  padding: 15px;
+  text-align: left;
+  border: 1px solid var(--rule-bright);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--ink);
+  cursor: pointer;
+}
+.proposal-records button.active {
+  border-color: #078ccc;
+}
+.proposal-records button span {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.proposal-version-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  align-items: start;
+}
+.proposal-version-heading label {
+  min-width: 200px;
+  margin-top: 0;
+}
+.proposal-readiness {
+  border: 1px solid var(--rule);
+  padding: 16px;
+  border-radius: 8px;
+  margin: 16px 0;
+}
+.proposal-readiness ul {
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ink-2);
+}
+.proposal-review-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.proposal-review-actions a:not(.button) {
+  color: #57b8e4;
+  font-size: 13px;
+}
+.proposal-review-actions label {
+  flex: 1 1 220px;
+  max-width: 300px;
+}
+.proposal-preview {
+  display: block;
+  width: 100%;
+  height: 1050px;
+  border: 1px solid #d9d9d9;
+  border-radius: 8px;
+  background: #f5f3e9;
+  margin-top: 24px;
+}
+.proposal-hash {
+  overflow-wrap: anywhere;
+  font-size: 11px !important;
+  font-family: monospace;
+}
+.proposal-audit {
+  margin-top: 22px;
+}
+.proposal-audit li {
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--ink-2);
+}
+.proposal-error,
+.proposal-notice {
+  padding: 14px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.proposal-error {
+  border: 1px solid #be6565;
+  background: #482f30;
+  color: #ffdddd;
+}
+.proposal-notice {
+  border: 1px solid #568d9f;
+  background: #203f4b;
+  color: #ddf1f6 !important;
+}
+.proposal-share-receipt {
+  padding: 18px;
+  border: 1px solid #078ccc;
+  border-radius: 8px;
+}
+.proposal-launch-action {
+  display: grid;
+  gap: 7px;
+}
+.proposal-launch-action p {
+  max-width: 340px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+.proposal-design-launch {
+  max-width: 1232px;
+  margin: 0 auto 32px;
+  padding: 24px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--panel);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: center;
+  color: var(--ink);
+}
+.proposal-design-launch > div:first-child {
+  flex: 1 1 100%;
+}
+.proposal-design-launch p {
+  line-height: 1.6;
+  font-size: 13px;
+}
+.proposal-design-launch label {
+  flex: 1 1 300px;
+}
+.proposal-design-launch > a {
+  font-size: 13px;
+  color: #57b8e4;
+}
+.proposal-customer {
+  min-height: 100vh;
+  background: #f6f3e9;
+  color: #2b2b2b;
+  padding: 28px max(20px, calc((100vw - 1160px) / 2));
+  font-family: "Open Sans", sans-serif;
+}
+.proposal-customer-header {
+  display: flex;
+  gap: 28px;
+  align-items: center;
+  padding: 14px 0 28px;
+  border-bottom: 1px solid #c9c7bd;
+}
+.proposal-customer-logo {
+  width: 214px;
+  height: auto;
+  flex: 0 0 auto;
+}
+.proposal-customer-header span {
+  color: #6b6b6b;
+  font-size: 13px;
+}
+.proposal-customer-intro {
+  padding: 56px 0 32px;
+  max-width: 840px;
+}
+.proposal-customer h1,
+.proposal-customer h2,
+.proposal-customer h3 {
+  font-family: Montserrat, sans-serif;
+  color: #2b2b2b;
+}
+.proposal-customer h1 {
+  font-size: clamp(30px, 4vw, 48px);
+  font-weight: 500;
+  line-height: 1.2;
+  margin: 14px 0 24px;
+}
+.proposal-customer h2 {
+  font-weight: 500;
+  font-size: 25px;
+  margin: 8px 0 20px;
+}
+.proposal-customer p {
+  line-height: 1.8;
+  color: #565656;
+  font-size: 14px;
+}
+.proposal-customer-preview {
+  margin: 0;
+  height: 1100px;
+  box-shadow: 0 12px 40px #2b2b2b10;
+}
+.proposal-customer-materials,
+.proposal-customer-response,
+.proposal-comparison,
+.proposal-customer-history {
+  margin: 40px 0;
+  padding: 30px;
+  border: 1px solid #d0cfc5;
+  border-radius: 8px;
+  background: #fffdf7;
+}
+.proposal-materials,
+.proposal-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 20px;
+}
+.proposal-materials article {
+  border-top: 2px solid #a6d0d0;
+  padding-top: 14px;
+}
+.proposal-materials h3,
+.proposal-compare-grid h3 {
+  font-size: 16px;
+}
+.proposal-materials small {
+  color: #6b6b6b;
+  overflow-wrap: anywhere;
+}
+.proposal-customer-response textarea {
+  background: #fff;
+  color: #2b2b2b;
+  border-color: #b9b7ad;
+}
+.proposal-customer .button {
+  background: #f5f5f5;
+  color: #2b2b2b;
+  border: 1px solid #b0b0ab;
+}
+.proposal-customer .button-primary {
+  background: #078ccc;
+  color: #fff;
+  border-color: #078ccc;
+}
+.proposal-customer .proposal-acknowledgment {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  font-weight: 400;
+  line-height: 1.7;
+}
+.proposal-acknowledgment input {
+  margin-top: 5px;
+  accent-color: #078ccc;
+  width: 18px;
+  height: 18px;
+}
+.proposal-contract-note {
+  font-size: 12px !important;
+}
+.proposal-customer-history ol {
+  padding-left: 20px;
+}
+.proposal-customer-history li {
+  padding: 12px 0;
+}
+.proposal-customer-history li p {
+  white-space: pre-wrap;
+}
+.proposal-customer-history small {
+  color: #6b6b6b;
+}
+.proposal-customer-footer {
+  margin-top: 50px;
+  padding: 25px 0;
+  border-top: 1px solid #c9c7bd;
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  color: #6b6b6b;
+}
+@media (max-width: 760px) {
+  .proposal-studio {
+    padding: 20px 16px 48px;
+  }
+  .proposal-controls {
+    grid-template-columns: 1fr;
+  }
+  .proposal-controls,
+  .proposal-library,
+  .proposal-inspection {
+    padding: 18px;
+  }
+  .proposal-design-launch {
+    margin: 0 16px 28px;
+    padding: 18px;
+  }
+  .proposal-customer {
+    padding: 20px 16px;
+  }
+  .proposal-customer-header {
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+  .proposal-customer-logo {
+    width: 180px;
+  }
+  .proposal-customer-intro {
+    padding-top: 32px;
+  }
+  .proposal-customer-materials,
+  .proposal-customer-response,
+  .proposal-comparison,
+  .proposal-customer-history {
+    padding: 20px;
+  }
+  .proposal-preview,
+  .proposal-customer-preview {
+    height: 850px;
+  }
+  .proposal-review-actions .button {
+    width: 100%;
+  }
+  .proposal-version-heading label {
+    width: 100%;
+  }
+}
+.proposal-manual label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.proposal-manual input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #078ccc;
+}
+.proposal-customer .proposal-eyebrow,
+.proposal-studio-intro .proposal-eyebrow {
+  color: #056995;
+}
+.proposal-customer .button-primary {
+  background: #056995;
+  border-color: #078ccc;
+}

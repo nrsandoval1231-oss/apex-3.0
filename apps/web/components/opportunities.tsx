@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useOperations } from "./operations-provider";
 import { Button, EmptyState, PageHeader, StatusBadge } from "./ui";
+import { GenerateProposalAction } from "./proposal-launchpad";
 import {
   divisionLabels as divisions,
   stages,
@@ -288,6 +289,7 @@ export function OpportunitiesView() {
               </div>
               <div>
                 <StatusBadge>{label(lead.stage)}</StatusBadge>
+        <GenerateProposalAction opportunityId={lead.id}/>
                 <small>
                   {data.users.find((u) => u.id === lead.ownerId)?.name ||
                     "Unassigned"}
@@ -666,6 +668,7 @@ export function OpportunityDetail({ id }: { id: string }) {
         description={`${divisions[lead.division]} · ${lead.serviceInterest || "Service interest not provided"}`}
       >
         <StatusBadge>{label(lead.stage)}</StatusBadge>
+        <GenerateProposalAction opportunityId={lead.id}/>
       </PageHeader>
       <div className="crm-contact-strip">
         {lead.email && (
