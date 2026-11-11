@@ -1,7 +1,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { getDatabase } from "./db";
-import * as schema from "../../../../packages/database/src/schema";
+import * as schema from "../../../../packages/database/src/index";
 export async function getAuth() {
   if (
     !process.env.BETTER_AUTH_SECRET ||

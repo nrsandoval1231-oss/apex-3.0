@@ -1,0 +1,214 @@
+import { afterAll, beforeAll, describe, it, expect } from "vitest";
+import { eq, sql } from "drizzle-orm";
+import * as s from "../../../../packages/database/src/schema";
+import * as m from "../../../../packages/database/src/schema-marketing";
+import { getDatabase, closeDatabase, type Database } from "./db";
+import { getMarketingSnapshot, mutateMarketing } from "./marketing";
+import type { Context } from "./operations";
+
+describe.skipIf(!process.env.DATABASE_URL)(
+  "marketing PostgreSQL persistence",
+  () => {
+    let db: Database;
+    const tenantId = crypto.randomUUID(),
+      otherTenant = crypto.randomUUID(),
+      userId = crypto.randomUUID();
+    let ctx: Context;
+    beforeAll(async () => {
+      db = await getDatabase();
+      await db.insert(s.tenants).values([
+        { id: tenantId, name: "Marketing test" },
+        { id: otherTenant, name: "Other marketing" },
+      ]);
+      await db
+        .insert(s.user)
+        .values({
+          id: userId,
+          name: "Marketing manager",
+          email: `${userId}@example.test`,
+        });
+      await db
+        .insert(s.memberships)
+        .values({ tenantId, userId, role: "manager" });
+      ctx = { tenantId, userId, role: "manager" };
+    });
+    afterAll(async () => {
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`set local session_replication_role = replica`);
+        for (const table of [
+          m.marketingCommands,
+          m.marketingApprovals,
+          m.marketingEvents,
+          m.marketingRevisions,
+          m.marketingContents,
+          m.marketingAssets,
+          m.marketingCampaigns,
+          m.marketingCommands,
+        ])
+          await tx.delete(table).where(eq(table.tenantId, tenantId));
+        await tx
+          .delete(s.memberships)
+          .where(eq(s.memberships.tenantId, tenantId));
+      });
+      await db.delete(s.user).where(eq(s.user.id, userId));
+      await db.delete(s.tenants).where(eq(s.tenants.id, tenantId));
+      await db.delete(s.tenants).where(eq(s.tenants.id, otherTenant));
+      await closeDatabase();
+    });
+    const send = (cmd: unknown, key = crypto.randomUUID()) =>
+      mutateMarketing(db, ctx, cmd, key);
+    it("supports idempotent retries and rejects key reuse with different intent", async () => {
+      const cmd = {
+        action: "createCampaign",
+        name: "Spring",
+        division: "designer-pools",
+        objective: "Showcase outdoor living",
+      };
+      const [a, b] = await Promise.all([
+        send(cmd, "campaign-key"),
+        send(cmd, "campaign-key"),
+      ]);
+      expect(a.campaigns).toHaveLength(1);
+      expect(b.campaigns).toHaveLength(1);
+      await expect(
+        send({ ...cmd, name: "Other" }, "campaign-key"),
+      ).rejects.toMatchObject({ status: 409 });
+    });
+    it("blocks unconsented assets and enforces tenant, revision, approval, and concurrency boundaries", async () => {
+      const unconsented = (
+        await send({
+          action: "registerAsset",
+          name: "No consent",
+          division: "designer-pools",
+          sourceUrl: "https://example.test/image.jpg",
+          sha256: "a".repeat(64),
+          rights: "owned",
+          consent: false,
+        })
+      ).assets[0];
+      await expect(
+        send({
+          action: "createContent",
+          title: "Blocked use",
+          division: "designer-pools",
+          format: "static",
+          caption: "A caption",
+          headline: "A headline",
+          assetIds: [unconsented.id],
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+      const asset = (
+        await send({
+          action: "registerAsset",
+          name: "Approved photo",
+          division: "designer-pools",
+          sourceUrl: "https://example.test/image.jpg",
+          sha256: "b".repeat(64),
+          rights: "licensed",
+          consent: true,
+        })
+      ).assets[0];
+      const content = (
+        await send({
+          action: "createContent",
+          title: "Pool season",
+          division: "designer-pools",
+          format: "static",
+          caption: "Enjoy your outdoor space",
+          headline: "A pool for summer",
+          assetIds: [asset.id],
+        })
+      ).contents[0];
+      await expect(
+        mutateMarketing(
+          db,
+          { ...ctx, tenantId: otherTenant },
+          {
+            action: "reviseContent",
+            id: content.id,
+            version: 1,
+            title: "Forged",
+            caption: "x",
+            headline: "y",
+            assetIds: [],
+          },
+          "foreign",
+        ),
+      ).rejects.toMatchObject({ status: 404 });
+      const concurrent = await Promise.allSettled([
+        send({ action: "submitContent", id: content.id, version: 1 }),
+        send({ action: "submitContent", id: content.id, version: 1 }),
+      ]);
+      expect(concurrent.filter((r) => r.status === "fulfilled")).toHaveLength(
+        1,
+      );
+      expect(
+        concurrent.filter(
+          (r) => r.status === "rejected" && r.reason?.status === 409,
+        ),
+      ).toHaveLength(1);
+      const approved = (
+        await send({ action: "approveContent", id: content.id, version: 2 })
+      ).contents[0];
+      expect(approved.status).toBe("approved");
+      await expect(
+        send({
+          action: "scheduleContent",
+          id: content.id,
+          version: 1,
+          scheduledAt: new Date(Date.now() + 86400000).toISOString(),
+          channel: "instagram",
+        }),
+      ).rejects.toMatchObject({ status: 409 });
+      const revised = (
+        await send({
+          action: "reviseContent",
+          id: content.id,
+          version: 3,
+          title: "Pool season edited",
+          caption: "Enjoy the backyard",
+          headline: "A pool for summer",
+          assetIds: [asset.id],
+        })
+      ).contents[0];
+      expect(revised.status).toBe("draft");
+      expect(revised.version).toBe(4);
+      await expect(
+        send({
+          action: "scheduleContent",
+          id: content.id,
+          version: 4,
+          scheduledAt: new Date(Date.now() + 86400000).toISOString(),
+          channel: "instagram",
+        }),
+      ).rejects.toMatchObject({ status: 409 });
+      const revision = (
+        await db
+          .select()
+          .from(m.marketingRevisions)
+          .where(eq(m.marketingRevisions.contentId, content.id))
+      )[0];
+      await expect(
+        db
+          .update(m.marketingRevisions)
+          .set({ contentHash: "f".repeat(64) })
+          .where(eq(m.marketingRevisions.id, revision.id)),
+      ).rejects.toThrow();
+      await expect(
+        db
+          .update(m.marketingAssets)
+          .set({ sourceUrl: "https://example.test/changed" })
+          .where(eq(m.marketingAssets.id, asset.id)),
+      ).rejects.toThrow();
+      await expect(
+        db.execute(sql`truncate marketing_events`),
+      ).rejects.toThrow();
+      await expect(
+        getMarketingSnapshot(db, { ...ctx, role: "member" }),
+      ).rejects.toMatchObject({ status: 403 });
+      expect(
+        await getMarketingSnapshot(db, { ...ctx, tenantId: otherTenant }),
+      ).toMatchObject({ campaigns: [], assets: [], contents: [], events: [] });
+    });
+  },
+);
