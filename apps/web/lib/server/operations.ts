@@ -70,7 +70,12 @@ export async function getSnapshot(
         .orderBy(desc(s.activity.createdAt))
         .limit(100),
       db
-        .select({ id: s.user.id, name: s.user.name, email: s.user.email })
+        .select({
+          id: s.user.id,
+          name: s.user.name,
+          email: s.user.email,
+          role: s.memberships.role,
+        })
         .from(s.memberships)
         .innerJoin(s.user, eq(s.memberships.userId, s.user.id))
         .where(eq(s.memberships.tenantId, tenantId)),
@@ -82,7 +87,11 @@ export async function getSnapshot(
   const currentUser = users.find((u) => u.id === context.userId);
   if (!currentUser)
     throw new OperationError(403, "Workspace membership unavailable");
+  // Resolve lazily: CRM reuses this module's authentication and error boundary.
+  const { getCrmSnapshot } = await import("./crm");
+  const crm = await getCrmSnapshot(db, context);
   return {
+    crm,
     projects: projects.map(publicRow),
     tasks: tasks.map((t) => ({
       ...publicRow(t),
@@ -301,16 +310,14 @@ export async function mutate(
       .map(([key, value]) => `${key}: ${value ?? "cleared"}`);
     const title = "title" in data ? data.title : data.name;
     if (!id || changed.length)
-      await tx
-        .insert(s.activity)
-        .values({
-          id: crypto.randomUUID(),
-          tenantId: context.tenantId,
-          projectId: "projectId" in data ? data.projectId : recordId,
-          actorId: context.userId,
-          eventType: `${resource}.${id ? "updated" : "created"}`,
-          summary: `${id ? "Updated" : "Created"} ${resource.slice(0, -1)} “${title}”${id ? ` — ${changed.join("; ")}` : ""}`,
-        });
+      await tx.insert(s.activity).values({
+        id: crypto.randomUUID(),
+        tenantId: context.tenantId,
+        projectId: "projectId" in data ? data.projectId : recordId,
+        actorId: context.userId,
+        eventType: `${resource}.${id ? "updated" : "created"}`,
+        summary: `${id ? "Updated" : "Created"} ${resource.slice(0, -1)} “${title}”${id ? ` — ${changed.join("; ")}` : ""}`,
+      });
     return { id: recordId };
   });
 }

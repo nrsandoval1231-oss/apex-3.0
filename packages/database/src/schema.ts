@@ -9,6 +9,8 @@ import {
   foreignKey,
   check,
   index,
+  integer,
+  jsonb,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 export const user = pgTable("user", {
@@ -251,5 +253,125 @@ export const activity = pgTable(
       foreignColumns: [memberships.tenantId, memberships.userId],
     }),
     index("activity_timeline").on(t.tenantId, t.createdAt),
+  ],
+);
+
+export const customerContacts = pgTable(
+  "customer_contacts",
+  {
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id").notNull(),
+    customerId: uuid("customer_id").notNull(),
+    normalizedEmail: text("normalized_email").notNull(),
+  },
+  (t) => [
+    unique().on(t.tenantId, t.normalizedEmail),
+    foreignKey({
+      columns: [t.tenantId, t.customerId],
+      foreignColumns: [customers.tenantId, customers.id],
+    }),
+  ],
+);
+export const leads = pgTable(
+  "leads",
+  {
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
+    customerId: uuid("customer_id"),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    phone: text("phone").notNull().default(""),
+    division: text("division").notNull(),
+    serviceInterest: text("service_interest").notNull().default(""),
+    details: text("details").notNull(),
+    source: text("source").notNull(),
+    stage: text("stage").notNull().default("new"),
+    qualification: text("qualification").notNull().default("unreviewed"),
+    ownerId: text("owner_id"),
+    nextFollowUp: date("next_follow_up"),
+    consultationDate: date("consultation_date"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    version: integer("version").notNull().default(1),
+    duplicateKey: text("duplicate_key"),
+  },
+  (t) => [
+    unique().on(t.tenantId, t.id),
+    unique().on(t.tenantId, t.duplicateKey),
+    foreignKey({
+      columns: [t.tenantId, t.customerId],
+      foreignColumns: [customers.tenantId, customers.id],
+    }),
+    foreignKey({
+      columns: [t.tenantId, t.ownerId],
+      foreignColumns: [memberships.tenantId, memberships.userId],
+    }),
+    check(
+      "lead_division",
+      sql`${t.division} in ('designer-pools','concrete-coating','design-renovation')`,
+    ),
+    check(
+      "lead_stage",
+      sql`${t.stage} in ('new','contacted','qualified','consultation','proposal','won','lost')`,
+    ),
+    check(
+      "lead_qualification",
+      sql`${t.qualification} in ('unreviewed','qualified','unqualified')`,
+    ),
+    index("lead_follow_up").on(t.tenantId, t.nextFollowUp),
+  ],
+);
+export const inquiries = pgTable(
+  "inquiries",
+  {
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id").notNull(),
+    leadId: uuid("lead_id").notNull(),
+    payload: jsonb("payload").notNull().$type<Record<string, unknown>>(),
+    payloadHash: text("payload_hash").notNull(),
+    fingerprint: text("fingerprint").notNull().default("global"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    unique().on(t.tenantId, t.id),
+    index("inquiry_rate_window").on(t.tenantId, t.createdAt, t.fingerprint),
+    foreignKey({
+      columns: [t.tenantId, t.leadId],
+      foreignColumns: [leads.tenantId, leads.id],
+    }),
+  ],
+);
+export const leadActivities = pgTable(
+  "lead_activities",
+  {
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id").notNull(),
+    leadId: uuid("lead_id").notNull(),
+    actorId: text("actor_id"),
+    eventType: text("event_type").notNull(),
+    summary: text("summary").notNull(),
+    before: jsonb("before").$type<Record<string, unknown>>(),
+    after: jsonb("after").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.tenantId, t.leadId],
+      foreignColumns: [leads.tenantId, leads.id],
+    }),
+    foreignKey({
+      columns: [t.tenantId, t.actorId],
+      foreignColumns: [memberships.tenantId, memberships.userId],
+    }),
   ],
 );

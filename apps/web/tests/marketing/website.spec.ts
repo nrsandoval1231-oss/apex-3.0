@@ -263,7 +263,7 @@ test("public routes, local imagery, stock disclosure and responsive layout", asy
   }
 });
 
-test("mobile menu closes on selection and inquiry uses a real contact handoff", async ({
+test("mobile menu closes on selection and inquiry submits to APEX", async ({
   page,
 }) => {
   await page.goto("/");
@@ -288,17 +288,21 @@ test("mobile menu closes on selection and inquiry uses a real contact handoff", 
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
   await page.goto("/contact?division=designer-pools");
-  await expect(page.getByLabel("Interested in")).toHaveValue("Designer Pools");
+  await expect(page.getByLabel("Interested in")).toHaveValue("designer-pools");
   await page.getByLabel("Your name").fill("Browser Test");
   await page.getByLabel("Email address").fill("test@example.com");
   await page
     .getByLabel("Tell us about your project")
     .fill("A pool and outdoor living space.");
-  await page.getByRole("button", { name: "Prepare email inquiry" }).click();
-  const send = page.getByRole("link", { name: "Open email app" });
-  await expect(send).toHaveAttribute("href", /^mailto:/);
-  await expect(page.getByRole("status")).toContainText("Your inquiry is ready");
-  await expect(page.getByRole("status")).toContainText("has not been sent");
+  await page.getByLabel("Service interest", { exact: true }).fill("Pool consultation");
+  await page.getByRole("checkbox").check();
+  const [response] = await Promise.all([
+    page.waitForResponse((result) => result.url().endsWith("/api/inquiries") && result.request().method() === "POST"),
+    page.getByRole("button", { name: "Submit inquiry", exact: true }).click(),
+  ]);
+  expect(response.ok()).toBe(true);
+  await expect(page.getByRole("status")).toContainText("Your inquiry has been received.");
+  await expect(page.getByRole("button", { name: "Start another inquiry", exact: true })).toBeVisible();
 });
 
 test("autoplay advances, pauses, and manual navigation stops rotation", async ({
@@ -390,5 +394,5 @@ test("desktop service navigation reaches a division and its consultation", async
     .getByRole("link", { name: "Schedule a Consultation", exact: true })
     .click();
   await expect(page).toHaveURL(/\/contact\?division=designer-pools$/);
-  await expect(page.getByLabel("Interested in")).toHaveValue("Designer Pools");
+  await expect(page.getByLabel("Interested in")).toHaveValue("designer-pools");
 });
