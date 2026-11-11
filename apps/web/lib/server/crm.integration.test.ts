@@ -40,23 +40,19 @@ describe.skipIf(!process.env.DATABASE_URL)(
         { id: tenantId, name: "CRM test" },
         { id: otherTenant, name: "Other CRM" },
       ]);
-      await db
-        .insert(s.user)
-        .values({
-          id: userId,
-          name: "CRM Manager",
-          email: `${userId}@example.test`,
-        });
+      await db.insert(s.user).values({
+        id: userId,
+        name: "CRM Manager",
+        email: `${userId}@example.test`,
+      });
       await db
         .insert(s.memberships)
         .values({ tenantId, userId, role: "manager" });
-      await db
-        .insert(s.user)
-        .values({
-          id: memberId,
-          name: "CRM Member",
-          email: `${memberId}@example.test`,
-        });
+      await db.insert(s.user).values({
+        id: memberId,
+        name: "CRM Member",
+        email: `${memberId}@example.test`,
+      });
       await db
         .insert(s.memberships)
         .values({ tenantId, userId: memberId, role: "member" });
@@ -189,6 +185,132 @@ describe.skipIf(!process.env.DATABASE_URL)(
           (l) => l.name === "CRM Test" && l.serviceInterest === "Pool",
         ),
       ).toHaveLength(2);
+    });
+    it("keeps fresh demand active when staff closes the matching lead concurrently", async () => {
+      const details = "Concurrent closure request";
+      await submitInquiry(db, tenantId, input({ details }));
+      const original = (await getCrmSnapshot(db, ctx))!.leads.find(
+        (lead) => lead.details === details,
+      )!;
+      let markLocked!: (pid: number) => void;
+      const locked = new Promise<number>((resolve) => {
+        markLocked = resolve;
+      });
+      let releaseStaff!: () => void;
+      const release = new Promise<void>((resolve) => {
+        releaseStaff = resolve;
+      });
+      const staff = db.transaction(async (tx) => {
+        const pid = (await tx.execute(sql`select pg_backend_pid() as pid`))
+          .rows[0].pid as number;
+        await tx
+          .update(s.leads)
+          .set({ stage: "won" })
+          .where(eq(s.leads.id, original.id));
+        markLocked(pid);
+        await release;
+      });
+      const staffPid = await locked;
+      const intake = submitInquiry(db, tenantId, input({ details }));
+      try {
+        // Confirm intake reached the held row before committing the staff
+        // transaction. This fails the old implementation at the final assertions,
+        // where its stale stage decision attaches the submission to a won lead.
+        let waiting = false;
+        for (let attempt = 0; attempt < 200 && !waiting; attempt++) {
+          const result = await db.execute(
+            sql`select exists(select 1 from pg_stat_activity where ${staffPid} = any(pg_blocking_pids(pid))) as waiting`,
+          );
+          waiting = result.rows[0].waiting === true;
+          if (!waiting) await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        expect(waiting).toBe(true);
+      } finally {
+        releaseStaff();
+        await staff;
+        await intake;
+      }
+      const snapshot = (await getCrmSnapshot(db, ctx))!;
+      const matching = snapshot.leads.filter(
+        (lead) => lead.details === details,
+      );
+      expect(matching).toHaveLength(2);
+      expect(matching.find((lead) => lead.id === original.id)?.stage).toBe(
+        "won",
+      );
+      const active = matching.find((lead) => lead.id !== original.id)!;
+      expect(active.stage).toBe("new");
+      expect(
+        snapshot.inquiries.filter((inquiry) => inquiry.leadId === active.id),
+      ).toHaveLength(1);
+    });
+    it("timestamps a waiting repeat inquiry after the staff action it follows", async () => {
+      const details = "Concurrent active follow-up request";
+      await submitInquiry(db, tenantId, input({ details }));
+      const original = (await getCrmSnapshot(db, ctx))!.leads.find(
+        (lead) => lead.details === details,
+      )!;
+      let markLocked!: (pid: number) => void;
+      const locked = new Promise<number>((resolve) => {
+        markLocked = resolve;
+      });
+      let releaseStaff!: () => void;
+      const release = new Promise<void>((resolve) => {
+        releaseStaff = resolve;
+      });
+      const staff = db.transaction(async (tx) => {
+        const pid = (await tx.execute(sql`select pg_backend_pid() as pid`))
+          .rows[0].pid as number;
+        await tx
+          .update(s.leads)
+          .set({ stage: "contacted", version: 2 })
+          .where(eq(s.leads.id, original.id));
+        markLocked(pid);
+        await release;
+        await tx
+          .insert(s.leadActivities)
+          .values({
+            id: crypto.randomUUID(),
+            tenantId,
+            leadId: original.id,
+            actorId: userId,
+            eventType: "lead.updated",
+            summary: "Staff reviewed while repeat inquiry waited",
+          });
+      });
+      const staffPid = await locked;
+      const repeat = input({ details });
+      const intake = submitInquiry(db, tenantId, repeat);
+      try {
+        let waiting = false;
+        for (let attempt = 0; attempt < 200 && !waiting; attempt++) {
+          const result = await db.execute(
+            sql`select exists(select 1 from pg_stat_activity where ${staffPid} = any(pg_blocking_pids(pid))) as waiting`,
+          );
+          waiting = result.rows[0].waiting === true;
+          if (!waiting) await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        expect(waiting).toBe(true);
+      } finally {
+        releaseStaff();
+        await staff;
+        await intake;
+      }
+      const snapshot = (await getCrmSnapshot(db, ctx))!;
+      const latestStaff = snapshot.activities.find(
+        (activity) =>
+          activity.summary === "Staff reviewed while repeat inquiry waited",
+      )!;
+      const received = snapshot.inquiries.find(
+        (inquiry) => inquiry.id === repeat.submissionId,
+      )!;
+      expect(new Date(received.createdAt).getTime()).toBeGreaterThan(
+        new Date(latestStaff.createdAt).getTime(),
+      );
+      expect(
+        snapshot.leads.find((lead) => lead.id === original.id)?.version,
+      ).toBe(2);
+      expect(received.leadId).toBe(original.id);
     });
     it("retains long attribution without blocking edits and omits private fingerprints", async () => {
       await submitInquiry(

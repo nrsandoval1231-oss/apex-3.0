@@ -97,10 +97,9 @@
 }
 .crm-lead-row {
   display: grid;
-  grid-template-columns: minmax(220px, 1.5fr) minmax(160px, 1fr) minmax(
-      130px,
-      0.8fr
-    ) minmax(140px, 0.8fr);
+  grid-template-columns:
+    minmax(220px, 1.5fr) minmax(160px, 1fr) minmax(130px, 0.8fr)
+    minmax(140px, 0.8fr);
   align-items: center;
   gap: 20px;
   padding: 22px 0;
@@ -311,4 +310,12 @@
 }
 .crm-before {
   color: var(--ink-3);
+}
+
+.crm-pending-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  width: 100%;
 }

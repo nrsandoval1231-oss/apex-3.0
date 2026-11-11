@@ -34,7 +34,7 @@ export function CommercialPriorities() {
   const unreviewedInquiryLeadIds = data.crm.inquiries
     .filter(
       (inquiry) =>
-        inquiry.createdAt > (lastStaffAction.get(inquiry.leadId) ?? ""),
+        inquiry.createdAt >= (lastStaffAction.get(inquiry.leadId) ?? ""),
     )
     .map((inquiry) => inquiry.leadId);
   const findings = commercialPriorities(
