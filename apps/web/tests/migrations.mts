@@ -64,7 +64,7 @@ try {
   }
   assert.deepEqual(await catalog(pools[0]), await catalog(pools[1]), "Fresh and upgraded schemas differ");
   const triggers = (await catalog(pools[0])).filter((row) => row.kind === "trigger");
-  const tables = ["inquiries", "lead_activities", "marketing_assets", "marketing_revisions", "marketing_events", "marketing_approvals", "design_revisions", "automation_job_events", "automation_claim_receipts", "marketing_commands"];
+  const tables = ["inquiries", "lead_activities", "marketing_assets", "marketing_revisions", "marketing_events", "marketing_approvals", "design_revisions", "designer_estimates", "automation_job_events", "automation_claim_receipts", "marketing_commands"];
   for (const table of tables) {
     // A baseline-only run verifies CRM; integrated runs verify every new evidence table.
     if (!(await catalog(pools[0])).some((row) => row.kind === "column" && row.name === table)) continue;

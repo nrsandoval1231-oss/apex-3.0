@@ -92,6 +92,20 @@
       "when": 1795624887861,
       "tag": "0012_lead_source_index",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795658751191,
+      "tag": "0013_design_geometry_envelope",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795658757282,
+      "tag": "0014_designer_estimate_snapshots",
+      "breakpoints": true
     }
   ]
 }

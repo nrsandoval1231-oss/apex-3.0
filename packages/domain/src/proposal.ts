@@ -91,6 +91,12 @@ export interface ProposalDesign {
   sourceReference: string;
   measurementsVerified: boolean;
   geometry: Record<string, unknown> | null;
+  /** Saved Designer inputs and an immutable, explicitly unapproved quantity draft. */
+  designerSource?: {
+    envelope: { schemaVersion: 1; engineVersion: string; quantityModelVersion: string; jobFile: string };
+    estimateRevision: { id: string; revision: string; status: "unapproved"; stale: boolean };
+    estimateDraft: Record<string, unknown>;
+  };
 }
 export interface ProposalMaterial {
   id: string;
@@ -618,6 +624,61 @@ function validateSnapshotShape(snapshot: ProposalSnapshot): void {
         "Design measurement verification must be explicit.",
       );
     if (design.geometry !== null) validateProposalGeometry(design.geometry);
+    if (design.designerSource !== undefined) {
+      const source = design.designerSource;
+      object(source, "Saved Designer source");
+      object(source.envelope, "Saved Designer geometry envelope");
+      if (
+        source.envelope.schemaVersion !== 1 ||
+        typeof source.envelope.engineVersion !== "string" ||
+        !source.envelope.engineVersion.trim() ||
+        typeof source.envelope.quantityModelVersion !== "string" ||
+        !source.envelope.quantityModelVersion.trim() ||
+        typeof source.envelope.jobFile !== "string" ||
+        !source.envelope.jobFile.trim()
+      )
+        throw new RangeError("Saved Designer source requires its versioned input envelope.");
+      const estimate = source.estimateDraft;
+      object(source.estimateRevision, "Designer estimate revision reference");
+      if (
+        typeof source.estimateRevision.id !== "string" ||
+        !source.estimateRevision.id.trim() ||
+        typeof source.estimateRevision.revision !== "string" ||
+        !source.estimateRevision.revision.trim() ||
+        source.estimateRevision.status !== "unapproved" ||
+        typeof source.estimateRevision.stale !== "boolean"
+      )
+        throw new RangeError("Designer source requires an explicit estimate revision and stale state.");
+      object(estimate, "Designer estimate draft");
+      if (
+        estimate.status !== "unapproved" ||
+        !estimate.designRevision ||
+        typeof estimate.designRevision !== "object" ||
+        (estimate.designRevision as Record<string, unknown>).id !== design.id ||
+        (estimate.designRevision as Record<string, unknown>).revision !== design.revision ||
+        typeof estimate.quantityModelVersion !== "string" ||
+        !Array.isArray(estimate.quantities) ||
+        !estimate.quantities.length ||
+        !Array.isArray(estimate.calcLedger) ||
+        !/^[a-f0-9]{64}$/.test(String(estimate.jobInputSha256)) ||
+        !/^[a-f0-9]{64}$/.test(String(estimate.quantityPayloadSha256)) ||
+        !/^[a-f0-9]{64}$/.test(String(estimate.calcLedgerSha256))
+      )
+        throw new RangeError("Designer estimate evidence must be revision-pinned and explicitly unapproved.");
+      for (const quantity of estimate.quantities) {
+        object(quantity, "Designer estimate quantity");
+        text(quantity.code, "Designer quantity code");
+        text(quantity.unit, "Designer quantity unit");
+        text(quantity.calcId, "Designer quantity calculation reference");
+        if (
+          typeof quantity.value !== "number" ||
+          !Number.isFinite(quantity.value) ||
+          quantity.value < 0 ||
+          !["geometry-derived", "construction-assumption"].includes(quantity.basis as string)
+        )
+          throw new RangeError("Designer quantities require a finite value and explicit geometry-derived or construction-assumption basis.");
+      }
+    }
   }
   if (snapshot.materials.status === "available") {
     if (
