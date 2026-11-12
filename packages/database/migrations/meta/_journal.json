@@ -57,6 +57,20 @@
       "when": 1794376597029,
       "tag": "0007_automation_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1794377000000,
+      "tag": "0008_design_geometry_envelope",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794378000000,
+      "tag": "0009_designer_estimate_snapshots",
+      "breakpoints": true
     }
   ]
 }

@@ -514,6 +514,43 @@ describe("proposal readiness and immutable evidence", () => {
     expect(total).toContain("141000");
     expect(total).not.toContain("builderFee");
   });
+  it("keeps exact unapproved Designer estimates in the internal snapshot and out of the customer geometry", async () => {
+    const input = snapshot();
+    if (input.design.status !== "available") throw new Error("fixture design missing");
+    input.design.value.designerSource = {
+      envelope: {
+        schemaVersion: 1,
+        engineVersion: "designer-0.1.0",
+        quantityModelVersion: "designer-quantity-v5",
+        jobFile: "serialized test geometry",
+      },
+      estimateRevision: { id: "estimate-1", revision: "1", status: "unapproved", stale: false },
+      estimateDraft: {
+        status: "unapproved",
+        designRevision: { id: "design-1", revision: "1" },
+        quantityModelVersion: "designer-quantity-v5",
+        jobInputSha256: "a".repeat(64),
+        quantityPayloadSha256: "b".repeat(64),
+        calcLedgerSha256: "c".repeat(64),
+        quantities: [{ code: "pool.water-volume", value: 800, unit: "gal", calcId: "pool.volume", basis: "geometry-derived" }],
+        calcLedger: [{ id: "pool.volume", formula: "derived" }],
+        assumptions: [],
+      },
+    };
+    const frozen = await createProposalSnapshot(input, { requested: "preliminary", authorized: true });
+    expect(frozen.snapshot.design.status).toBe("available");
+    if (frozen.snapshot.design.status === "available")
+      expect(frozen.snapshot.design.value.designerSource?.estimateRevision).toMatchObject({ id: "estimate-1", stale: false });
+    const customer = customerProposalView(frozen.snapshot);
+    expect(JSON.stringify(customer)).not.toContain("designerSource");
+    expect(JSON.stringify(customer)).not.toContain("serialized test geometry");
+    const stale = snapshot();
+    if (stale.design.status === "available") {
+      stale.design.value.designerSource = structuredClone(input.design.status === "available" ? input.design.value.designerSource : undefined);
+      if (stale.design.value.designerSource) stale.design.value.designerSource.estimateDraft.designRevision = { id: "different-design", revision: "1" };
+    }
+    expect(assessProposalReadiness(stale, "preliminary", true).issues.some((issue) => issue.code === "snapshot-invalid")).toBe(true);
+  });
 });
 describe("proposal exact-version approval boundaries", () => {
   const context = {
