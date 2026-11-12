@@ -40,6 +40,23 @@ export function depthStations(profile: DepthProfile): readonly DepthStation[] {
   return isStationDepthProfile(profile) ? profile.stations : legacyProfileToStations(profile).stations;
 }
 
+/** Authoritative depths: an end wall need not be the deepest part of the pool. */
+export function profileFacts(profile: DepthProfile): {
+  readonly firstDepthFt: number;
+  readonly endDepthFt: number;
+  readonly maxDepthFt: number;
+} {
+  const stations = depthStations(profile);
+  if (stations.length < 2 || stations.some((station) => !Number.isFinite(station.depthFt) || station.depthFt <= 0)) {
+    throw new RangeError('Profile facts require at least two stations with positive finite depths.');
+  }
+  return {
+    firstDepthFt: stations[0]!.depthFt,
+    endDepthFt: stations[stations.length - 1]!.depthFt,
+    maxDepthFt: stations.reduce((maximum, station) => Math.max(maximum, station.depthFt), 0),
+  };
+}
+
 export function sportsPoolProfile(lengthFt: number): StationDepthProfile {
   const fifth = lengthFt / 5;
   return {

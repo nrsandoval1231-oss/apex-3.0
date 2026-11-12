@@ -13,6 +13,7 @@
  * your standard detail covers, and you decide what to do about it."
  */
 
+import { profileFacts } from './profile.ts';
 import type { Job } from './types.ts';
 
 /** #3, #4, #5. Nominal diameter and unit weight are fixed properties of the bar. */
@@ -118,7 +119,7 @@ export interface EnvelopeMatch {
 /** Check one detail's envelope against a job. Every dimension reports, pass or fail. */
 export function matchEnvelope(detail: StandardDetail, job: Job): EnvelopeMatch {
   const e = detail.envelope;
-  const depth = Math.max(job.pool.profile.deepDepth, job.spa?.depthFt ?? 0);
+  const depth = Math.max(profileFacts(job.pool.profile).maxDepthFt, job.spa?.depthFt ?? 0);
   const { lengthFt, widthFt } = job.pool;
 
   const findings = [

@@ -12,7 +12,7 @@
  */
 
 import { calc, fromCalc, inp, withWaste, type Calc, type NetAndWaste } from './calc.ts';
-import { crossSectionArea, floorSlantLength, type ProfileSegment } from './profile.ts';
+import { crossSectionArea, floorSlantLength, profileFacts, type ProfileSegment } from './profile.ts';
 import {
   BAR_PROPERTIES,
   selectDetail,
@@ -105,11 +105,11 @@ export function buildBarSchedule(
   detail: StandardDetail,
 ): BarRequirement[] {
   const W = job.pool.widthFt;
-  const p = job.pool.profile;
+  const depths = profileFacts(job.pool.profile);
   const s = inToFt(detail.barSpacingIn);
   const lap = detail.barLapAllowanceFt;
   const slant = floorSlantLength(segments);
-  const dMax = p.deepDepth;
+  const dMax = depths.maxDepthFt;
 
   const n = (extent: number) => Math.floor(extent / s) + 1;
   const out: BarRequirement[] = [];
@@ -138,8 +138,8 @@ export function buildBarSchedule(
 
   // End walls.
   for (const [name, d] of [
-    ['Shallow end wall', p.shallowDepth],
-    ['Deep end wall', p.deepDepth],
+    ['Shallow end wall', depths.firstDepthFt],
+    ['Deep end wall', depths.endDepthFt],
   ] as const) {
     out.push({ family: `${name} — horizontal`, count: n(d), lengthFt: W + lap });
     out.push({ family: `${name} — vertical`, count: n(W), lengthFt: d + lap });
@@ -284,7 +284,7 @@ export function computeStructure(
   const { detail } = selection.match;
   const notes: string[] = [];
   const W = job.pool.widthFt;
-  const p = job.pool.profile;
+  const depths = profileFacts(job.pool.profile);
   const t = inToFt(detail.shellThicknessIn);
   const slant = floorSlantLength(segments);
   const sectionArea = crossSectionArea(segments);
@@ -293,17 +293,17 @@ export function computeStructure(
   const poolDevelopedArea = calc({
     id: 'str.poolDevelopedArea',
     label: 'Pool developed shell area (floor, side walls, end walls)',
-    formula: 'A_dev = (W x L_slant) + (2 x A_sec) + (W x d_sh) + (W x d_dp)',
+    formula: 'A_dev = (W x L_slant) + (2 x A_sec) + (W x d_first) + (W x d_end)',
     unit: 'sf',
     inputs: [
       inp('W', 'Pool width', W, 'ft'),
       inp('L_slant', 'Floor length on the slope', slant, 'ft'),
       inp('A_sec', 'Side wall section area', sectionArea, 'sf'),
-      inp('d_sh', 'Shallow depth', p.shallowDepth, 'ft'),
-      inp('d_dp', 'Deep depth', p.deepDepth, 'ft'),
+      inp('d_first', 'First end wall depth', depths.firstDepthFt, 'ft'),
+      inp('d_end', 'Opposite end wall depth', depths.endDepthFt, 'ft'),
     ],
-    compute: ({ W, L_slant, A_sec, d_sh, d_dp }) =>
-      W! * L_slant! + 2 * A_sec! + W! * d_sh! + W! * d_dp!,
+    compute: ({ W, L_slant, A_sec, d_first, d_end }) =>
+      W! * L_slant! + 2 * A_sec! + W! * d_first! + W! * d_end!,
     notes: ['Step and bench faces are not shot as separate shell area; they are formed within it.'],
   });
 
@@ -527,9 +527,9 @@ export function computeStructure(
     : 0;
   const intersections =
     (Math.floor(slant / s) + 1) * (Math.floor(W / s) + 1) + // floor
-    2 * (Math.floor(slant / s) + 1) * (Math.floor(p.deepDepth / s) + 1) + // side walls
-    (Math.floor(W / s) + 1) * (Math.floor(p.shallowDepth / s) + 1) +
-    (Math.floor(W / s) + 1) * (Math.floor(p.deepDepth / s) + 1) +
+    2 * (Math.floor(slant / s) + 1) * (Math.floor(depths.maxDepthFt / s) + 1) + // side walls
+    (Math.floor(W / s) + 1) * (Math.floor(depths.firstDepthFt / s) + 1) +
+    (Math.floor(W / s) + 1) * (Math.floor(depths.endDepthFt / s) + 1) +
     attachedSpaIntersections;
 
   const tieCount = calc({
@@ -542,7 +542,7 @@ export function computeStructure(
       inp('f_tie', 'Fraction of intersections tied', detail.tieFraction, 'fraction'),
     ],
     compute: ({ N_intersections, f_tie }) => Math.ceil(N_intersections! * f_tie!),
-    notes: ['Side wall intersections use the deep-end wall height, so this is an upper bound on the sloped portion.'],
+    notes: ['Side wall intersections use the maximum profile depth, so this is an upper bound on the sloped portion.'],
   });
 
   let pierVolume: Calc | undefined;
