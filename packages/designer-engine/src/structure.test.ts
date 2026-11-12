@@ -17,6 +17,9 @@ import {
   STORED_DETAILS,
   type StandardDetail,
 } from './standardDetail.ts';
+import { profileFacts, sportsPoolProfile } from './profile.ts';
+import { checkFoundationSetback } from './codeChecks.ts';
+import { exportDesignerQuantityPayload } from './approvedTakeoff.ts';
 import { STANDARD_MODEL } from './standardModel.ts';
 import { runTakeoff } from './index.ts';
 import type { Job } from './types.ts';
@@ -380,5 +383,75 @@ describe('the Apex standard detail as supplied', () => {
       site: { distanceToFoundationFt: 12, foundationDescription: 'house slab foundation' },
     };
     expect(run([APEX_STANDARD_DETAIL], tooDeep).outcome).toBe('out-of-envelope');
+  });
+});
+
+
+describe('station-authoritative structure and safety (quantity v6)', () => {
+  const sports: Job = {
+    ...STANDARD_MODEL,
+    spa: undefined,
+    hydraulics: undefined,
+    equipment: undefined,
+    pool: { ...STANDARD_MODEL.pool, profile: sportsPoolProfile(30) },
+  };
+
+  it('derives first, opposite-end, and maximum depths separately', () => {
+    expect(profileFacts(sports.pool.profile)).toEqual({ firstDepthFt: 3, endDepthFt: 3, maxDepthFt: 5 });
+    expect(profileFacts(STANDARD_MODEL.pool.profile)).toEqual({ firstDepthFt: 3.5, endDepthFt: 6, maxDepthFt: 6 });
+  });
+
+  it('uses the real middle depth for foundation and detail gates even with stale compatibility fields', () => {
+    const original = sportsPoolProfile(30);
+    const hostile: Job = {
+      ...sports,
+      site: { ...sports.site, distanceToFoundationFt: 6 },
+      pool: { ...sports.pool, profile: {
+        ...original,
+        stations: original.stations.map((station) => ({ ...station, depthFt: station.depthFt === 5 ? 9 : station.depthFt })),
+      } },
+    };
+    expect(hostile.pool.profile.deepDepth).toBe(5);
+    const setback = checkFoundationSetback(hostile);
+    expect(setback.requiredSetbackFt).toBe(9);
+    expect(setback.check.status).toBe('fail');
+    expect(setback.check.actual).toContain('9 ft deep');
+    expect(matchEnvelope(APEX_STANDARD_DETAIL, hostile).findings[0]).toMatchObject({ actual: '9 ft', ok: false });
+    const takeoff = runTakeoff(hostile);
+    expect(takeoff.structure.outcome).toBe('out-of-envelope');
+    expect(takeoff.hasCodeFailure).toBe(true);
+    expect(() => exportDesignerQuantityPayload(takeoff)).toThrow();
+  });
+
+  it('hand-checks both three-foot end walls, five-foot sidewall bound, and their shell and tie quantities', () => {
+    const result = run([APEX_STANDARD_DETAIL], sports);
+    expect(result.outcome).toBe('quantities');
+    if (result.outcome !== 'quantities') return;
+    const q = result.quantities;
+    // 30 ft plan: three 6 ft flats plus two slopes rising 2 ft over 6 ft.
+    // Side section = 6*(3 + 4 + 5 + 4 + 3) = 114 sf.
+    const floorLength = 18 + 2 * Math.sqrt(40);
+    const area = 15 * floorLength + 2 * 114 + 2 * 15 * 3;
+    close(q.developedArea.value, area, 1e-9);
+    close(q.shellVolume.value, area * 0.5, 1e-9);
+    for (const end of ['Shallow end wall', 'Deep end wall']) {
+      expect(q.barSchedule.find((bar) => bar.family === `${end} — horizontal`)).toEqual({ family: `${end} — horizontal`, count: 4, lengthFt: 16.5 });
+      expect(q.barSchedule.find((bar) => bar.family === `${end} — vertical`)).toEqual({ family: `${end} — vertical`, count: 16, lengthFt: 4.5 });
+    }
+    const sideHorizontals = q.barSchedule.filter((bar) => bar.family === 'Side walls — horizontal (2 walls)');
+    expect(sideHorizontals).toEqual([
+      { family: 'Side walls — horizontal (2 walls)', count: 8, lengthFt: 31.5 },
+      { family: 'Side walls — horizontal (2 walls)', count: 2, lengthFt: 13.5 },
+      { family: 'Side walls — horizontal (2 walls)', count: 2, lengthFt: 7.5 },
+    ]);
+    // Floor 31*16 + sidewall upper bound 2*31*6 + ends 2*16*4.
+    expect(q.tieCount.value).toBe(996);
+    expect(q.tieCount.notes?.join(' ')).toContain('maximum profile depth');
+    // v5 incorrectly added 30 sf of end wall, 65 lf of bar and 32 ties.
+    close(q.developedArea.value + 30, 15 * floorLength + 2 * 114 + 15 * 3 + 15 * 5, 1e-9);
+    expect(q.barLinearFeet.inputs.find((input) => input.label.startsWith('Deep end wall — vertical'))).toMatchObject({ value: 72 });
+    const payload = exportDesignerQuantityPayload(runTakeoff(sports));
+    expect(payload.quantityModelVersion).toBe('designer-quantity-v6');
+    expect(payload.quantities.find((quantity) => quantity.code === 'shell.gunite-ordered-volume')?.value).toBe(q.guniteCy.value);
   });
 });

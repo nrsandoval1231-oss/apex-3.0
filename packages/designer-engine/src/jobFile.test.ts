@@ -486,3 +486,44 @@ describe('strict imported values at the safety boundary', () => {
     expect(parseJob(JSON.stringify(file)).ok).toBe(false);
   });
 });
+
+
+describe('unambiguous station profile compatibility', () => {
+  it('refuses stale first/max depths, orphan stations, and incompatible runs in every supported version', () => {
+    const mutations: Array<(profile: any) => void> = [
+      (profile) => { profile.shallowDepth = 4; },
+      (profile) => { profile.deepDepth = 3; },
+      (profile) => { profile.stations[2].depthFt = 8; },
+      (profile) => { profile.shallowRun += 1; },
+      (profile) => { delete profile.kind; },
+    ];
+    for (const mutate of mutations) {
+      for (const version of [1, 2, 3, 4]) {
+        const file = JSON.parse(serializeJob(STANDARD_MODEL));
+        file.apexDesignerJob = version;
+        file.job.pool.profile = sportsPoolProfile(file.job.pool.lengthFt);
+        expect(parseJob(JSON.stringify(file)).ok).toBe(true);
+        mutate(file.job.pool.profile);
+        const result = parseJob(JSON.stringify(file));
+        expect(result.ok, `v${version} ${JSON.stringify(file.job.pool.profile)}`).toBe(false);
+        if (!result.ok) expect(result.errors.join(' ')).toContain('pool.profile');
+      }
+    }
+  });
+
+  it('refuses to encode conflicting compatibility depths rather than changing the job', () => {
+    const original = sportsPoolProfile(STANDARD_MODEL.pool.lengthFt);
+    const job: Job = { ...STANDARD_MODEL, pool: { ...STANDARD_MODEL.pool, profile: { ...original, deepDepth: 3 } } };
+    expect(() => serializeJob(job)).toThrow(/maximum station depth/);
+    expect(job.pool.profile.deepDepth).toBe(3);
+  });
+
+  it('refuses legacy runs that do not reach the pool end before migrating', () => {
+    for (const version of [1, 2, 3, 4]) {
+      const file = JSON.parse(serializeJob(STANDARD_MODEL));
+      file.apexDesignerJob = version;
+      file.job.pool.profile.deepRun += 0.5;
+      expect(parseJob(JSON.stringify(file)).ok).toBe(false);
+    }
+  });
+});

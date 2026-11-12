@@ -51,6 +51,8 @@ export interface SectionViewResult {
 export interface SectionViewOptions {
   /** Draw grab handles on the floors and stations. Screen only. */
   readonly interactive?: boolean;
+  /** Draw editable per-station depth and position handles. Off by default to preserve sheet output. */
+  readonly stationHandles?: boolean;
   /**
    * Quarter turns clockwise applied to the SHEET, driven by the same control as
    * the plan so the two drawings cannot disagree about which end is which.
@@ -346,6 +348,23 @@ export function renderSectionView(
     if (p.deepRun > 0 || p.transitionRun > 0) parts.push(grab('deep-floor', deepStartX, p.deepDepth, L, p.deepDepth));
     parts.push(grab('breakover', shallowEndX, -freeboard, shallowEndX, p.shallowDepth));
     parts.push(grab('deep-start', deepStartX, -freeboard, deepStartX, p.deepDepth));
+  }
+
+  // Generalized profiles are edited at their actual calculation stations.
+  // This opt-in layer is used by the interactive editor only; exports and the
+  // default engineering drawing remain byte-for-byte unchanged.
+  if (options.interactive && options.stationHandles && isStationDepthProfile(p)) {
+    profileStations.forEach((station, index) => {
+      parts.push(`<circle class="sec-station-depth-hit" data-sec-station-depth="${index}"`
+        + ` cx="${n(x(station.stationFt))}" cy="${n(y(station.depthFt))}" r="12"/>`);
+      parts.push(`<circle class="sec-station-depth-dot"`
+        + ` cx="${n(x(station.stationFt))}" cy="${n(y(station.depthFt))}" r="4"/>`);
+      if (index > 0 && index < profileStations.length - 1) {
+        parts.push(`<line class="sec-station-position-grab" data-sec-station-position="${index}"`
+          + ` x1="${n(x(station.stationFt))}" y1="${n(y(-freeboard - 0.8))}"`
+          + ` x2="${n(x(station.stationFt))}" y2="${n(y(station.depthFt))}"/>`);
+      }
+    });
   }
 
   const transform = contentTransform(turns, { widthPx, heightPx });

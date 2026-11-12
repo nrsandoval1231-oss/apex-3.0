@@ -20,7 +20,7 @@
  */
 
 import { findPumpModel } from './pumpCatalog.ts';
-import { legacyProfileToStations, validateDepthStations } from './profile.ts';
+import { legacyProfileToStations, profileFacts, validateDepthStations } from './profile.ts';
 import type { Job } from './types.ts';
 
 /** Bumped when the shape changes in a way an older file cannot satisfy. */
@@ -347,6 +347,13 @@ function validateProfile(profile: Rec, lengthFt: unknown, errors: string[]): voi
   for (const key of ['shallowRun', 'transitionRun', 'deepRun', 'shallowDepth', 'deepDepth']) {
     if (!isNum(profile[key]) || profile[key] < 0) errors.push(`pool.profile.${key} must be a number of 0 or more.`);
   }
+  if (isNum(lengthFt) && isNum(profile['shallowRun']) && isNum(profile['transitionRun']) && isNum(profile['deepRun'])
+    && Math.abs(profile['shallowRun'] + profile['transitionRun'] + profile['deepRun'] - lengthFt) > 0.01) {
+    errors.push('pool.profile compatibility runs must sum to the pool length.');
+  }
+  if (profile['stations'] !== undefined && profile['kind'] !== 'linear-stations') {
+    errors.push('pool.profile.stations require kind linear-stations; refusing ambiguous profile authority.');
+  }
   if (profile['kind'] !== undefined && !isEnum(profile['kind'], ['linear-stations'])) {
     errors.push('pool.profile.kind must be linear-stations when present.');
   }
@@ -361,8 +368,14 @@ function validateProfile(profile: Rec, lengthFt: unknown, errors: string[]): voi
     } else if (stations.every((station) => isRec(station)
       && isNum(station['stationFt']) && isNum(station['depthFt']))) {
       if (isNum(lengthFt)) {
-        errors.push(...validateDepthStations({ ...profile, kind: 'linear-stations' } as unknown as import('./types.ts').DepthProfile, lengthFt)
-          .map((message) => `pool.profile: ${message}`));
+        const stationProfile = { ...profile, kind: 'linear-stations' } as unknown as import('./types.ts').DepthProfile;
+        const stationErrors = validateDepthStations(stationProfile, lengthFt);
+        errors.push(...stationErrors.map((message) => `pool.profile: ${message}`));
+        if (stationErrors.length === 0) {
+          const facts = profileFacts(stationProfile);
+          if (profile['shallowDepth'] !== facts.firstDepthFt) errors.push('pool.profile.shallowDepth must equal the first station depth.');
+          if (profile['deepDepth'] !== facts.maxDepthFt) errors.push('pool.profile.deepDepth must equal the maximum station depth.');
+        }
       }
     } else {
       stations.forEach((station, index) => {

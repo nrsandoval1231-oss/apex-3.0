@@ -9,6 +9,7 @@
  * or the governing limit — never silently."
  */
 
+import { profileFacts } from './profile.ts';
 import type { Job, Seat, StepSet } from './types.ts';
 
 export const CODE_EDITION = '2021 ISPSC';
@@ -55,7 +56,7 @@ export interface SetbackResult {
  */
 export function checkFoundationSetback(job: Job): SetbackResult {
   const setback = job.site.distanceToFoundationFt;
-  const poolDepth = job.pool.profile.deepDepth;
+  const poolDepth = profileFacts(job.pool.profile).maxDepthFt;
   const spaDepth = job.spa ? job.spa.depthFt : 0;
   const governingDepth = Math.max(poolDepth, spaDepth);
   const deepest = governingDepth === spaDepth && spaDepth > poolDepth ? 'spa' : 'pool';

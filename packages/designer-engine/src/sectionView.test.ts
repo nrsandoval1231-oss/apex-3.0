@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderSectionView, sectionPrintScale } from './sectionView.ts';
 import { STANDARD_MODEL } from './standardModel.ts';
+import { sportsPoolProfile } from './profile.ts';
 import type { Job } from './types.ts';
 
 const section = renderSectionView(STANDARD_MODEL);
@@ -55,6 +56,27 @@ describe('depth, drawn rather than labelled', () => {
       },
     };
     expect(renderSectionView(flat).svg).not.toContain('BREAKOVER');
+  });
+});
+
+describe('station editing handles', () => {
+  const sports: Job = {
+    ...STANDARD_MODEL,
+    pool: { ...STANDARD_MODEL.pool, profile: sportsPoolProfile(STANDARD_MODEL.pool.lengthFt) },
+  };
+
+  it('keeps default and legacy interactive output unchanged unless station handles are requested', () => {
+    const defaultSvg = renderSectionView(sports).svg;
+    expect(renderSectionView(sports, 1040, { interactive: true }).svg).toBe(defaultSvg);
+    expect(defaultSvg).not.toContain('data-sec-station-depth');
+    expect(renderSectionView(STANDARD_MODEL, 1040, { interactive: true, stationHandles: true }).svg)
+      .toBe(renderSectionView(STANDARD_MODEL, 1040, { interactive: true }).svg);
+  });
+
+  it('renders one depth handle per station and position handles only for interior stations', () => {
+    const svg = renderSectionView(sports, 1040, { interactive: true, stationHandles: true }).svg;
+    expect(svg.match(/data-sec-station-depth=/g)).toHaveLength(sports.pool.profile.stations!.length);
+    expect(svg.match(/data-sec-station-position=/g)).toHaveLength(sports.pool.profile.stations!.length - 2);
   });
 });
 
