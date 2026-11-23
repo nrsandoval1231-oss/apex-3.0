@@ -74,7 +74,7 @@ const manifest = {
   migrationBase: "5bb1998f758391716ad939917810eb643cbbbd38",
   migrations: migrations.map(({ tag }) => tag), workflows: workflowFiles,
   instructions: "README.md: Controlled staging deployment and rollback",
-  requiredConfiguration: ["staging Worker name", "Hyperdrive ID with SQL caching disabled and verified TLS PostgreSQL origin", "BETTER_AUTH_URL", "BETTER_AUTH_SECRET (secret)", "PROPOSAL_SHARE_SECRET (secret, separate from BETTER_AUTH_SECRET)", "APEX_INQUIRY_TENANT_ID", "TURNSTILE_SECRET_KEY (secret) and build-time NEXT_PUBLIC_TURNSTILE_SITE_KEY", "administrator-provisioned workspace/users"],
+  requiredConfiguration: ["staging Worker name", "Hyperdrive ID with SQL caching disabled and verified TLS PostgreSQL origin", "BETTER_AUTH_URL", "BETTER_AUTH_SECRET (secret)", "PROPOSAL_SHARE_SECRET (secret, separate from BETTER_AUTH_SECRET)", "private R2 bucket bound as ARTIFACTS for proposal artifacts (then run db:backfill-artifacts if legacy rows exist)", "APEX_INQUIRY_TENANT_ID", "TURNSTILE_SECRET_KEY (secret) and build-time NEXT_PUBLIC_TURNSTILE_SITE_KEY", "administrator-provisioned workspace/users"],
   optionalDisabled: ["R2 media uploads", "Meta publishing", "external creative provider", "n8n execution"],
   blockers: ["Live Cloudflare/Hyperdrive and HTTPS session smoke require tomorrow's separately authorized staging deployment", "No external provider connectivity is established by local contract tests"],
 };

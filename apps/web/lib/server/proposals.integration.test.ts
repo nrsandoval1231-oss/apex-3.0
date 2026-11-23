@@ -8,7 +8,9 @@ import * as d from "../../../../packages/database/src/schema-design";
 import { createDesign } from "./design";
 import * as p from "../../../../packages/database/src/schema-proposals";
 import { getDatabase, closeDatabase, type Database } from "./db";
-import { generateProposal, getProposal, listProposals, proposalAction, getCustomerProposal, customerProposalAction } from "./proposals";
+import { artifactResponse, customerProposalArtifact, generateProposal, getProposal, listProposals, proposalAction, proposalArtifact, getCustomerProposal, customerProposalAction } from "./proposals";
+import { memoryArtifactStorage, readArtifactBytes, sha256Hex, type ArtifactStorage } from "./artifact-storage";
+import { setArtifactStorageForTests } from "./artifact-storage-runtime";
 import type { Context } from "./operations";
 
 import { verifiedManual } from "../../tests/proposal-fixtures";
@@ -22,10 +24,12 @@ describe.skipIf(!process.env.DATABASE_URL)("Proposal Studio PostgreSQL security 
   const manager: Context = { tenantId, userId: managerId, role: "manager" };
   const outsider: Context = { tenantId: otherTenant, userId: otherManagerId, role: "manager" };
   const shareSecret = "proposal-share-test-secret-0123456789ab";
+  const storage = memoryArtifactStorage();
   const saved = { share: process.env.PROPOSAL_SHARE_SECRET, auth: process.env.BETTER_AUTH_SECRET };
   beforeAll(async () => {
     process.env.PROPOSAL_SHARE_SECRET = shareSecret;
     process.env.BETTER_AUTH_SECRET = "session-secret-session-secret-0123456789";
+    setArtifactStorageForTests(storage);
     db = await getDatabase();
     await db.insert(s.tenants).values([{ id: tenantId, name: "Proposal acceptance" }, { id: otherTenant, name: "Other proposal acceptance" }]);
     await db.insert(s.user).values([{ id: managerId, name: "Proposal Manager", email: `${managerId}@example.test` }, { id: memberId, name: "Proposal Member", email: `${memberId}@example.test` }, { id: otherManagerId, name: "Other Manager", email: `${otherManagerId}@example.test` }]);
@@ -34,6 +38,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Proposal Studio PostgreSQL security 
     await db.insert(s.leads).values([{ id: opportunityId, customerId, tenantId, name: "Fictional sourced pool", email: "proposal@example.test", division: "designer-pools", details: "Independent proposal fixture", source: "test" }, { id: secondOpportunityId, customerId, tenantId, name: "Second fictional opportunity", email: "second-proposal@example.test", division:"designer-pools", details:"Second independent fixture", source:"test" }, { id: otherOpportunityId, customerId: otherCustomerId, tenantId: otherTenant, name: "Other sourced pool", email: "other-proposal@example.test", division: "designer-pools", details: "Other independent fixture", source: "test" }]);
   });
   afterAll(async () => {
+    setArtifactStorageForTests(undefined);
     for (const [name, value] of [["PROPOSAL_SHARE_SECRET", saved.share], ["BETTER_AUTH_SECRET", saved.auth]] as const) {
       if (value === undefined) delete process.env[name]; else process.env[name] = value;
     }
@@ -198,6 +203,105 @@ describe.skipIf(!process.env.DATABASE_URL)("Proposal Studio PostgreSQL security 
     await new Promise((resolve) => setTimeout(resolve, 1700));
     await expect(proposalAction(db, manager, other.id, otherInput)).rejects.toMatchObject({status:409});
   });
+  it("stores generated artifact bytes in object storage, never in PostgreSQL, and serves verified identical bytes", async () => {
+    const created = await generateProposal(db, manager, { opportunityId, requestedType: "preliminary", idempotencyKey: crypto.randomUUID() });
+    const rows = await db.select().from(p.proposalArtifacts).where(eq(p.proposalArtifacts.versionId, created.versionId));
+    expect(rows.map((row) => row.kind).sort()).toEqual(["html", "pdf"]);
+    for (const row of rows) {
+      expect(row.contentBase64).toBeNull();
+      expect(row.storageKey).toBe(`proposal-artifacts/${tenantId}/${row.contentHash}`);
+      const stored = storage.objects.get(row.storageKey!)!;
+      expect(stored.byteLength).toBe(row.byteSize);
+      expect(await sha256Hex(stored)).toBe(row.contentHash);
+      const staff = await artifactResponse(await proposalArtifact(db, manager, created.id, created.versionId, row.kind as "pdf" | "html"));
+      expect(Buffer.from(await staff.arrayBuffer()).equals(Buffer.from(stored))).toBe(true);
+      expect(staff.headers.get("etag")).toBe(`"${row.contentHash}"`);
+      expect(staff.headers.get("cache-control")).toBe("private, no-store");
+      expect(staff.headers.get("content-type")).toBe(row.mimeType);
+      expect(JSON.stringify(created)).not.toContain(row.storageKey!);
+    }
+    const pdf = rows.find((row) => row.kind === "pdf")!, html = rows.find((row) => row.kind === "html")!;
+    expect(Buffer.from(storage.objects.get(pdf.storageKey!)!.subarray(0, 5)).toString()).toBe("%PDF-");
+    expect(new TextDecoder().decode(storage.objects.get(html.storageKey!)!)).toMatch(/^<!doctype html>/i);
+    // Another tenant is denied by the database filter before any storage key is read.
+    await expect(proposalArtifact(db, outsider, created.id, created.versionId, "pdf")).rejects.toMatchObject({ status: 404 });
+  });
+  it("serves customers verified bytes via a share grant and fails closed on missing or tampered objects", async () => {
+    const manual = verifiedManual();
+    const created = await generateProposal(db, manager, { opportunityId, requestedType: "contract-ready", idempotencyKey: crypto.randomUUID(), manual });
+    await proposalAction(db, manager, created.id, { action: "submit", versionId: created.versionId, idempotencyKey: crypto.randomUUID() });
+    await proposalAction(db, manager, created.id, { action: "approve", versionId: created.versionId, idempotencyKey: crypto.randomUUID() });
+    const share = await proposalAction(db, manager, created.id, { action: "share", versionId: created.versionId, idempotencyKey: crypto.randomUUID(), expiresAt: new Date(Date.now() + 86400000).toISOString() });
+    const token = new URL(share.reviewUrl!, "https://example.test").pathname.split("/").pop()!;
+    const row = await customerProposalArtifact(db, token, "pdf");
+    const original = new Uint8Array(storage.objects.get(row.storageKey!)!);
+    const response = await artifactResponse(row);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(original);
+    // Tampered bytes (same length) must not be served.
+    const tampered = new Uint8Array(original); tampered[tampered.length - 1] ^= 0xff;
+    storage.objects.set(row.storageKey!, tampered);
+    const failure = await artifactResponse(row).then(() => null, (error) => error);
+    expect(failure).toMatchObject({ status: 500, message: "Artifact failed its integrity check" });
+    expect(String(failure.message)).not.toContain("proposal-artifacts");
+    // A different length is also rejected, and a missing object is a generic 503.
+    storage.objects.set(row.storageKey!, original.subarray(0, original.length - 1));
+    await expect(artifactResponse(row)).rejects.toMatchObject({ status: 500 });
+    storage.objects.delete(row.storageKey!);
+    const missing = await artifactResponse(row).then(() => null, (error) => error);
+    expect(missing).toMatchObject({ status: 503, message: "Artifact storage is unavailable. Please retry." });
+    expect(String(missing.message)).not.toContain(row.storageKey!);
+    storage.objects.set(row.storageKey!, original);
+    expect(new Uint8Array(await (await artifactResponse(row)).arrayBuffer())).toEqual(original);
+  });
+  it("aborts generation without committing evidence when object storage is unavailable", async () => {
+    const before = (await db.select().from(p.proposalArtifacts).where(eq(p.proposalArtifacts.tenantId, tenantId))).length;
+    const proposalsBefore = (await db.select().from(p.proposals).where(eq(p.proposals.tenantId, tenantId))).length;
+    setArtifactStorageForTests({ put: async () => { throw new Error("bucket outage detail"); }, get: async () => null, head: async () => null });
+    try {
+      const key = crypto.randomUUID();
+      const failure = await generateProposal(db, manager, { opportunityId: secondOpportunityId, requestedType: "preliminary", idempotencyKey: key }).then(() => null, (error) => error);
+      expect(failure).toMatchObject({ status: 503 });
+      expect(String(failure.message)).not.toContain("outage");
+    } finally {
+      setArtifactStorageForTests(storage);
+    }
+    expect((await db.select().from(p.proposalArtifacts).where(eq(p.proposalArtifacts.tenantId, tenantId))).length).toBe(before);
+    expect((await db.select().from(p.proposals).where(eq(p.proposals.tenantId, tenantId))).length).toBe(proposalsBefore);
+  });
+  it("commits no evidence when the HTML write fails after the PDF write succeeded", async () => {
+    const count = async () => ({
+      artifacts: (await db.select().from(p.proposalArtifacts).where(eq(p.proposalArtifacts.tenantId, tenantId))).length,
+      proposals: (await db.select().from(p.proposals).where(eq(p.proposals.tenantId, tenantId))).length,
+      versions: (await db.select().from(p.proposalVersions).where(eq(p.proposalVersions.tenantId, tenantId))).length,
+    });
+    const before = await count();
+    let puts = 0;
+    const flaky = memoryArtifactStorage();
+    const failing: ArtifactStorage = { ...flaky, put: async (key, bytes, options) => { puts += 1; if (puts === 2) throw new Error("second write failed"); return flaky.put(key, bytes, options); } };
+    setArtifactStorageForTests(failing);
+    try {
+      const failure = await generateProposal(db, manager, { opportunityId: secondOpportunityId, requestedType: "preliminary", idempotencyKey: crypto.randomUUID() }).then(() => null, (error) => error);
+      expect(failure).toMatchObject({ status: 503 });
+    } finally {
+      setArtifactStorageForTests(storage);
+    }
+    expect(puts).toBe(2);
+    expect(flaky.objects.size).toBe(1); // the PDF object is an unreferenced orphan, never a committed row
+    expect(await count()).toEqual(before);
+  });
+  it("denies another tenant's staff read before any storage access", async () => {
+    const created = await generateProposal(db, manager, { opportunityId, requestedType: "preliminary", idempotencyKey: crypto.randomUUID() });
+    const calls: string[] = [];
+    const spy: ArtifactStorage = { put: async (key, bytes, options) => storage.put(key, bytes, options), get: async (key) => { calls.push("get"); return storage.get(key); }, head: async (key) => { calls.push("head"); return storage.head(key); } };
+    setArtifactStorageForTests(spy);
+    try {
+      await expect(proposalArtifact(db, outsider, created.id, created.versionId, "pdf")).rejects.toMatchObject({ status: 404 });
+      await expect(proposalArtifact(db, outsider, created.id, created.versionId, "html")).rejects.toMatchObject({ status: 404 });
+    } finally {
+      setArtifactStorageForTests(storage);
+    }
+    expect(calls).toEqual([]);
+  });
   it("honors total-only contract disclosure without serializing the internal cost-plus breakdown", async () => {
     const manual = verifiedManual(); manual.financial.terms.disclosure = "total-only";
     const created = await generateProposal(db, manager, {opportunityId,requestedType:"contract-ready",idempotencyKey:crypto.randomUUID(),manual});
@@ -227,7 +331,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Proposal Studio PostgreSQL security 
       await mkdir(outputDir,{recursive:true});
       const [artifact] = await db.select().from(p.proposalArtifacts).where(and(eq(p.proposalArtifacts.versionId,first.versionId),eq(p.proposalArtifacts.kind,"pdf")));
       const path=join(outputDir,"apex-proposal-generated-service.pdf");
-      await writeFile(path,Buffer.from(artifact.contentBase64,"base64"));
+      await writeFile(path,await readArtifactBytes(artifact,async()=>storage));
       await writeFile(join(outputDir,"apex-proposal-generated-service-document.json"),JSON.stringify(initial.document,null,2));
       const extracted=execFileSync("pdftotext",["-layout",path,"-"],{encoding:"utf8"});
       await writeFile(join(outputDir,"apex-proposal-generated-service.txt"),extracted);

@@ -38,8 +38,16 @@ async function main() {
     const digest = createHash("sha256").update(bytes).digest("hex");
     assert.equal(response.headers.get("x-proposal-content-sha256"), digest);
     assert.equal(response.headers.get("x-proposal-renderer"), "apex-proposal-vector-v3-accessible");
+    assert.equal(response.headers.get("x-proposal-storage"), "r2", "Bytes were stored in and verified from the local R2 bucket");
     const repeated = new Uint8Array(await (await fetch(`${origin}/proposal.pdf`)).arrayBuffer());
     assert.deepEqual(repeated, bytes, "Pinned snapshot renders identical bytes in actual workerd");
+    const tampered = await fetch(`${origin}/tampered.pdf`);
+    assert.equal(tampered.status, 500, "A tampered R2 object must not be served");
+    assert.equal(tampered.headers.get("x-proposal-storage-failure"), "corrupt");
+    assert.notEqual(tampered.headers.get("content-type"), "application/pdf");
+    const missing = await fetch(`${origin}/missing.pdf`);
+    assert.equal(missing.status, 503, "A missing R2 object must fail closed");
+    assert.equal(missing.headers.get("x-proposal-storage-failure"), "missing");
     const pdf = await PDFDocument.load(bytes);
     assert.equal(pdf.getPageCount(), 7);
     assert.equal(pdf.getTitle(), "Fictional measured pool");
@@ -49,7 +57,7 @@ async function main() {
       await writeFile(join(evidenceDir, "apex-proposal-worker.pdf"), bytes);
       await writeFile(join(evidenceDir, "apex-proposal-worker-runtime.log"), logs);
     }
-    console.log(`PASS: actual local Cloudflare workerd rendered 7-page PDF; SHA-256 ${digest}; ${bytes.length} bytes; deterministic repeat.`);
+    console.log(`PASS: actual local Cloudflare workerd rendered 7-page PDF; SHA-256 ${digest}; ${bytes.length} bytes; deterministic repeat; stored in and verified from a local R2 bucket; tampered and missing objects fail closed.`);
   } finally {
     worker.kill("SIGTERM");
     await new Promise<void>((resolve) => { if (worker.exitCode !== null) resolve(); else worker.once("exit", () => resolve()); });

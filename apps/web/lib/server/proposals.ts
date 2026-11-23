@@ -33,6 +33,13 @@ import {
 import { readJsonBody } from "./http";
 import { privateArtifactCsp } from "../security-headers";
 import { withDatabase, type Database } from "./db";
+import {
+  ArtifactStorageError,
+  MAX_ARTIFACT_BYTES,
+  putArtifact,
+  readArtifactBytes,
+} from "./artifact-storage";
+import { getArtifactStorage } from "./artifact-storage-runtime";
 
 function manager(context: Context) {
   if (context.role !== "manager" && context.role !== "admin")
@@ -62,8 +69,20 @@ async function digest(value: string | Uint8Array) {
     (v) => v.toString(16).padStart(2, "0"),
   ).join("");
 }
-const encoded = (value: string | Uint8Array) =>
-  Buffer.from(value).toString("base64");
+/** Storage failures never leak keys or provider messages; the cause is logged without them. */
+function storageFailure(error: unknown, subject: string): never {
+  const code = error instanceof ArtifactStorageError ? error.code : "unavailable";
+  // Class names and codes only: never keys, provider messages or bytes.
+  const kind = error instanceof Error ? (error instanceof ArtifactStorageError ? error.causeName : error.name) : typeof error;
+  console.error(`Proposal artifact ${subject} failed`, code, kind ?? "");
+  if (code === "too-large")
+    throw new OperationError(413, "The generated proposal artifact exceeds the 6 MiB limit");
+  if (code === "not-configured")
+    throw new OperationError(503, "Artifact storage is not configured");
+  if (code === "corrupt")
+    throw new OperationError(500, "Artifact failed its integrity check");
+  throw new OperationError(503, "Artifact storage is unavailable. Please retry.");
+}
 const jsonRecord = (value: unknown) => value as Record<string, unknown>;
 type Version = typeof p.proposalVersions.$inferSelect;
 type ProposalRow = typeof p.proposals.$inferSelect;
@@ -333,26 +352,53 @@ export async function generateProposal(
         createdBy: context.userId,
       })
       .returning();
-    for (const artifact of [
+    // Bytes go to private object storage BEFORE the evidence row is inserted. Keys are
+    // content-addressed per tenant, so a retry rewrites identical bytes and an object left
+    // behind by a rolled-back transaction is an unreferenced, harmless orphan. If storage
+    // fails nothing is committed.
+    const htmlBytes = new TextEncoder().encode(html);
+    const artifacts = [
       {
         kind: "pdf",
-        contentBase64: encoded(pdf.bytes),
+        bytes: pdf.bytes,
         mimeType: "application/pdf",
         contentHash: pdf.sha256,
       },
       {
         kind: "html",
-        contentBase64: encoded(html),
+        bytes: htmlBytes,
         mimeType: "text/html",
-        contentHash: await digest(html),
+        contentHash: await digest(htmlBytes),
       },
-    ])
+    ];
+    // Reject oversized output before any object is written (nothing to orphan or retry).
+    for (const artifact of artifacts)
+      if (artifact.bytes.byteLength > MAX_ARTIFACT_BYTES)
+        throw new OperationError(413, "The generated proposal artifact exceeds the 6 MiB limit");
+    for (const artifact of artifacts) {
+      let stored;
+      try {
+        stored = await putArtifact(
+          await getArtifactStorage(),
+          context.tenantId,
+          artifact.bytes,
+          artifact.mimeType,
+          artifact.contentHash,
+        );
+      } catch (error) {
+        storageFailure(error, "write");
+      }
       await tx.insert(p.proposalArtifacts).values({
         id: crypto.randomUUID(),
         tenantId: context.tenantId,
         proposalId: row.id,
         versionId,
-        ...artifact,
+        kind: artifact.kind,
+        mimeType: artifact.mimeType,
+        contentHash: artifact.contentHash,
+        contentBase64: null,
+        storageKey: stored.key,
+        byteSize: stored.byteSize,
         rendererVersion: PROPOSAL_ASSET_MANIFEST.rendererVersion,
         metadata: jsonRecord({
           sourceHash: frozen.contentHash,
@@ -361,6 +407,7 @@ export async function generateProposal(
         }),
         createdBy: context.userId,
       });
+    }
     if (row.currentVersion > 0) {
       const [prior] = await tx
         .select()
@@ -1226,7 +1273,7 @@ export function handleProposals(
         if (params.artifact) {
           if (request.method !== "GET")
             throw new OperationError(405, "Method not allowed");
-          return artifactResponse(
+          return await artifactResponse(
             await customerProposalArtifact(db, params.token, params.artifact),
           );
         }
@@ -1243,7 +1290,7 @@ export function handleProposals(
         if (params.artifact && params.id) {
           if (request.method !== "GET")
             throw new OperationError(405, "Method not allowed");
-          return artifactResponse(
+          return await artifactResponse(
             await proposalArtifact(
               db,
               context,
@@ -1300,8 +1347,17 @@ export function handleProposals(
     }
   });
 }
-function artifactResponse(artifact: typeof p.proposalArtifacts.$inferSelect) {
-  return new Response(Buffer.from(artifact.contentBase64, "base64"), {
+/** Streams verified bytes only: a missing, resized or tampered object never reaches a client. */
+export async function artifactResponse(
+  artifact: typeof p.proposalArtifacts.$inferSelect,
+) {
+  let bytes: Uint8Array;
+  try {
+    bytes = await readArtifactBytes(artifact, getArtifactStorage);
+  } catch (error) {
+    storageFailure(error, `read (artifact ${artifact.id})`);
+  }
+  return new Response(bytes as unknown as BodyInit, {
     headers: {
       ...privateHeaders,
       "Content-Type": artifact.mimeType,
