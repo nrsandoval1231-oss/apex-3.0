@@ -36,6 +36,14 @@ def main():
         else:
             photo_id = re.search(r'/photos/(\d+)/', asset['downloadUrl']).group(1)
             master = masters / f'{photo_id}.jpg'
+        if not master.is_file():
+            raise FileNotFoundError(
+                f"{key}: source master {master} is missing. Restore the original file at that path; its SHA-256 is "
+                "recorded in the manifest and verified before encoding. The seven oversized supplied/generated PNG "
+                "masters are no longer tracked in Git, but earlier commits still contain them: "
+                "git show <commit-before-untracking>:apps/web/<sourceFile> > <that path>. "
+                "Pexels JPG masters come from the downloadUrl in the manifest."
+            )
         if hashlib.sha256(master.read_bytes()).hexdigest() != asset.get('sourceSha256', asset.get('downloadSha256')):
             raise ValueError(f'{key}: source does not match recorded SHA-256')
         original = Image.open(master).convert('RGB')

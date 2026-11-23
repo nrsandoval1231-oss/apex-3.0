@@ -9,6 +9,18 @@
     "dev": "pnpm --filter @apex/web dev",
     "build": "pnpm --filter @apex/web build",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "lint": "eslint . --max-warnings 0",
+    "format:check": "node scripts/format-check.mjs",
+    "format:write": "node scripts/format-check.mjs --write"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@next/eslint-plugin-next": "^15.5.29",
+    "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "typescript-eslint": "^8.74.0"
   }
 }

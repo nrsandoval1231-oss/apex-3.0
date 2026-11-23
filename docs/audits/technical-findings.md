@@ -83,6 +83,6 @@ Required invariants: Customer may have many Properties; Lead converts to at most
 
 **Strong:** correct modular-monolith intent, strict TypeScript, simple pnpm workspace, clear package responsibilities, and no premature production integration.
 
-**Corrected by this audit:** executable `@apex/domain` package with tests; recovered pure utilities and lifecycle invariants; sourced UI tokens; root lockfile; locally verified install/typecheck/test/build; authoritative blueprint/roadmap; explicit authority and security boundaries. A GitHub Actions workflow could not be installed because the authenticated GitHub connection lacks workflow-file write scope; remote CI remains a merge condition.
+**Corrected by this audit:** executable `@apex/domain` package with tests; recovered pure utilities and lifecycle invariants; sourced UI tokens; root lockfile; locally verified install/typecheck/test/build; authoritative blueprint/roadmap; explicit authority and security boundaries. GitHub Actions is prohibited for APEX 3.0 by owner decision, so no workflow template is kept; the local `scripts/ci.sh` gate is the merge condition.
 
 **Still unverified:** Next.js runtime beyond production build, database/ORM choice, auth provider, deployment target, browser UX, real integrations, and production operations. Placeholder directories are boundaries, not implementations. Prisma was mentioned in the original placeholder but is not an accepted ORM decision.
