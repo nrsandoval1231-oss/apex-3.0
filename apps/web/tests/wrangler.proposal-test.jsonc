@@ -3,5 +3,7 @@
   "main": "proposal-worker-fixture.ts",
   "compatibility_date": "2026-11-07",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": false
+  "workers_dev": false,
+  // Local-only simulated R2 bucket (miniflare persistence); never a real Cloudflare bucket.
+  "r2_buckets": [{ "binding": "ARTIFACTS", "bucket_name": "apex-proposal-test-artifacts" }]
 }

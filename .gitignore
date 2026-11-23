@@ -16,3 +16,6 @@ test-results/
 
 # Local staging configuration may contain environment identifiers.
 apps/web/wrangler.staging.jsonc
+
+# Local stand-in for the private proposal artifact bucket (APEX_ARTIFACT_STORAGE_DIR).
+.local-artifacts/
