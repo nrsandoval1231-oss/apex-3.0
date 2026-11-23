@@ -21,7 +21,11 @@ describe.skipIf(!process.env.DATABASE_URL)("Proposal Studio PostgreSQL security 
   const opportunityId = crypto.randomUUID(), otherOpportunityId = crypto.randomUUID(), secondOpportunityId = crypto.randomUUID();
   const manager: Context = { tenantId, userId: managerId, role: "manager" };
   const outsider: Context = { tenantId: otherTenant, userId: otherManagerId, role: "manager" };
+  const shareSecret = "proposal-share-test-secret-0123456789ab";
+  const saved = { share: process.env.PROPOSAL_SHARE_SECRET, auth: process.env.BETTER_AUTH_SECRET };
   beforeAll(async () => {
+    process.env.PROPOSAL_SHARE_SECRET = shareSecret;
+    process.env.BETTER_AUTH_SECRET = "session-secret-session-secret-0123456789";
     db = await getDatabase();
     await db.insert(s.tenants).values([{ id: tenantId, name: "Proposal acceptance" }, { id: otherTenant, name: "Other proposal acceptance" }]);
     await db.insert(s.user).values([{ id: managerId, name: "Proposal Manager", email: `${managerId}@example.test` }, { id: memberId, name: "Proposal Member", email: `${memberId}@example.test` }, { id: otherManagerId, name: "Other Manager", email: `${otherManagerId}@example.test` }]);
@@ -30,6 +34,9 @@ describe.skipIf(!process.env.DATABASE_URL)("Proposal Studio PostgreSQL security 
     await db.insert(s.leads).values([{ id: opportunityId, customerId, tenantId, name: "Fictional sourced pool", email: "proposal@example.test", division: "designer-pools", details: "Independent proposal fixture", source: "test" }, { id: secondOpportunityId, customerId, tenantId, name: "Second fictional opportunity", email: "second-proposal@example.test", division:"designer-pools", details:"Second independent fixture", source:"test" }, { id: otherOpportunityId, customerId: otherCustomerId, tenantId: otherTenant, name: "Other sourced pool", email: "other-proposal@example.test", division: "designer-pools", details: "Other independent fixture", source: "test" }]);
   });
   afterAll(async () => {
+    for (const [name, value] of [["PROPOSAL_SHARE_SECRET", saved.share], ["BETTER_AUTH_SECRET", saved.auth]] as const) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
     await db.transaction(async (tx) => {
       await tx.execute(sql`set local session_replication_role = replica`);
       for (const table of [p.proposalEvents, p.proposalArtifacts, p.proposalGenerationRequests, p.proposalShareGrants, p.proposalVersions, p.proposals]) await tx.delete(table).where(sql`${table.tenantId} in (${tenantId},${otherTenant})`);
@@ -113,6 +120,80 @@ describe.skipIf(!process.env.DATABASE_URL)("Proposal Studio PostgreSQL security 
       expect(rows).toHaveLength(1);expect(rows[0].versionId).toBe(created.versionId);
       expect(rows[0].payload.message).toBe(response.message);
     }
+  });
+  async function approvedProposal() {
+    const created = await generateProposal(db, manager, {opportunityId,requestedType:"preliminary",idempotencyKey:crypto.randomUUID()});
+    await proposalAction(db, manager, created.id, {action:"submit",versionId:created.versionId,idempotencyKey:crypto.randomUUID()});
+    await proposalAction(db, manager, created.id, {action:"approve",versionId:created.versionId,idempotencyKey:crypto.randomUUID()});
+    return created;
+  }
+  const shareInput = (versionId: string, idempotencyKey: string) => ({action:"share" as const,versionId,idempotencyKey,expiresAt:new Date(Date.now()+86400000).toISOString()});
+  const tokenOf = (reviewUrl?: string) => new URL(reviewUrl!,"https://example.test").pathname.split("/").pop()!;
+  it("fails closed with 503 when the dedicated share secret is missing or short, without signing with the session secret", async () => {
+    const created = await approvedProposal();
+    for (const value of [undefined, "too-short"]) {
+      if (value === undefined) delete process.env.PROPOSAL_SHARE_SECRET; else process.env.PROPOSAL_SHARE_SECRET = value;
+      try {
+        await expect(proposalAction(db, manager, created.id, shareInput(created.versionId, crypto.randomUUID()))).rejects.toMatchObject({status:503,message:"Secure share signing is not configured"});
+      } finally { process.env.PROPOSAL_SHARE_SECRET = shareSecret; }
+    }
+    const grants = await db.select().from(p.proposalShareGrants).where(eq(p.proposalShareGrants.proposalId, created.id));
+    expect(grants).toHaveLength(0);
+  });
+  it("signs tokens with PROPOSAL_SHARE_SECRET only and re-displays the identical link on an idempotent replay", async () => {
+    const created = await approvedProposal();
+    const input = shareInput(created.versionId, crypto.randomUUID());
+    const shared = await proposalAction(db, manager, created.id, input);
+    const token = tokenOf(shared.reviewUrl);
+    expect((await getCustomerProposal(db, token)).versionId).toBe(created.versionId);
+    const savedAuth = process.env.BETTER_AUTH_SECRET;
+    process.env.BETTER_AUTH_SECRET = "rotated-session-secret-rotated-0123456789";
+    try {
+      // Rotating the session secret does not affect issued links or their replay.
+      expect(await proposalAction(db, manager, created.id, input)).toEqual(shared);
+      expect((await getCustomerProposal(db, token)).versionId).toBe(created.versionId);
+    } finally { process.env.BETTER_AUTH_SECRET = savedAuth; }
+  });
+  it("keeps a legacy (session-secret signed) link valid and its idempotent replay working after the share secret is introduced", async () => {
+    const created = await approvedProposal();
+    const input = shareInput(created.versionId, crypto.randomUUID());
+    // Issue as the previous release did: HMAC keyed by BETTER_AUTH_SECRET.
+    process.env.PROPOSAL_SHARE_SECRET = process.env.BETTER_AUTH_SECRET;
+    let legacy: Awaited<ReturnType<typeof proposalAction>>;
+    try { legacy = await proposalAction(db, manager, created.id, input); }
+    finally { process.env.PROPOSAL_SHARE_SECRET = shareSecret; }
+    const legacyToken = tokenOf(legacy.reviewUrl);
+    // Validation is by stored hash, so the legacy link still opens under the new secret.
+    expect((await getCustomerProposal(db, legacyToken)).versionId).toBe(created.versionId);
+    // Replay returns the original link, not a different token with no matching stored hash.
+    const replay = await proposalAction(db, manager, created.id, input);
+    expect(replay.reviewUrl).toBe(legacy.reviewUrl);
+    expect((await getCustomerProposal(db, tokenOf(replay.reviewUrl))).versionId).toBe(created.versionId);
+    // A new share under the new secret is a different token that also validates.
+    const fresh = await approvedProposal();
+    const next = await proposalAction(db, manager, fresh.id, shareInput(fresh.versionId, crypto.randomUUID()));
+    expect(tokenOf(next.reviewUrl)).not.toBe(legacyToken);
+    expect((await getCustomerProposal(db, tokenOf(next.reviewUrl))).versionId).toBe(fresh.versionId);
+    // If neither secret can reproduce the stored hash, fail clearly instead of returning a dead link.
+    const savedAuth = process.env.BETTER_AUTH_SECRET;
+    process.env.BETTER_AUTH_SECRET = "another-rotated-secret-another-0123456789";
+    try {
+      await expect(proposalAction(db, manager, created.id, input)).rejects.toMatchObject({status:409});
+    } finally { process.env.BETTER_AUTH_SECRET = savedAuth; }
+  });
+  it("refuses to re-display a revoked or expired grant on an idempotent replay", async () => {
+    const created = await approvedProposal();
+    const input = shareInput(created.versionId, crypto.randomUUID());
+    const shared = await proposalAction(db, manager, created.id, input);
+    expect(await proposalAction(db, manager, created.id, input)).toEqual(shared);
+    await proposalAction(db, manager, created.id, {action:"revoke",versionId:created.versionId,idempotencyKey:crypto.randomUUID()});
+    await expect(proposalAction(db, manager, created.id, input)).rejects.toMatchObject({status:409});
+    const other = await approvedProposal();
+    // Grants are immutable once issued, so let a very short-lived one lapse.
+    const otherInput = {...shareInput(other.versionId, crypto.randomUUID()), expiresAt:new Date(Date.now()+1500).toISOString()};
+    await proposalAction(db, manager, other.id, otherInput);
+    await new Promise((resolve) => setTimeout(resolve, 1700));
+    await expect(proposalAction(db, manager, other.id, otherInput)).rejects.toMatchObject({status:409});
   });
   it("honors total-only contract disclosure without serializing the internal cost-plus breakdown", async () => {
     const manual = verifiedManual(); manual.financial.terms.disclosure = "total-only";

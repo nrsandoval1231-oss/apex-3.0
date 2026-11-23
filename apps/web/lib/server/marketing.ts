@@ -1,7 +1,12 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import * as m from "../../../../packages/database/src/schema-marketing";
 import { withDatabase, type Database } from "./db";
-import { authorize, OperationError, type Context } from "./operations";
+import {
+  assertSameOrigin,
+  authorize,
+  OperationError,
+  type Context,
+} from "./operations";
 import { commandSchema } from "../marketing";
 import { buildCreativeArtifact, type CreativeArtifact, type CreativeArtifactInput } from "../creative-artifact";
 
@@ -573,12 +578,7 @@ async function requestBody(request: Request): Promise<unknown> {
 export function handleMarketing(request: Request) {
   return withDatabase(async () => {
     try {
-      if (
-        request.method !== "GET" &&
-        request.headers.get("origin") !==
-          new URL(process.env.BETTER_AUTH_URL ?? request.url).origin
-      )
-        throw new OperationError(403, "Request origin is not allowed");
+      if (request.method !== "GET") assertSameOrigin(request);
       const { db, context } = await authorize(request);
       manager(context);
       if (request.method === "GET")

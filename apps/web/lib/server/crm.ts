@@ -1,7 +1,14 @@
 import { and, eq, desc, sql } from "drizzle-orm";
 import * as s from "../../../../packages/database/src/schema";
 import { withDatabase, getDatabase, type Database } from "./db";
-import { authorize, OperationError, type Context } from "./operations";
+import {
+  assertSameOrigin,
+  authorize,
+  OperationError,
+  type Context,
+} from "./operations";
+import { readJsonBody } from "./http";
+import { verifyTurnstile } from "./turnstile";
 import {
   inquiryInput,
   leadInput,
@@ -57,46 +64,17 @@ export async function getCrmSnapshot(
     ),
   };
 }
-async function body(request: Request) {
-  if (
-    !request.headers
-      .get("content-type")
-      ?.toLowerCase()
-      .startsWith("application/json")
-  )
-    throw new OperationError(415, "Use application/json");
-  if (Number(request.headers.get("content-length") ?? 0) > 16384)
-    throw new OperationError(413, "Request is too large");
-  const reader = request.body?.getReader();
-  if (!reader) throw new OperationError(400, "Invalid JSON");
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > 16384) {
-      await reader.cancel();
-      throw new OperationError(413, "Request is too large");
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.length;
-  }
-  try {
-    return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
-  } catch {
-    throw new OperationError(400, "Invalid JSON");
-  }
-}
-function origin(request: Request) {
-  const expected = new URL(process.env.BETTER_AUTH_URL ?? request.url).origin;
-  if (request.headers.get("origin") !== expected)
-    throw new OperationError(403, "Request origin is not allowed");
+function body(request: Request) {
+  return readJsonBody(request, {
+    limit: 16384,
+    checkContentLength: true,
+    fail: (failure) =>
+      failure === "unsupported-media-type"
+        ? new OperationError(415, "Use application/json")
+        : failure === "too-large"
+          ? new OperationError(413, "Request is too large")
+          : new OperationError(400, "Invalid JSON"),
+  });
 }
 function parsed<T>(result: { success: true; data: T } | { success: false }) {
   if (!result.success)
@@ -238,7 +216,7 @@ export async function mutateLead(
 export function handleCrm(request: Request, id?: string) {
   return withDatabase(() =>
     response(async () => {
-      if (request.method !== "GET") origin(request);
+      if (request.method !== "GET") assertSameOrigin(request);
       const { db, context } = await authorize(request);
       allowed(context);
       if (
@@ -281,11 +259,32 @@ async function hash(value: string) {
     (v) => v.toString(16).padStart(2, "0"),
   ).join("");
 }
+// Public intake rate limits, counted over a rolling hour from accepted
+// inquiries (replays of an already-recorded submission are never counted).
+// Turnstile is the first gate; these are the second.
+//  - The per-caller limit is the PRIMARY control. A caller is the SHA-256 of its
+//    cf-connecting-ip.
+//  - Requests with no cf-connecting-ip share ONE isolated bucket. That bucket is
+//    capped on its own, is excluded from the backstop below, and is not affected
+//    by identified callers, so exhausting it cannot block anyone who has an
+//    identified IP (and vice versa). The value "global" matches the column default
+//    and rows written before this limiter was split.
+//  - The backstop bounds total identified-caller volume only as a flood ceiling.
+//    It sits far above realistic lead volume (it equals 60 callers each using
+//    their full quota in the same hour), so ordinary traffic from other callers
+//    can never block a caller who is under its own limit. Even once it is
+//    reached it only turns away identified callers that already have at least
+//    one accepted inquiry this hour; a brand-new caller's first submission is
+//    always allowed, so a flood cannot lock out a legitimate first-time lead.
+export const UNIDENTIFIED_CALLER = "global";
+export const INQUIRY_CALLER_LIMIT_PER_HOUR = 10;
+export const INQUIRY_UNIDENTIFIED_LIMIT_PER_HOUR = 30;
+export const INQUIRY_BACKSTOP_PER_HOUR = 600;
 export async function submitInquiry(
   db: Database,
   tenantId: string,
   input: unknown,
-  fingerprint = "global",
+  fingerprint = UNIDENTIFIED_CALLER,
 ) {
   const data = parsed(inquiryInput.safeParse(input));
   const payload = {
@@ -335,12 +334,18 @@ export async function submitInquiry(
     }
     const rate = (
       await tx.execute(
-        sql`select count(*)::int as total, count(*) filter (where fingerprint = ${fingerprint})::int as caller from inquiries where tenant_id = ${tenantId} and created_at > now() - interval '1 hour'`,
+        sql`select count(*) filter (where fingerprint = ${fingerprint})::int as caller, count(*) filter (where fingerprint <> ${UNIDENTIFIED_CALLER})::int as identified from inquiries where tenant_id = ${tenantId} and created_at > now() - interval '1 hour'`,
       )
-    ).rows[0] as { total: number; caller: number };
+    ).rows[0] as { caller: number; identified: number };
+    const identifiedCaller = fingerprint !== UNIDENTIFIED_CALLER;
     if (
-      rate.total >= 120 ||
-      rate.caller >= (fingerprint === "global" ? 30 : 10)
+      rate.caller >=
+        (identifiedCaller
+          ? INQUIRY_CALLER_LIMIT_PER_HOUR
+          : INQUIRY_UNIDENTIFIED_LIMIT_PER_HOUR) ||
+      (identifiedCaller &&
+        rate.caller >= 1 &&
+        rate.identified >= INQUIRY_BACKSTOP_PER_HOUR)
     )
       throw new OperationError(
         429,
@@ -471,7 +476,7 @@ export async function submitInquiry(
 export function handleInquiry(request: Request) {
   return withDatabase(() =>
     response(async () => {
-      origin(request);
+      assertSameOrigin(request);
       const tenantId = process.env.APEX_INQUIRY_TENANT_ID;
       if (
         !tenantId ||
@@ -483,13 +488,48 @@ export function handleInquiry(request: Request) {
           503,
           "Inquiry intake is not configured. Please call APEX.",
         );
+      const secret = process.env.TURNSTILE_SECRET_KEY;
+      if (!secret)
+        throw new OperationError(
+          503,
+          "Inquiry intake is not configured. Please call APEX.",
+        );
+      const raw = await body(request);
+      if (typeof raw !== "object" || raw === null || Array.isArray(raw))
+        throw new OperationError(400, "Provide valid inquiry or lead details");
+      // The token only proves the visitor passed the challenge. It is removed
+      // here so it never reaches the strict schema, payload hash, idempotency
+      // comparison or stored payload.
+      const { turnstileToken, ...fields } = raw as Record<string, unknown>;
+      const data = parsed(inquiryInput.safeParse(fields));
+      const clientIp = request.headers.get("cf-connecting-ip");
+      // Verified before any database work. The submission id doubles as the
+      // Turnstile idempotency key so a client retry of the same submission can
+      // present the same token.
+      const verification = await verifyTurnstile({
+        token: turnstileToken,
+        secret,
+        remoteIp: clientIp,
+        idempotencyKey: data.submissionId,
+        // assertSameOrigin above has already established that this parses.
+        expectedHostname: new URL(process.env.BETTER_AUTH_URL!).hostname,
+      });
+      if (!verification.ok) {
+        if (verification.reason === "unavailable")
+          throw new OperationError(
+            503,
+            "Verification is unavailable. Please call APEX or try again shortly.",
+          );
+        throw new OperationError(
+          403,
+          "Verification failed. Please refresh the check and try again.",
+        );
+      }
       const result = await submitInquiry(
         await getDatabase(),
         tenantId,
-        await body(request),
-        request.headers.get("cf-connecting-ip")
-          ? await hash(request.headers.get("cf-connecting-ip")!)
-          : "global",
+        data,
+        clientIp ? await hash(clientIp) : UNIDENTIFIED_CALLER,
       );
       return Response.json(
         { received: true },
