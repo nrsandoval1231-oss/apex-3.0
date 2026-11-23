@@ -63,7 +63,7 @@ export async function backfillProposalArtifacts(options: {
   if (apply) {
     // Fail before writing anything when the database guard would refuse every offload.
     const gate = await pool
-      .query<{ ok: boolean }>("select pg_has_role(current_user, $1, 'MEMBER') as ok", [OFFLOAD_ROLE])
+      .query<{ ok: boolean }>("select pg_has_role(current_user, $1, 'USAGE') as ok", [OFFLOAD_ROLE])
       .catch(() => ({ rows: [{ ok: false }] }));
     if (!gate.rows[0].ok) throw new Error(OFFLOAD_ROLE_MESSAGE);
   }
