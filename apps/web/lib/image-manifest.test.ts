@@ -55,16 +55,43 @@ describe("stock image supply chain", () => {
   });
 });
 
+const untrackedMasters = new Set([
+  "assets/generated/luxury-garage.png",
+  "assets/generated/pool-design-sketch.png",
+  "assets/supplied/golden-hour-pool.png",
+  "assets/supplied/mediterranean-pool.png",
+  "assets/supplied/modern-ranch-poolside.png",
+  "assets/supplied/sunset-backyard-pool.png",
+  "assets/supplied/surface-preparation.png",
+]);
+const sha256 = (file: string) =>
+  createHash("sha256").update(readFileSync(file)).digest("hex");
+
 describe("supplied image provenance", () => {
   it("retains the exact supplied original and local responsive derivatives", () => {
     for (const image of Object.values({ ...supplied, ...generated })) {
-      const original = readFileSync(resolve(image.sourceFile));
-      expect(createHash("sha256").update(original).digest("hex"))
-        .toBe(image.sourceSha256);
+      expect(image.sourceSha256).toMatch(/^[a-f0-9]{64}$/);
+      // Only the seven oversized PNG masters listed in untrackedMasters are kept
+      // out of Git (see .gitignore); the manifest keeps their SHA-256 and the
+      // optimized outputs below are tracked. Such a master may be absent, but if
+      // present it must match its recorded hash. Every other master (the tracked
+      // JPG originals) must exist and match.
+      const source = resolve(image.sourceFile);
+      if (untrackedMasters.has(image.sourceFile)) {
+        if (existsSync(source)) expect(sha256(source)).toBe(image.sourceSha256);
+      } else {
+        expect(existsSync(source), image.sourceFile).toBe(true);
+        expect(sha256(source)).toBe(image.sourceSha256);
+      }
       expect(image).not.toHaveProperty("licenseUrl");
-      for (const path of [image.src, ...Object.values(image.variants).flatMap(Object.values),
-        ...Object.values(image.mobileVariants).flatMap(Object.values)]) {
-        expect(statSync(resolve("public", path.slice(1))).size).toBeGreaterThan(1000);
+      for (const path of [
+        image.src,
+        ...Object.values(image.variants).flatMap(Object.values),
+        ...Object.values(image.mobileVariants).flatMap(Object.values),
+      ]) {
+        expect(statSync(resolve("public", path.slice(1))).size).toBeGreaterThan(
+          1000,
+        );
       }
     }
   });

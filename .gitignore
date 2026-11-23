@@ -19,3 +19,16 @@ apps/web/wrangler.staging.jsonc
 
 # Local stand-in for the private proposal artifact bucket (APEX_ARTIFACT_STORAGE_DIR).
 .local-artifacts/
+
+# Playwright and smoke tests write screenshots here on every run.
+apps/web/tests/screenshots/
+
+# Oversized source masters; optimized outputs in apps/web/public/media are tracked.
+# The manifests keep each master's SHA-256 (see lib/image-manifest.test.ts).
+apps/web/assets/generated/luxury-garage.png
+apps/web/assets/generated/pool-design-sketch.png
+apps/web/assets/supplied/golden-hour-pool.png
+apps/web/assets/supplied/mediterranean-pool.png
+apps/web/assets/supplied/modern-ranch-poolside.png
+apps/web/assets/supplied/sunset-backyard-pool.png
+apps/web/assets/supplied/surface-preparation.png

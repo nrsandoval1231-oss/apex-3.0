@@ -371,7 +371,7 @@ export async function submitInquiry(
       lead = undefined as unknown as typeof lead;
     }
     if (!lead) {
-      let contact = (
+      const contact = (
         await tx
           .select()
           .from(s.customerContacts)

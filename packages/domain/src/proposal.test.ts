@@ -505,8 +505,8 @@ describe("proposal readiness and immutable evidence", () => {
     expect(text).not.toContain("PRIVATE-SKU");
     expect(text).not.toContain("private-price");
     expect(text).not.toContain("internalMargin");
-    expect(text).not.toContain('\"committed\"');
-    expect(text).not.toContain('\"actual\"');
+    expect(text).not.toContain('"committed"');
+    expect(text).not.toContain('"actual"');
     expect(text).toContain("141000");
     if (s.financial.status === "available")
       s.financial.value.terms.disclosure = "total-only";

@@ -13,7 +13,7 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import { tenants, user, memberships } from "./schema";
+import { tenants, memberships } from "./schema";
 
 export const marketingCampaigns = pgTable(
   "marketing_campaigns",
@@ -253,5 +253,5 @@ export const marketingCommands = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [primaryKey({columns: [t.tenantId, t.key]})],
+  (t) => [primaryKey({ columns: [t.tenantId, t.key] })],
 );

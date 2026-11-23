@@ -93,6 +93,8 @@ export function OperationsProvider({ children }: { children: ReactNode }) {
     return () => {
       channel.current?.close();
       channel.current = null;
+      // Intentional: invalidate in-flight refreshes using the latest counter value.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       ++generation.current;
       window.removeEventListener("focus", onFocus);
     };
@@ -215,9 +217,7 @@ function Login({
       <form onSubmit={submit} className="operation-form">
         {secondFactor ? (
           <label>
-            {secondFactor === "totp"
-              ? "Authentication code"
-              : "Backup code"}
+            {secondFactor === "totp" ? "Authentication code" : "Backup code"}
             <small>
               {secondFactor === "totp"
                 ? "Enter the 6-digit code from your authenticator app."
