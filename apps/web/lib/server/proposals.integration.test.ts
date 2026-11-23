@@ -186,6 +186,9 @@ describe.skipIf(!process.env.DATABASE_URL)("Proposal Studio PostgreSQL security 
     const input = shareInput(created.versionId, crypto.randomUUID());
     const shared = await proposalAction(db, manager, created.id, input);
     expect(await proposalAction(db, manager, created.id, input)).toEqual(shared);
+    // revoked_at comes from the app clock and created_at from the database clock;
+    // leave room for container/host clock skew so the revocation constraint holds.
+    await new Promise((resolve) => setTimeout(resolve, 1000));
     await proposalAction(db, manager, created.id, {action:"revoke",versionId:created.versionId,idempotencyKey:crypto.randomUUID()});
     await expect(proposalAction(db, manager, created.id, input)).rejects.toMatchObject({status:409});
     const other = await approvedProposal();
