@@ -132,6 +132,66 @@ describe.skipIf(!process.env.DATABASE_URL)("Legacy proposal artifact backfill to
     }
   });
 
+  // Roles and privileges are per cluster/database; cleanup must never fail a run.
+  async function dropRole(role: string) {
+    try {
+      await pool.query(`DROP OWNED BY "${role}"`);
+      await pool.query(`DROP ROLE IF EXISTS "${role}"`);
+    } catch {
+      // ignored by design
+    }
+  }
+
+  it("does not treat a role creator's implicit non-inheriting membership as offload authority, but honors a normal grant (PostgreSQL 16+)", async () => {
+    const version = Number((await pool.query("show server_version_num")).rows[0].server_version_num);
+    if (version < 160000) return; // earlier servers have no implicit creator membership
+    const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+    const creator = `apex_test_backfill_creator_${suffix}`, operator = `apex_test_backfill_operator_${suffix}`;
+    const target = await mkdtemp(join(tmpdir(), "apex-backfill-creator-"));
+    const gated = legacy("pdf", Buffer.from("%PDF-1.7 creator membership gate"));
+    await db.insert(p.proposalArtifacts).values(gated);
+    await pool.query(`CREATE ROLE "${creator}" NOLOGIN CREATEROLE`);
+    await pool.query(`CREATE ROLE "${operator}" NOLOGIN`);
+    for (const role of [creator, operator]) await pool.query(`GRANT SELECT, UPDATE ON proposal_artifacts TO "${role}"`);
+    let creatorPool: Pool | undefined, operatorPool: Pool | undefined;
+    try {
+      // Premise: a CREATEROLE principal that creates a role is a MEMBER of it without USAGE.
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(`SET LOCAL ROLE "${creator}"`);
+        await client.query("CREATE ROLE apex_test_backfill_probe NOLOGIN");
+        await client.query("RESET ROLE");
+        const probe = await client.query("select pg_has_role($1, 'apex_test_backfill_probe', 'MEMBER') as member, pg_has_role($1, 'apex_test_backfill_probe', 'USAGE') as usage", [creator]);
+        expect(probe.rows[0]).toEqual({ member: true, usage: false });
+      } finally {
+        await client.query("ROLLBACK");
+        client.release();
+      }
+      // The state a migrating principal is left in for apex_artifact_offloader.
+      await pool.query(`GRANT apex_artifact_offloader TO "${creator}" WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`);
+      creatorPool = new Pool({ connectionString: process.env.DATABASE_URL, options: `-c role=${creator}` });
+      expect((await creatorPool.query("select pg_has_role(current_user, 'apex_artifact_offloader', 'MEMBER') as m")).rows[0].m).toBe(true);
+      await expect(backfillProposalArtifacts({ pool: creatorPool, storage: fileArtifactStorage(target), apply: true, tenantId })).rejects.toThrow(/apex_artifact_offloader/);
+      // The database refuses it too, independently of the application's pre-check.
+      await expect(creatorPool.query("update proposal_artifacts set content_base64 = null, storage_key = 'x', byte_size = 1 where id = $1", [gated.id])).rejects.toThrow(/apex_artifact_offloader/);
+      expect((await load(gated.id)).contentBase64).toBe(gated.contentBase64);
+
+      // A normal GRANT (inherit on) to the operator that runs the backfill is accepted.
+      await pool.query(`GRANT apex_artifact_offloader TO "${operator}"`);
+      operatorPool = new Pool({ connectionString: process.env.DATABASE_URL, options: `-c role=${operator}` });
+      const result = await backfillProposalArtifacts({ pool: operatorPool, storage: fileArtifactStorage(target), apply: true, tenantId });
+      expect(result.failed).toEqual([]);
+      expect((await load(gated.id)).contentBase64).toBeNull();
+    } finally {
+      await creatorPool?.end();
+      await operatorPool?.end();
+      await dropRole(creator);
+      await dropRole(operator);
+      await rm(target, { recursive: true, force: true });
+    }
+  });
+
   it("leaves rows readable from PostgreSQL when the storage backend is down", async () => {
     const pending = legacy("html", Buffer.from("<p>storage outage check</p>"));
     await db.insert(p.proposalArtifacts).values(pending);

@@ -27,7 +27,7 @@ CREATE FUNCTION apex_guard_proposal_artifact_update() RETURNS trigger LANGUAGE p
 DECLARE
   legacy_bytes bytea;
 BEGIN
-  IF NOT pg_has_role(current_user, 'apex_artifact_offloader', 'MEMBER') THEN
+  IF NOT pg_has_role(current_user, 'apex_artifact_offloader', 'USAGE') THEN
     RAISE EXCEPTION 'Proposal artifacts are immutable evidence; offloading legacy bytes requires membership in apex_artifact_offloader';
   END IF;
   IF OLD.content_base64 IS NULL OR OLD.storage_key IS NOT NULL OR OLD.byte_size IS NOT NULL
