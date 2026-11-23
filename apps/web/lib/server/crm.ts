@@ -8,6 +8,7 @@ import {
   type Context,
 } from "./operations";
 import { readJsonBody } from "./http";
+import { reportServerError } from "./observability";
 import { verifyTurnstile } from "./turnstile";
 import {
   inquiryInput,
@@ -90,10 +91,7 @@ async function response(work: () => Promise<Response>) {
         { error: e.message },
         { status: e.status, headers: { "Cache-Control": "no-store" } },
       );
-    console.error(
-      "CRM unavailable",
-      e instanceof Error ? e.message : "unknown",
-    );
+    reportServerError(e, { route: "crm", status: 503 });
     return Response.json(
       { error: "CRM is unavailable. Please retry or call APEX." },
       { status: 503, headers: { "Cache-Control": "no-store" } },
