@@ -133,6 +133,8 @@ async function main() {
       submissionId: suffix, name: inquiryName, email: `release-${suffix}@example.test`,
       phone: "512-555-0100", division: "designer-pools", serviceInterest: "Pool design",
       details: "Disposable release verification inquiry.", consent: false, landingPage: "/contact", attribution: {},
+      // Local smoke only: the target server must use Cloudflare's always-pass Turnstile test secret.
+      turnstileToken: "XXXX.DUMMY.TOKEN.XXXX",
     }, 201);
     const operations = await call<{ crm: { leads: { id: string; name: string }[] } }>(page, "/api/operations");
     const opportunity = operations.crm.leads.find((lead) => lead.name === inquiryName);

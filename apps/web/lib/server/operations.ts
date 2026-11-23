@@ -17,6 +17,23 @@ export class OperationError extends Error {
     super(message);
   }
 }
+// Origin checks fail closed: the expected origin comes only from configuration,
+// never from the request itself (a forged Host/URL must not self-authorize).
+export function assertSameOrigin(request: Request) {
+  let expected: string;
+  try {
+    const configured = new URL(process.env.BETTER_AUTH_URL ?? "");
+    if (!["http:", "https:"].includes(configured.protocol)) throw new Error();
+    expected = configured.origin;
+  } catch {
+    throw new OperationError(
+      503,
+      "Request origin verification is not configured",
+    );
+  }
+  if (request.headers.get("origin") !== expected)
+    throw new OperationError(403, "Request origin is not allowed");
+}
 export type Context = {
   tenantId: string;
   userId: string;
@@ -327,14 +344,7 @@ async function handleRequest(
   id?: string,
 ) {
   try {
-    if (request.method !== "GET") {
-      const origin = request.headers.get("origin");
-      if (
-        !origin ||
-        origin !== new URL(process.env.BETTER_AUTH_URL ?? request.url).origin
-      )
-        throw new OperationError(403, "Request origin is not allowed");
-    }
+    if (request.method !== "GET") assertSameOrigin(request);
     const { db, context } = await authorize(request);
     if (!resource)
       return Response.json(await getSnapshot(db, context), {

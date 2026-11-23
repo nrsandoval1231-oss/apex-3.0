@@ -1,7 +1,12 @@
 import { and, desc, eq } from "drizzle-orm";
 import * as s from "../../../../packages/database/src/schema";
 import * as d from "../../../../packages/database/src/schema-design";
-import { authorize, OperationError, type Context } from "./operations";
+import {
+  assertSameOrigin,
+  authorize,
+  OperationError,
+  type Context,
+} from "./operations";
 import { withDatabase, type Database } from "./db";
 import { designInput, revisionInput } from "../design";
 
@@ -79,7 +84,7 @@ async function readBody(request: Request) {
 export function handleDesigns(request: Request) {
   return withDatabase(async () => {
     try {
-      if (request.method !== "GET" && request.headers.get("origin") !== new URL(process.env.BETTER_AUTH_URL ?? request.url).origin) throw new OperationError(403, "Request origin is not allowed");
+      if (request.method !== "GET") assertSameOrigin(request);
       const { db, context } = await authorize(request);
       let data;
       if (request.method === "GET") data = await listDesigns(db, context);

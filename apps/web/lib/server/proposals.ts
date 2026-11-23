@@ -24,7 +24,14 @@ import {
   proposalGenerationInput,
   resolveProposalSources,
 } from "./proposal-sources";
-import { authorize, OperationError, type Context } from "./operations";
+import {
+  assertSameOrigin,
+  authorize,
+  OperationError,
+  type Context,
+} from "./operations";
+import { readJsonBody } from "./http";
+import { privateArtifactCsp } from "../security-headers";
 import { withDatabase, type Database } from "./db";
 
 function manager(context: Context) {
@@ -566,10 +573,7 @@ const actionInput = z
     expiresAt: z.string().datetime().optional(),
   })
   .strict();
-async function shareToken(grantId: string, key: string) {
-  const secret = process.env.BETTER_AUTH_SECRET;
-  if (!secret || secret.length < 32)
-    throw new OperationError(503, "Secure share signing is not configured");
+async function deriveShareToken(secret: string, grantId: string, key: string) {
   const signingKey = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(secret),
@@ -587,6 +591,48 @@ async function shareToken(grantId: string, key: string) {
     ),
     (v) => v.toString(16).padStart(2, "0"),
   ).join("");
+}
+// Share tokens are signed with their own PROPOSAL_SHARE_SECRET (>= 32 chars),
+// separate from the session secret, and fail closed when it is missing.
+// Customers are admitted only by looking up the stored hash of the presented
+// token (customerGrant); nothing re-derives a token to validate it.
+async function shareToken(grantId: string, key: string) {
+  const secret = process.env.PROPOSAL_SHARE_SECRET;
+  if (!secret || secret.length < 32)
+    throw new OperationError(503, "Secure share signing is not configured");
+  return deriveShareToken(secret, grantId, key);
+}
+// An idempotent replay of a "share" action re-displays the link by re-deriving
+// the token. Grants issued before PROPOSAL_SHARE_SECRET existed were signed
+// with BETTER_AUTH_SECRET, so a replay must never hand out a link whose hash
+// no longer matches the stored grant. The derived token is therefore checked
+// against the stored hash: the current secret first, then (only to reproduce an
+// already-issued legacy link, never to sign a new one) BETTER_AUTH_SECRET.
+// If neither reproduces the stored hash the replay fails clearly instead of
+// returning a dead link.
+async function reissueShareToken(
+  grantId: string,
+  key: string,
+  grant: { tokenHash: string; revokedAt: Date | null; expiresAt: Date } | undefined,
+) {
+  const storedHash = grant?.tokenHash;
+  const current = await shareToken(grantId, key);
+  // A revoked or expired grant would only yield a dead link.
+  if (grant && (grant.revokedAt || grant.expiresAt.getTime() <= Date.now()))
+    throw new OperationError(
+      409,
+      "This share link was revoked or has expired. Issue a new share.",
+    );
+  if (storedHash && (await digest(current)) === storedHash) return current;
+  const legacySecret = process.env.BETTER_AUTH_SECRET;
+  if (storedHash && legacySecret && legacySecret.length >= 32) {
+    const legacy = await deriveShareToken(legacySecret, grantId, key);
+    if ((await digest(legacy)) === storedHash) return legacy;
+  }
+  throw new OperationError(
+    409,
+    "This share link can no longer be re-displayed. Issue a new share.",
+  );
 }
 export async function proposalAction(
   db: Database,
@@ -628,7 +674,25 @@ export async function proposalAction(
           : {}),
         ...(prior.eventType === "shared"
           ? {
-              reviewUrl: `/proposal-review/${await shareToken(String(prior.payload.grantId), input.idempotencyKey)}`,
+              reviewUrl: `/proposal-review/${await reissueShareToken(
+                String(prior.payload.grantId),
+                input.idempotencyKey,
+                (
+                  await tx
+                    .select({
+                      tokenHash: p.proposalShareGrants.tokenHash,
+                      revokedAt: p.proposalShareGrants.revokedAt,
+                      expiresAt: p.proposalShareGrants.expiresAt,
+                    })
+                    .from(p.proposalShareGrants)
+                    .where(
+                      and(
+                        eq(p.proposalShareGrants.tenantId, context.tenantId),
+                        eq(p.proposalShareGrants.id, String(prior.payload.grantId)),
+                      ),
+                    )
+                )[0],
+              )}`,
             }
           : {}),
       };
@@ -1126,33 +1190,19 @@ const privateHeaders = {
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
 };
-async function body(request: Request) {
-  if (
-    !request.headers
-      .get("content-type")
-      ?.toLowerCase()
-      .startsWith("application/json")
-  )
-    throw new OperationError(415, "Use application/json");
-  const reader = request.body?.getReader();
-  if (!reader) throw new OperationError(400, "Provide JSON details");
-  let size = 0;
-  const chunks: Uint8Array[] = [];
-  while (true) {
-    const next = await reader.read();
-    if (next.done) break;
-    size += next.value.byteLength;
-    if (size > 262144) {
-      await reader.cancel();
-      throw new OperationError(413, "Proposal input exceeds 256 KiB");
-    }
-    chunks.push(next.value);
-  }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch {
-    throw new OperationError(400, "Invalid JSON");
-  }
+function body(request: Request) {
+  return readJsonBody(request, {
+    limit: 262144,
+    keepBom: true,
+    fail: (failure) =>
+      failure === "unsupported-media-type"
+        ? new OperationError(415, "Use application/json")
+        : failure === "too-large"
+          ? new OperationError(413, "Proposal input exceeds 256 KiB")
+          : failure === "missing"
+            ? new OperationError(400, "Provide JSON details")
+            : new OperationError(400, "Invalid JSON"),
+  });
 }
 export function handleProposals(
   request: Request,
@@ -1166,12 +1216,7 @@ export function handleProposals(
   return withDatabase(async () => {
     try {
       const url = new URL(request.url);
-      if (
-        request.method !== "GET" &&
-        request.headers.get("origin") !==
-          new URL(process.env.BETTER_AUTH_URL ?? request.url).origin
-      )
-        throw new OperationError(403, "Request origin is not allowed");
+      if (request.method !== "GET") assertSameOrigin(request);
       if (!["GET", "POST"].includes(request.method))
         throw new OperationError(405, "Method not allowed");
       let data: unknown;
@@ -1261,8 +1306,7 @@ function artifactResponse(artifact: typeof p.proposalArtifacts.$inferSelect) {
       ...privateHeaders,
       "Content-Type": artifact.mimeType,
       "Content-Disposition": `${artifact.kind === "pdf" ? "attachment" : "inline"}; filename="apex-proposal-${artifact.versionId}.${artifact.kind === "pdf" ? "pdf" : "html"}"`,
-      "Content-Security-Policy":
-        "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+      "Content-Security-Policy": privateArtifactCsp,
       ETag: `"${artifact.contentHash}"`,
     },
   });

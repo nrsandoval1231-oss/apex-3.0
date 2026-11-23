@@ -31,6 +31,10 @@ export DATABASE_URL='postgres://apex:apex_local_only@127.0.0.1:5432/apex_dev'
 export BETTER_AUTH_URL='http://127.0.0.1:3100'
 export APEX_INQUIRY_TENANT_ID='11111111-1111-4111-8111-111111111111'
 export BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
+export PROPOSAL_SHARE_SECRET="$(openssl rand -hex 32)"
+# Cloudflare's published always-pass Turnstile test keys: local development only.
+export NEXT_PUBLIC_TURNSTILE_SITE_KEY='1x00000000000000000000AA'
+export TURNSTILE_SECRET_KEY='1x0000000000000000000000000000000AA'
 corepack pnpm --filter @apex/web db:migrate
 APEX_ALLOW_DEV_FIXTURES=1 corepack pnpm --filter @apex/web db:seed
 corepack pnpm --filter @apex/web dev --hostname 127.0.0.1 --port 3100
@@ -38,7 +42,7 @@ corepack pnpm --filter @apex/web dev --hostname 127.0.0.1 --port 3100
 
 The seed is opt-in and loopback-only. Local fixture sign-in: `manager@apex.local` / `Apex-local-2026!`. It creates two isolated workspaces for authorization testing; no projects/tasks are preloaded. Production account/workspace provisioning is an administrator operation; public signup is disabled. See [database instructions](packages/database/README.md) for schema and role policy.
 
-Public intake fails closed without a valid, existing `APEX_INQUIRY_TENANT_ID`; configure it server-side for the intended development workspace (including Worker variables). Callers cannot choose a workspace. Admins/managers manage CRM; members receive no CRM records. The public receipt exposes no customer or lead identifiers. Website forms retain first-touch landing page, campaign parameters and referrer within the browser session. Submission retries retain the same receipt; original inquiry evidence remains separate from editable lead details. No SMS, email, advertising, or accounting action is performed.
+Public intake fails closed without a valid, existing `APEX_INQUIRY_TENANT_ID` and a `TURNSTILE_SECRET_KEY`; configure them server-side for the intended development workspace (including Worker variables). The inquiry form also needs the public `NEXT_PUBLIC_TURNSTILE_SITE_KEY` at build time and shows a phone fallback without it. Sharing a proposal fails closed without a distinct `PROPOSAL_SHARE_SECRET` of at least 32 characters, and state-changing requests are refused (503) unless `BETTER_AUTH_URL` is set. Callers cannot choose a workspace. Admins/managers manage CRM; members receive no CRM records. The public receipt exposes no customer or lead identifiers. Website forms retain first-touch landing page, campaign parameters and referrer within the browser session. Submission retries retain the same receipt; original inquiry evidence remains separate from editable lead details. No SMS, email, advertising, or accounting action is performed.
 
 ## Validation and Cloudflare
 

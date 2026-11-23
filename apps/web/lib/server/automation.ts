@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { canonicalJson, parseAutomationRequest, verifyAutomationSignature } from "../automation";
 import { getDatabase } from "./db";
+import { readTextBody } from "./http";
 
 export class AutomationError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -18,7 +19,13 @@ export async function handleAutomation(request: Request): Promise<Response> {
   try {
     if (request.method !== "POST") throw new AutomationError(405, "POST required");
     const { secret, tenantId } = configuration();
-    const rawBody = await readBoundedBody(request, 16_384);
+    const rawBody = await readTextBody(request, {
+      limit: 16_384,
+      fail: (failure) =>
+        failure === "missing"
+          ? new AutomationError(400, "Request body is required")
+          : new AutomationError(413, "Request body is too large"),
+    });
     const timestamp = request.headers.get("x-apex-timestamp");
     if (!(await verifyAutomationSignature({ secret, rawBody, timestamp, signature: request.headers.get("x-apex-signature") }))) throw new AutomationError(401, "Invalid or expired automation signature");
     let command;
@@ -115,29 +122,5 @@ export async function handleAutomation(request: Request): Promise<Response> {
   } catch (error) {
     const status = error instanceof AutomationError ? error.status : 500;
     return Response.json({ error: status === 500 ? "Automation request failed" : error instanceof Error ? error.message : "Automation request failed" }, { status, headers: { "cache-control": "no-store" } });
-  }
-}
-
-async function readBoundedBody(request: Request, limit: number): Promise<string> {
-  if (!request.body) throw new AutomationError(400, "Request body is required");
-  const reader = request.body.getReader();
-  const decoder = new TextDecoder();
-  let size = 0;
-  let body = "";
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > limit) {
-        await reader.cancel();
-        throw new AutomationError(413, "Request body is too large");
-      }
-      body += decoder.decode(value, { stream: true });
-    }
-    body += decoder.decode();
-    return body;
-  } finally {
-    reader.releaseLock();
   }
 }
