@@ -8,6 +8,7 @@ import {
   type Context,
 } from "./operations";
 import { withDatabase, type Database } from "./db";
+import { reportServerError } from "./observability";
 import { designInput, revisionInput } from "../design";
 
 function manager(context: Context) {
@@ -97,7 +98,7 @@ export function handleDesigns(request: Request) {
       return Response.json(data, { status: request.method === "POST" ? 201 : 200, headers: { "Cache-Control": "private, no-store" } });
     } catch (error) {
       if (error instanceof OperationError) return Response.json({ error: error.message }, { status: error.status, headers: { "Cache-Control": "no-store" } });
-      console.error("Design Studio unavailable", error instanceof Error ? error.message : "unknown");
+      reportServerError(error, { route: "design", status: 503 });
       return Response.json({ error: "Design Studio is unavailable. Please retry." }, { status: 503, headers: { "Cache-Control": "no-store" } });
     }
   });

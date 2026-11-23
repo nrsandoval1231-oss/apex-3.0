@@ -38,6 +38,9 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
+// A signed request is accepted only this far from its timestamp (either direction). Claim
+// receipt retention is derived from it: see lib/server/automation-receipts.ts.
+export const AUTOMATION_SIGNATURE_TOLERANCE_MS = 5 * 60_000;
 const MAX_BODY_BYTES = 16_384;
 const MAX_DEPTH = 5;
 const MAX_NODES = 300;
@@ -77,7 +80,7 @@ export async function verifyAutomationSignature(input: {
   if (new TextEncoder().encode(input.rawBody).length > MAX_BODY_BYTES || !input.timestamp || !/^\d{10,13}$/.test(input.timestamp) || !input.signature || !/^[a-f0-9]{64}$/.test(input.signature)) return false;
   const numeric = Number(input.timestamp);
   const millis = numeric < 10_000_000_000 ? numeric * 1000 : numeric;
-  if (Math.abs((input.now ?? Date.now()) - millis) > 5 * 60_000) return false;
+  if (Math.abs((input.now ?? Date.now()) - millis) > AUTOMATION_SIGNATURE_TOLERANCE_MS) return false;
   const expected = await signAutomationBody(input.secret, input.timestamp, input.rawBody);
   let difference = 0;
   for (let i = 0; i < expected.length; i++) difference |= expected.charCodeAt(i) ^ input.signature.charCodeAt(i);

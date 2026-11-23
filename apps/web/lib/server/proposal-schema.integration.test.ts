@@ -102,7 +102,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Proposal PostgreSQL evidence constra
     await expect(db.insert(p.proposalShareGrants).values({ ...grant, expiresAt: new Date(Date.now() - 60_000) })).rejects.toThrow();
     await db.insert(p.proposalShareGrants).values(grant);
     await expect(db.update(p.proposalShareGrants).set({ expiresAt: new Date(Date.now() + 120_000) }).where(eq(p.proposalShareGrants.id, grant.id))).rejects.toThrow();
-    await db.update(p.proposalShareGrants).set({ revokedAt: new Date() }).where(eq(p.proposalShareGrants.id, grant.id));
+    await db.update(p.proposalShareGrants).set({ revokedAt: sql`greatest(now(), ${p.proposalShareGrants.createdAt})` }).where(eq(p.proposalShareGrants.id, grant.id));
     await expect(db.update(p.proposalShareGrants).set({ revokedAt: null }).where(eq(p.proposalShareGrants.id, grant.id))).rejects.toThrow();
     const artifact = { id: crypto.randomUUID(), tenantId, proposalId, versionId, kind: "pdf", contentHash: hash, contentBase64: "JVBERi0=", mimeType: "application/pdf", rendererVersion: "fixture-v1", metadata: { runtime: "schema-test" }, createdBy: actorId };
     await db.insert(p.proposalArtifacts).values(artifact);
