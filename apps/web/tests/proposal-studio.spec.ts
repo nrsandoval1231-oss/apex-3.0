@@ -5,6 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { PDFDocument } from "pdf-lib";
 import { signIn } from "./helpers";
 import { verifiedManual } from "./proposal-fixtures";
+import { turnstileTest } from "./test-env";
 
 test("CRM one-click creates a private preliminary proposal and a verified revision preserves the exact customer review version", async ({ page, browser }, testInfo) => {
   const origin = testInfo.project.use.baseURL!;
@@ -12,7 +13,7 @@ test("CRM one-click creates a private preliminary proposal and a verified revisi
   const id = randomUUID();
   const name = `Fictional Proposal ${id.slice(0, 8)}`;
   const intake = await page.request.post("/api/inquiries", { headers: { Origin: origin }, data: {
-    submissionId: id, name, email: `${id}@example.test`, phone: "512-555-0100", division: "designer-pools", serviceInterest: "Pool proposal", details: "Fictional proposal acceptance brief", consent: false, landingPage: "/contact", attribution: {},
+    submissionId: id, name, email: `${id}@example.test`, phone: "512-555-0100", division: "designer-pools", serviceInterest: "Pool proposal", details: "Fictional proposal acceptance brief", consent: false, landingPage: "/contact", attribution: {}, turnstileToken: turnstileTest.token,
   }});
   expect(intake.ok()).toBe(true);
   await signIn(page);

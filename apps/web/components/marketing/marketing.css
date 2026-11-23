@@ -2089,3 +2089,6 @@
 .inquiry-form .inquiry-consent > span { display: block; color: inherit; font-size: 14px; line-height: 1.6; }
 .inquiry-fields:disabled .m-button { opacity: .65; cursor: wait; }
 @media (max-width: 600px) { .inquiry-fields { grid-template-columns: 1fr; } }
+.inquiry-check { display: grid; gap: 8px; }
+.inquiry-check[hidden] { display: none; }
+.inquiry-widget { min-height: 65px; }

@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, describe, it, expect } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { afterAll, afterEach, beforeAll, describe, it, expect, vi } from "vitest";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import * as s from "../../../../packages/database/src/schema";
 import { getDatabase, closeDatabase, type Database } from "./db";
 import {
@@ -8,6 +8,10 @@ import {
   getCrmSnapshot,
   handleInquiry,
   handleCrm,
+  INQUIRY_BACKSTOP_PER_HOUR,
+  INQUIRY_CALLER_LIMIT_PER_HOUR,
+  INQUIRY_UNIDENTIFIED_LIMIT_PER_HOUR,
+  UNIDENTIFIED_CALLER,
 } from "./crm";
 import type { Context } from "./operations";
 describe.skipIf(!process.env.DATABASE_URL)(
@@ -16,6 +20,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
     let db: Database;
     const tenantId = crypto.randomUUID(),
       otherTenant = crypto.randomUUID(),
+      rateTenant = crypto.randomUUID(),
+      floodTenant = crypto.randomUUID(),
       userId = crypto.randomUUID(),
       memberId = crypto.randomUUID();
     let ctx: Context;
@@ -39,6 +45,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await db.insert(s.tenants).values([
         { id: tenantId, name: "CRM test" },
         { id: otherTenant, name: "Other CRM" },
+        { id: rateTenant, name: "Intake rate-limit test" },
+        { id: floodTenant, name: "Intake backstop test" },
       ]);
       await db.insert(s.user).values({
         id: userId,
@@ -69,12 +77,15 @@ describe.skipIf(!process.env.DATABASE_URL)(
           s.customers,
           s.memberships,
         ])
-          await tx.delete(table).where(eq(table.tenantId, tenantId));
+          await tx
+            .delete(table)
+            .where(inArray(table.tenantId, [tenantId, rateTenant, floodTenant]));
       });
       await db.delete(s.user).where(eq(s.user.id, userId));
       await db.delete(s.user).where(eq(s.user.id, memberId));
       await db.delete(s.tenants).where(eq(s.tenants.id, tenantId));
       await db.delete(s.tenants).where(eq(s.tenants.id, otherTenant));
+      await db.delete(s.tenants).where(inArray(s.tenants.id, [rateTenant, floodTenant]));
       await closeDatabase();
     });
     it("handles concurrent retries once, preserves separate attribution, creates no project", async () => {
@@ -357,7 +368,25 @@ describe.skipIf(!process.env.DATABASE_URL)(
       ).rejects.toMatchObject({ status: 429 });
     });
     it("fails closed without public tenant config, authentication, or valid origin", async () => {
+      const restore = {
+        tenant: process.env.APEX_INQUIRY_TENANT_ID,
+        secret: process.env.TURNSTILE_SECRET_KEY,
+      };
       delete process.env.APEX_INQUIRY_TENANT_ID;
+      process.env.TURNSTILE_SECRET_KEY = "test-turnstile-secret";
+      try {
+        await assertFailsClosed();
+      } finally {
+        for (const [name, value] of [
+          ["APEX_INQUIRY_TENANT_ID", restore.tenant],
+          ["TURNSTILE_SECRET_KEY", restore.secret],
+        ] as const) {
+          if (value === undefined) delete process.env[name];
+          else process.env[name] = value;
+        }
+      }
+    });
+    async function assertFailsClosed() {
       const post = (headers: Record<string, string>) =>
         new Request("http://localhost:3100/api/inquiries", {
           method: "POST",
@@ -391,6 +420,390 @@ describe.skipIf(!process.env.DATABASE_URL)(
           )
         ).status,
       ).toBe(401);
+    }
+    describe("public intake: Turnstile and rate limits", () => {
+      const savedEnv = {
+        tenant: process.env.APEX_INQUIRY_TENANT_ID,
+        secret: process.env.TURNSTILE_SECRET_KEY,
+        url: process.env.BETTER_AUTH_URL,
+      };
+      const verifier = vi.fn();
+      // The test secret is not a Cloudflare dummy secret, so the hostname
+      // (BETTER_AUTH_URL's) is enforced and must be reported by the verifier.
+      const verdict = (
+        success: boolean,
+        codes: string[] = [],
+        hostname = "localhost",
+      ) => Response.json({ success, hostname, "error-codes": codes });
+      beforeAll(() => {
+        process.env.APEX_INQUIRY_TENANT_ID = rateTenant;
+        process.env.TURNSTILE_SECRET_KEY = "test-turnstile-secret";
+        process.env.BETTER_AUTH_URL = "http://localhost:3100";
+      });
+      afterAll(() => {
+        for (const [name, value] of [
+          ["APEX_INQUIRY_TENANT_ID", savedEnv.tenant],
+          ["TURNSTILE_SECRET_KEY", savedEnv.secret],
+          ["BETTER_AUTH_URL", savedEnv.url],
+        ] as const) {
+          if (value === undefined) delete process.env[name];
+          else process.env[name] = value;
+        }
+      });
+      afterEach(() => {
+        vi.unstubAllGlobals();
+        verifier.mockReset();
+      });
+      function stubVerifier(
+        impl: (body: Record<string, unknown>) => Response | Promise<Response>,
+      ) {
+        verifier.mockImplementation(async (_url: string, init: RequestInit) =>
+          impl(JSON.parse(String(init.body))),
+        );
+        vi.stubGlobal("fetch", verifier);
+      }
+      const post = (
+        body: Record<string, unknown>,
+        { ip }: { ip?: string } = {},
+      ) =>
+        handleInquiry(
+          new Request("http://localhost:3100/api/inquiries", {
+            method: "POST",
+            headers: {
+              origin: "http://localhost:3100",
+              "content-type": "application/json",
+              ...(ip ? { "cf-connecting-ip": ip } : {}),
+            },
+            body: JSON.stringify(body),
+          }),
+        );
+      const rowsFor = (submissionId: string) =>
+        db
+          .select()
+          .from(s.inquiries)
+          .where(
+            and(
+              eq(s.inquiries.tenantId, rateTenant),
+              eq(s.inquiries.id, submissionId),
+            ),
+          );
+      // Distinct details give each submission its own lead and payload.
+      const unique = (label: string) =>
+        input({ details: `${label} ${crypto.randomUUID()}` });
+      const fingerprintOf = async (ip: string) =>
+        Array.from(
+          new Uint8Array(
+            await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip)),
+          ),
+          (v) => v.toString(16).padStart(2, "0"),
+        ).join("");
+      const anchorLead = async () =>
+        (
+          await db
+            .select()
+            .from(s.leads)
+            .where(eq(s.leads.tenantId, rateTenant))
+            .limit(1)
+        )[0];
+      const identifiedThisHour = async () =>
+        (
+          (
+            await db.execute(
+              sql`select count(*)::int as identified from inquiries where tenant_id = ${rateTenant} and fingerprint <> ${UNIDENTIFIED_CALLER} and created_at > now() - interval '1 hour'`,
+            )
+          ).rows[0] as { identified: number }
+        ).identified;
+
+      it("requires a Turnstile secret and verifies the token before any database work", async () => {
+        delete process.env.TURNSTILE_SECRET_KEY;
+        stubVerifier(() => verdict(true));
+        const submission = unique("no secret");
+        try {
+          const response = await post(
+            { ...submission, turnstileToken: "t" },
+            { ip: "198.51.100.1" },
+          );
+          expect(response.status).toBe(503);
+          expect((await response.json()).error).toBe(
+            "Inquiry intake is not configured. Please call APEX.",
+          );
+        } finally {
+          process.env.TURNSTILE_SECRET_KEY = "test-turnstile-secret";
+        }
+        expect(verifier).not.toHaveBeenCalled();
+        expect(await rowsFor(submission.submissionId)).toHaveLength(0);
+      });
+      it("rejects a missing or refused token with a generic 403 and stores nothing", async () => {
+        stubVerifier(() => verdict(false, ["invalid-input-response"]));
+        const missing = unique("missing token");
+        const noToken = await post(missing, { ip: "198.51.100.2" });
+        expect(noToken.status).toBe(403);
+        expect(verifier).not.toHaveBeenCalled();
+        const refused = unique("refused token");
+        const bad = await post(
+          { ...refused, turnstileToken: "bad" },
+          { ip: "198.51.100.2" },
+        );
+        expect(bad.status).toBe(403);
+        expect((await bad.json()).error).toBe(
+          "Verification failed. Please refresh the check and try again.",
+        );
+        expect(verifier).toHaveBeenCalledTimes(1);
+        for (const submission of [missing, refused])
+          expect(await rowsFor(submission.submissionId)).toHaveLength(0);
+      });
+      it("fails closed with 503 when the verifier or its secret is unavailable", async () => {
+        const submission = unique("verifier down");
+        verifier.mockRejectedValue(new TypeError("network down"));
+        vi.stubGlobal("fetch", verifier);
+        expect(
+          (
+            await post(
+              { ...submission, turnstileToken: "t" },
+              { ip: "198.51.100.3" },
+            )
+          ).status,
+        ).toBe(503);
+        verifier.mockReset();
+        stubVerifier(() => verdict(false, ["invalid-input-secret"]));
+        expect(
+          (
+            await post(
+              { ...submission, turnstileToken: "t" },
+              { ip: "198.51.100.3" },
+            )
+          ).status,
+        ).toBe(503);
+        expect(await rowsFor(submission.submissionId)).toHaveLength(0);
+      });
+      it("does not run the verifier for an invalid payload", async () => {
+        stubVerifier(() => verdict(true));
+        const response = await post(
+          { ...unique("extra"), turnstileToken: "t", unexpected: "field" },
+          { ip: "198.51.100.4" },
+        );
+        expect(response.status).toBe(400);
+        expect(verifier).not.toHaveBeenCalled();
+      });
+      it("persists a verified inquiry without the token, and keeps payload hash and replays independent of it", async () => {
+        const seen: Record<string, unknown>[] = [];
+        stubVerifier((body) => (seen.push(body), verdict(true)));
+        const submission = unique("verified");
+        const ip = "198.51.100.5";
+        const first = await post(
+          { ...submission, turnstileToken: "token-one" },
+          { ip },
+        );
+        expect(first.status).toBe(201);
+        expect(seen[0]).toMatchObject({
+          secret: "test-turnstile-secret",
+          response: "token-one",
+          remoteip: ip,
+          idempotency_key: submission.submissionId,
+        });
+        const [row] = await rowsFor(submission.submissionId);
+        expect(JSON.stringify(row.payload)).not.toContain("turnstile");
+        expect(row.fingerprint).toBe(await fingerprintOf(ip));
+        // Same submission and details with a different token: same payload hash, so a replay.
+        const replay = await post(
+          { ...submission, turnstileToken: "token-two" },
+          { ip },
+        );
+        expect(replay.status).toBe(200);
+        const rows = await rowsFor(submission.submissionId);
+        expect(rows).toHaveLength(1);
+        expect(rows[0].payloadHash).toBe(row.payloadHash);
+        // Same id with different details is still a conflict.
+        const changed = await post(
+          { ...submission, name: "Someone else", turnstileToken: "token-one" },
+          { ip },
+        );
+        expect(changed.status).toBe(409);
+      });
+      it("omits remoteip when no client IP header is present", async () => {
+        const seen: Record<string, unknown>[] = [];
+        stubVerifier((body) => (seen.push(body), verdict(true)));
+        const response = await post({ ...unique("no ip"), turnstileToken: "t" });
+        expect(response.status).toBe(201);
+        expect(seen[0]).not.toHaveProperty("remoteip");
+      });
+      it("enforces the per-caller limit (429) without blocking other callers, and never rate limits replays", async () => {
+        stubVerifier(() => verdict(true));
+        const a = "203.0.113.10";
+        const accepted: ReturnType<typeof unique>[] = [];
+        for (let i = 0; i < INQUIRY_CALLER_LIMIT_PER_HOUR; i++) {
+          const submission = unique(`caller A ${i}`);
+          accepted.push(submission);
+          expect(
+            (await post({ ...submission, turnstileToken: "t" }, { ip: a }))
+              .status,
+          ).toBe(201);
+        }
+        // (d) the per-caller limit still applies.
+        const over = await post(
+          { ...unique("caller A over"), turnstileToken: "t" },
+          { ip: a },
+        );
+        expect(over.status).toBe(429);
+        // (a) caller B is unaffected by caller A's exhaustion.
+        expect(
+          (
+            await post(
+              { ...unique("caller B"), turnstileToken: "t" },
+              { ip: "203.0.113.11" },
+            )
+          ).status,
+        ).toBe(201);
+        // A replay of an already-recorded submission is acknowledged, not rate limited.
+        const replay = await post(
+          { ...accepted[0], turnstileToken: "t" },
+          { ip: a },
+        );
+        expect(replay.status).toBe(200);
+      });
+      it("keeps the no-IP bucket isolated from identified callers", async () => {
+        stubVerifier(() => verdict(true));
+        const existing = (
+          (
+            await db.execute(
+              sql`select count(*)::int as n from inquiries where tenant_id = ${rateTenant} and fingerprint = ${UNIDENTIFIED_CALLER} and created_at > now() - interval '1 hour'`,
+            )
+          ).rows[0] as { n: number }
+        ).n;
+        let accepted = 0;
+        let blocked = false;
+        for (let i = 0; i < INQUIRY_UNIDENTIFIED_LIMIT_PER_HOUR + 5; i++) {
+          const response = await post({
+            ...unique(`unidentified ${i}`),
+            turnstileToken: "t",
+          });
+          if (response.status === 429) {
+            blocked = true;
+            break;
+          }
+          expect(response.status).toBe(201);
+          accepted++;
+        }
+        expect(blocked).toBe(true);
+        expect(accepted).toBe(INQUIRY_UNIDENTIFIED_LIMIT_PER_HOUR - existing);
+        // (b) exhausting the no-IP bucket does not block an IP-identified caller.
+        expect(
+          (
+            await post(
+              { ...unique("identified after"), turnstileToken: "t" },
+              { ip: "203.0.113.20" },
+            )
+          ).status,
+        ).toBe(201);
+      });
+      it("does not let a modest volume of other callers' traffic block a caller under its own limit", async () => {
+        stubVerifier(() => verdict(true));
+        const anchor = await anchorLead();
+        // 30 other callers x 5 inquiries = 150 identified inquiries this hour: above the
+        // former 120/hour global cap but far below the backstop.
+        await db.insert(s.inquiries).values(
+          Array.from({ length: 150 }, (_, i) => ({
+            id: crypto.randomUUID(),
+            tenantId: rateTenant,
+            leadId: anchor.id,
+            payload: {},
+            payloadHash: `modest-${i}`,
+            fingerprint: `modest-caller-${i % 30}`,
+          })),
+        );
+        expect(await identifiedThisHour()).toBeLessThan(
+          INQUIRY_BACKSTOP_PER_HOUR,
+        );
+        // (c) a caller under its own limit is not blocked by that traffic.
+        const response = await post(
+          { ...unique("under own limit"), turnstileToken: "t" },
+          { ip: "203.0.113.30" },
+        );
+        expect(response.status).toBe(201);
+      });
+      it("rejects a verdict reported for a different hostname", async () => {
+        stubVerifier(() => verdict(true, [], "evil.test"));
+        const submission = unique("wrong host");
+        const response = await post(
+          { ...submission, turnstileToken: "t" },
+          { ip: "198.51.100.6" },
+        );
+        expect(response.status).toBe(403);
+        expect(await rowsFor(submission.submissionId)).toHaveLength(0);
+        // A verdict with no hostname at all also fails closed with a real secret.
+        stubVerifier(() => Response.json({ success: true }));
+        expect(
+          (
+            await post(
+              { ...submission, turnstileToken: "t" },
+              { ip: "198.51.100.6" },
+            )
+          ).status,
+        ).toBe(403);
+      });
+      it("admits exactly the per-caller limit when one caller submits concurrently", async () => {
+        stubVerifier(() => verdict(true));
+        const ip = "203.0.113.50";
+        const attempts = INQUIRY_CALLER_LIMIT_PER_HOUR + 5;
+        const statuses = (
+          await Promise.all(
+            Array.from({ length: attempts }, (_, i) =>
+              post(
+                { ...unique(`concurrent ${i}`), turnstileToken: "t" },
+                { ip },
+              ),
+            ),
+          )
+        ).map((response) => response.status);
+        expect(statuses.filter((status) => status === 201)).toHaveLength(
+          INQUIRY_CALLER_LIMIT_PER_HOUR,
+        );
+        expect(statuses.filter((status) => status === 429)).toHaveLength(5);
+        expect(statuses).toHaveLength(attempts);
+        const [{ n }] = (
+          await db.execute(
+            sql`select count(*)::int as n from inquiries where tenant_id = ${rateTenant} and fingerprint = ${await fingerprintOf(ip)}`,
+          )
+        ).rows as { n: number }[];
+        expect(n).toBe(INQUIRY_CALLER_LIMIT_PER_HOUR);
+      });
+      it("applies the backstop only to identified callers, leaving the no-IP bucket on its own limit", async () => {
+        const first = await submitInquiry(db, floodTenant, unique("flood anchor"), "flood-first");
+        expect(first.replayed).toBe(false);
+        const [anchor] = await db
+          .select()
+          .from(s.leads)
+          .where(eq(s.leads.tenantId, floodTenant))
+          .limit(1);
+        await db.insert(s.inquiries).values(
+          Array.from({ length: INQUIRY_BACKSTOP_PER_HOUR }, (_, i) => ({
+            id: crypto.randomUUID(),
+            tenantId: floodTenant,
+            leadId: anchor.id,
+            payload: {},
+            payloadHash: `flood-${i}`,
+            fingerprint: `flood-caller-${i}`,
+          })),
+        );
+        // Once the backstop is reached, identified callers that already have an
+        // inquiry this hour are refused (the anchor caller and a flood caller)...
+        for (const caller of ["flood-first", "flood-caller-0"])
+          await expect(
+            submitInquiry(db, floodTenant, unique("after backstop"), caller),
+          ).rejects.toMatchObject({ status: 429 });
+        // ...but a brand-new caller's first submission is still accepted.
+        await expect(
+          submitInquiry(db, floodTenant, unique("new caller during flood"), "flood-new-caller"),
+        ).resolves.toEqual({ replayed: false });
+        // That caller has now used its first inquiry, so it is refused next.
+        await expect(
+          submitInquiry(db, floodTenant, unique("second during flood"), "flood-new-caller"),
+        ).rejects.toMatchObject({ status: 429 });
+        // ...but the no-IP bucket is judged only on its own count.
+        await expect(
+          submitInquiry(db, floodTenant, unique("no-ip during flood")),
+        ).resolves.toEqual({ replayed: false });
+      });
     });
   },
 );
