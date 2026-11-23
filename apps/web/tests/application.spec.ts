@@ -68,7 +68,10 @@ test("keyboard dialogs, search, sign out and responsive navigation", async ({
     page.getByRole("button", { name: "Create project", exact: true }),
   ).toBeFocused();
   await page
-    .getByRole("button", { name: "Open account menu for FI Fixture Manager", exact: true })
+    .getByRole("button", {
+      name: "Open account menu for FI Fixture Manager",
+      exact: true,
+    })
     .click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(
@@ -170,7 +173,10 @@ test("successful sign-out clears cached workspace across tabs during an outage",
       route.fulfill({ status: 503, json: { error: "Temporary outage" } }),
     );
   await page
-    .getByRole("button", { name: "Open account menu for FI Fixture Manager", exact: true })
+    .getByRole("button", {
+      name: "Open account menu for FI Fixture Manager",
+      exact: true,
+    })
     .click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(
@@ -189,7 +195,10 @@ test("operations namespaces keep authentication and workspace not-found recovery
   const hydrationErrors: string[] = [];
   page.on("pageerror", (error) => hydrationErrors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error" && /hydration|server rendered/i.test(message.text()))
+    if (
+      message.type() === "error" &&
+      /hydration|server rendered/i.test(message.text())
+    )
       hydrationErrors.push(message.text());
   });
   for (const path of [
@@ -244,7 +253,7 @@ test("late sign-out after returning to the public site clears the other tab duri
 }) => {
   await signIn(page);
   await page.goto("/");
-  await page.getByRole("link", { name: "Team Workspace", exact: true }).click();
+  await page.getByRole("link", { name: "Staff sign-in", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Today", exact: true }),
   ).toBeVisible();
@@ -274,7 +283,10 @@ test("late sign-out after returning to the public site clears the other tab duri
     await route.fulfill({ response });
   });
   await page
-    .getByRole("button", { name: "Open account menu for FI Fixture Manager", exact: true })
+    .getByRole("button", {
+      name: "Open account menu for FI Fixture Manager",
+      exact: true,
+    })
     .click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await serverSignedOut;
