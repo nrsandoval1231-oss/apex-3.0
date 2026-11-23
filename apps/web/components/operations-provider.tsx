@@ -148,22 +148,58 @@ function Login({
 }) {
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
+  const [secondFactor, setSecondFactor] = useState<"totp" | "backup" | null>(
+    null,
+  );
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setPending(true);
     setMessage("");
     try {
-      const response = await fetch("/api/auth/sign-in/email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: form.get("email"),
-          password: form.get("password"),
-        }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.message || "Sign in failed.");
+      const response = await fetch(
+        secondFactor
+          ? `/api/auth/two-factor/verify-${secondFactor === "totp" ? "totp" : "backup-code"}`
+          : "/api/auth/sign-in/email",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            secondFactor
+              ? { code: String(form.get("code") ?? "").trim() }
+              : { email: form.get("email"), password: form.get("password") },
+          ),
+        },
+      );
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        // The challenge is gone (expired, used up or rate limited): only a fresh
+        // password sign-in can start a new one, so do not leave the user stuck here.
+        if (
+          secondFactor &&
+          (response.status === 429 ||
+            result.code === "INVALID_TWO_FACTOR_COOKIE" ||
+            result.code === "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE")
+        ) {
+          setSecondFactor(null);
+          setMessage(
+            response.status === 429
+              ? "Too many attempts. Wait a minute, then enter your password again."
+              : "Your sign-in expired. Enter your password again.",
+          );
+          return;
+        }
+        throw new Error(
+          response.status === 429
+            ? "Too many attempts. Wait a minute and try again."
+            : result.message || "Sign in failed.",
+        );
+      }
+      // Password accepted but a second factor is still required: no session exists yet.
+      if (!secondFactor && result.twoFactorRedirect) {
+        setSecondFactor("totp");
+        return;
+      }
       await onSuccess();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Sign in failed.");
@@ -177,23 +213,81 @@ function Login({
       <p>Sign in to manage your projects and daily work.</p>
       <p role="status">{error}</p>
       <form onSubmit={submit} className="operation-form">
-        <label>
-          Email
-          <input name="email" type="email" autoComplete="username" required />
-        </label>
-        <label>
-          Password
-          <input
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-          />
-        </label>
+        {secondFactor ? (
+          <label>
+            {secondFactor === "totp"
+              ? "Authentication code"
+              : "Backup code"}
+            <small>
+              {secondFactor === "totp"
+                ? "Enter the 6-digit code from your authenticator app."
+                : "Enter one of your unused backup codes. Each works once."}
+            </small>
+            <input
+              key={secondFactor}
+              name="code"
+              type="text"
+              inputMode={secondFactor === "totp" ? "numeric" : "text"}
+              autoComplete="one-time-code"
+              autoFocus
+              required
+            />
+          </label>
+        ) : (
+          <>
+            <label>
+              Email
+              <input
+                name="email"
+                type="email"
+                autoComplete="username"
+                autoFocus={Boolean(message)}
+                required
+              />
+            </label>
+            <label>
+              Password
+              <input
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+              />
+            </label>
+          </>
+        )}
         {message && <p role="alert">{message}</p>}
         <Button variant="primary" disabled={pending}>
-          {pending ? "Signing in…" : "Sign in"}
+          {pending
+            ? "Signing in…"
+            : secondFactor
+              ? "Verify and sign in"
+              : "Sign in"}
         </Button>
+        {secondFactor && (
+          <>
+            <Button
+              type="button"
+              onClick={() => {
+                setMessage("");
+                setSecondFactor(secondFactor === "totp" ? "backup" : "totp");
+              }}
+            >
+              {secondFactor === "totp"
+                ? "Use a backup code"
+                : "Use an authentication code"}
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                setMessage("");
+                setSecondFactor(null);
+              }}
+            >
+              Back to sign in
+            </Button>
+          </>
+        )}
       </form>
       <EmptyState
         kind="locked"

@@ -1,7 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 export async function signIn(page: Page, email = "manager@apex.local") {
   await page.goto("/today");
-  // Exercise the real login endpoint, respecting its production rate limiter.
+  // Exercise the real login endpoint. The test web server relaxes the auth rate-limit ceilings
+  // (see test-env.ts); a 429 is still honored below in case a limit is ever reached.
   for (let attempt = 0; attempt < 3; attempt++) {
     await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByLabel("Password", { exact: true }).fill("Apex-local-2026!");

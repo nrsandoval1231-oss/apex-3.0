@@ -70,7 +70,24 @@ try {
     if (!(await catalog(pools[0])).some((row) => row.kind === "column" && row.name === table)) continue;
     assert(triggers.some((row) => row.name === table), `Immutable ${table} trigger missing`);
     await assert.rejects(pools[0].query(`UPDATE ${table} SET tenant_id = tenant_id`), /immutable/i);
-    await assert.rejects(pools[0].query(`DELETE FROM ${table}`), /immutable/i);
+    if (table === "automation_claim_receipts") {
+      // DELETE is a gated retention purge: it is refused unless the principal belongs to
+      // apex_automation_receipt_purger (superusers always pass, so test as a plain role).
+      const role = `apex_check_receipts_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
+      await pools[0].query(`CREATE ROLE "${role}" NOLOGIN`);
+      const client = await pools[0].connect();
+      try {
+        await pools[0].query(`GRANT SELECT, DELETE ON ${table} TO "${role}"`);
+        await client.query("BEGIN");
+        await client.query(`SET LOCAL ROLE "${role}"`);
+        await assert.rejects(client.query(`DELETE FROM ${table}`), /immutable/i);
+      } finally {
+        await client.query("ROLLBACK").catch(() => undefined);
+        client.release();
+        await pools[0].query(`DROP OWNED BY "${role}"`);
+        await pools[0].query(`DROP ROLE "${role}"`);
+      }
+    } else await assert.rejects(pools[0].query(`DELETE FROM ${table}`), /immutable/i);
     await assert.rejects(pools[0].query(`TRUNCATE ${table} CASCADE`), /immutable/i);
   }
   console.log("Fresh/upgrade schema parity and immutable evidence protections: PASS");

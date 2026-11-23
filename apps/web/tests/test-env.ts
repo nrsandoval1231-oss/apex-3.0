@@ -15,6 +15,10 @@ export const webServerTestEnv = {
   // shared contents can never be mistaken for another artifact and may be deleted at any time.
   APEX_ARTIFACT_STORAGE_DIR:
     process.env.APEX_ARTIFACT_STORAGE_DIR ?? join(tmpdir(), "apex-playwright-artifacts"),
+  // Playwright signs in repeatedly from one address with no Cloudflare client-address header.
+  // The database-backed limiter stays on; only its ceilings rise. Auth refuses this flag
+  // unless BETTER_AUTH_URL is plain-http loopback, so it cannot reach a real deployment.
+  APEX_AUTH_RATE_LIMIT_RELAXED_FOR_TESTS: "1",
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: turnstileTest.siteKey,
   TURNSTILE_SECRET_KEY: turnstileTest.secretKey,
   // Disposable value for the local test server; an explicit environment value wins.
