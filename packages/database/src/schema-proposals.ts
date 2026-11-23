@@ -76,7 +76,11 @@ export const proposalShareGrants = pgTable("proposal_share_grants", {
   check("proposal_grant_revocation", sql`${t.revokedAt} is null or ${t.revokedAt} >= ${t.createdAt}`),
 ]);
 
-/** Private artifact bytes; never expose this table through a customer projection. */
+/**
+ * Private artifact metadata; never expose this table through a customer projection.
+ * New rows keep the bytes in object storage (content-addressed `storageKey`) and only the
+ * hash/size here. `contentBase64` is retained solely for legacy rows until they are offloaded.
+ */
 export const proposalArtifacts = pgTable("proposal_artifacts", {
   id: uuid("id").primaryKey(),
   tenantId: uuid("tenant_id").notNull(),
@@ -84,7 +88,9 @@ export const proposalArtifacts = pgTable("proposal_artifacts", {
   versionId: uuid("version_id").notNull(),
   kind: text("kind").notNull(),
   contentHash: text("content_hash").notNull(),
-  contentBase64: text("content_base64").notNull(),
+  contentBase64: text("content_base64"),
+  storageKey: text("storage_key"),
+  byteSize: integer("byte_size"),
   mimeType: text("mime_type").notNull(),
   rendererVersion: text("renderer_version").notNull(),
   metadata: jsonb("metadata").notNull().$type<Record<string, unknown>>(),
@@ -98,8 +104,11 @@ export const proposalArtifacts = pgTable("proposal_artifacts", {
   check("proposal_artifact_content_hash", sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
   check("proposal_artifact_kind", sql`${t.kind} in ('pdf','html')`),
   check("proposal_artifact_mime", sql`(${t.kind} = 'pdf' and ${t.mimeType} = 'application/pdf') or (${t.kind} = 'html' and ${t.mimeType} = 'text/html')`),
-  check("proposal_artifact_bound", sql`length(${t.contentBase64}) between 1 and 8388608`),
-  check("proposal_artifact_base64", sql`${t.contentBase64} ~ '^[A-Za-z0-9+/]*={0,2}$' and length(${t.contentBase64}) % 4 = 0`),
+  check("proposal_artifact_bound", sql`${t.contentBase64} is null or length(${t.contentBase64}) between 1 and 8388608`),
+  check("proposal_artifact_base64", sql`${t.contentBase64} is null or (${t.contentBase64} ~ '^[A-Za-z0-9+/]*={0,2}$' and length(${t.contentBase64}) % 4 = 0)`),
+  check("proposal_artifact_storage_location", sql`(${t.contentBase64} is not null and ${t.storageKey} is null and ${t.byteSize} is null) or (${t.contentBase64} is null and ${t.storageKey} is not null and ${t.byteSize} is not null)`),
+  check("proposal_artifact_storage_key", sql`${t.storageKey} is null or ${t.storageKey} = 'proposal-artifacts/' || ${t.tenantId}::text || '/' || ${t.contentHash}`),
+  check("proposal_artifact_byte_size", sql`${t.byteSize} is null or ${t.byteSize} between 1 and 6291456`),
   check("proposal_artifact_renderer", sql`length(trim(${t.rendererVersion})) between 1 and 160`),
   check("proposal_artifact_metadata_object", sql`jsonb_typeof(${t.metadata}) = 'object'`),
 ]);

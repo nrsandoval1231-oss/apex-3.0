@@ -13,6 +13,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx ../../packages/database/migrate.ts",
     "db:seed": "tsx ../../packages/database/seed.ts",
+    "db:backfill-artifacts": "tsx scripts/backfill-proposal-artifacts.ts",
     "test:integration": "vitest run lib/server/*.integration.test.ts",
     "test:worker": "tsx tests/worker-smoke.ts",
     "test:marketing": "playwright test -c playwright.marketing.config.ts",
