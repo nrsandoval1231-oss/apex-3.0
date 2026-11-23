@@ -193,8 +193,8 @@ export function InspirationGallery({ full = false }: { full?: boolean }) {
         )}
       </div>
       <p className="stock-disclosure">
-        A collection of stock photography and supplied illustrative imagery to spark ideas. These spaces
-        are inspiration, not completed APEX projects.
+        A collection of stock photography and supplied illustrative imagery to
+        spark ideas. These spaces are inspiration, not completed APEX projects.
       </p>
       <div className="inspiration-grid">
         {inspirations.slice(0, full ? 6 : 3).map((item) => (
@@ -217,7 +217,7 @@ export function InspirationGallery({ full = false }: { full?: boolean }) {
     </section>
   );
 }
-export function ProcessSection() {
+export function ProcessSection({ division }: { division?: { slug: string } }) {
   return (
     <section id="process" className="marketing-section process-section">
       <div className="section-intro">
@@ -229,7 +229,10 @@ export function ProcessSection() {
         <p>
           Every property is different. Start with a conversation about yours.
         </p>
-        <Link href="/contact" className="text-link">
+        <Link
+          href={division ? `/contact?division=${division.slug}` : "/contact"}
+          className="text-link"
+        >
           Let’s talk about your project <ArrowRight size={18} />
         </Link>
       </div>
@@ -263,7 +266,14 @@ export function ProcessSection() {
 export function Invitation({ division }: { division?: Division }) {
   return (
     <section className={`invitation theme-${division?.theme ?? "parent"}`}>
-      <StockImage image={division?.theme === "pools" ? "night-pool" : division?.image ?? "stone-villa"} decorative />
+      <StockImage
+        image={
+          division?.theme === "pools"
+            ? "night-pool"
+            : (division?.image ?? "stone-villa")
+        }
+        decorative
+      />
       <div />
       <p className="m-kicker">LET’S GET IT DONE.</p>
       <h2>
@@ -323,8 +333,8 @@ export function DivisionExperience({ division }: { division: Division }) {
           {division.theme === "coatings"
             ? "Supplied image"
             : division.theme === "pools"
-            ? "Illustrative imagery \u00b7 Supplied images"
-            : "Architectural inspiration \u00b7 Stock photography"}
+              ? "Illustrative imagery \u00b7 Supplied images"
+              : "Architectural inspiration \u00b7 Stock photography"}
         </span>
       </section>
       <section
@@ -376,7 +386,7 @@ export function DivisionExperience({ division }: { division: Division }) {
           </article>
         ))}
       </section>
-      <ProcessSection />
+      <ProcessSection division={division} />
       <Invitation division={division} />
     </div>
   );
@@ -404,7 +414,6 @@ export function MarketingFooter() {
           <Link href="/inspiration">Inspiration &amp; Possibilities</Link>
           <Link href="/company">Company</Link>
           <Link href="/contact">Start a Project</Link>
-          <Link href="/today">Team Workspace</Link>
         </nav>
         <div>
           <p>LET’S TALK ABOUT YOUR SPACE</p>
@@ -419,9 +428,11 @@ export function MarketingFooter() {
       <div className="footer-bottom">
         <span>© {new Date().getFullYear()} APEX. All rights reserved.</span>
         <span>
-          Illustrative imagery for inspiration. See photography credits for sources.
+          Illustrative imagery for inspiration. See photography credits for
+          sources.
         </span>
         <Link href="/image-credits">Photography credits</Link>
+        <Link href="/today">Staff sign-in</Link>
         <a href="https://apexgetsitdone.com/apex-privacy-policy/">Privacy</a>
       </div>
     </footer>

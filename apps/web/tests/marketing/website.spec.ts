@@ -457,3 +457,28 @@ test("desktop service navigation reaches a division and its consultation", async
   await expect(page).toHaveURL(/\/contact\?division=designer-pools$/);
   await expect(page.getByLabel("Interested in")).toHaveValue("designer-pools");
 });
+
+test("public pages expose no staff workspace link or loading text, and the process CTA keeps its division", async ({
+  page,
+}) => {
+  await page.goto("/designer-pools");
+  await expect(page.getByRole("link", { name: "Team Workspace" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByText("Loading workspace")).toHaveCount(0);
+  await expect(page.getByText("Preparing your workspace")).toHaveCount(0);
+  await expect(
+    page
+      .locator("#process")
+      .getByRole("link", { name: /talk about your project/i }),
+  ).toHaveAttribute("href", "/contact?division=designer-pools");
+  await page.goto("/");
+  await expect(
+    page
+      .locator("#process")
+      .getByRole("link", { name: /talk about your project/i }),
+  ).toHaveAttribute("href", "/contact");
+  await expect(
+    page.getByRole("contentinfo").getByRole("link", { name: "Staff sign-in" }),
+  ).toHaveAttribute("href", "/today");
+});
