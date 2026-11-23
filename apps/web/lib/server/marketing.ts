@@ -9,7 +9,11 @@ import {
   type Context,
 } from "./operations";
 import { commandSchema } from "../marketing";
-import { buildCreativeArtifact, type CreativeArtifact, type CreativeArtifactInput } from "../creative-artifact";
+import {
+  buildCreativeArtifact,
+  type CreativeArtifact,
+  type CreativeArtifactInput,
+} from "../creative-artifact";
 
 function manager(context: Context) {
   if (context.role === "member")
@@ -178,41 +182,35 @@ export async function mutateMarketing(
       id: string,
       details: Record<string, unknown> = {},
     ) => {
-      await tx
-        .insert(m.marketingEvents)
-        .values({
-          id: crypto.randomUUID(),
-          tenantId: context.tenantId,
-          actorId: context.userId,
-          eventType: type,
-          entityType: kind,
-          entityId: id,
-          details,
-        });
+      await tx.insert(m.marketingEvents).values({
+        id: crypto.randomUUID(),
+        tenantId: context.tenantId,
+        actorId: context.userId,
+        eventType: type,
+        entityType: kind,
+        entityId: id,
+        details,
+      });
     };
-    let entityId = "";
+    let entityId: string;
     if (cmd.action === "createCampaign") {
       entityId = crypto.randomUUID();
-      await tx
-        .insert(m.marketingCampaigns)
-        .values({
-          id: entityId,
-          tenantId: context.tenantId,
-          createdBy: context.userId,
-          ...cmd,
-        });
+      await tx.insert(m.marketingCampaigns).values({
+        id: entityId,
+        tenantId: context.tenantId,
+        createdBy: context.userId,
+        ...cmd,
+      });
       await recordEvent("campaign.created", "campaign", entityId);
     } else if (cmd.action === "registerAsset") {
       entityId = crypto.randomUUID();
       const { action: _, ...v } = cmd;
-      await tx
-        .insert(m.marketingAssets)
-        .values({
-          id: entityId,
-          tenantId: context.tenantId,
-          createdBy: context.userId,
-          ...v,
-        });
+      await tx.insert(m.marketingAssets).values({
+        id: entityId,
+        tenantId: context.tenantId,
+        createdBy: context.userId,
+        ...v,
+      });
       await recordEvent("asset.registered", "asset", entityId, {
         sha256: cmd.sha256,
         rights: cmd.rights,
@@ -275,34 +273,30 @@ export async function mutateMarketing(
       const hash = await digest(json(payload)),
         assetHashes = Object.fromEntries(assets.map((a) => [a.id, a.sha256]));
       const revisionId = crypto.randomUUID();
-      await tx
-        .insert(m.marketingContents)
-        .values({
-          id: entityId,
-          tenantId: context.tenantId,
-          campaignId: cmd.campaignId ?? null,
-          title: cmd.title,
-          division: cmd.division,
-          format: cmd.format,
-          caption: cmd.caption,
-          headline: cmd.headline,
-          status: "draft",
-          version: 1,
-          currentRevisionId: revisionId,
-          createdBy: context.userId,
-        });
-      await tx
-        .insert(m.marketingRevisions)
-        .values({
-          id: revisionId,
-          tenantId: context.tenantId,
-          contentId: entityId,
-          version: 1,
-          payload,
-          contentHash: hash,
-          assetHashes,
-          createdBy: context.userId,
-        });
+      await tx.insert(m.marketingContents).values({
+        id: entityId,
+        tenantId: context.tenantId,
+        campaignId: cmd.campaignId ?? null,
+        title: cmd.title,
+        division: cmd.division,
+        format: cmd.format,
+        caption: cmd.caption,
+        headline: cmd.headline,
+        status: "draft",
+        version: 1,
+        currentRevisionId: revisionId,
+        createdBy: context.userId,
+      });
+      await tx.insert(m.marketingRevisions).values({
+        id: revisionId,
+        tenantId: context.tenantId,
+        contentId: entityId,
+        version: 1,
+        payload,
+        contentHash: hash,
+        assetHashes,
+        createdBy: context.userId,
+      });
       await recordEvent("content.created", "content", entityId, {
         revisionId,
         contentHash: hash,
@@ -363,24 +357,26 @@ export async function mutateMarketing(
           headline: cmd.headline,
           campaignId: item.campaignId,
           assetIds: cmd.assetIds,
-          creative: buildCreativeArtifact({ ...cmd, division: item.division as CreativeArtifactInput["division"], format: item.format as CreativeArtifactInput["format"] }),
+          creative: buildCreativeArtifact({
+            ...cmd,
+            division: item.division as CreativeArtifactInput["division"],
+            format: item.format as CreativeArtifactInput["format"],
+          }),
         };
         const hash = await digest(json(payload)),
           revisionId = crypto.randomUUID(),
           version = item.version + 1,
           assetHashes = Object.fromEntries(assets.map((a) => [a.id, a.sha256]));
-        await tx
-          .insert(m.marketingRevisions)
-          .values({
-            id: revisionId,
-            tenantId: context.tenantId,
-            contentId: item.id,
-            version,
-            payload,
-            contentHash: hash,
-            assetHashes,
-            createdBy: context.userId,
-          });
+        await tx.insert(m.marketingRevisions).values({
+          id: revisionId,
+          tenantId: context.tenantId,
+          contentId: item.id,
+          version,
+          payload,
+          contentHash: hash,
+          assetHashes,
+          createdBy: context.userId,
+        });
         await tx
           .update(m.marketingContents)
           .set({
@@ -433,24 +429,29 @@ export async function mutateMarketing(
               ),
             )
         )[0];
-        if (cmd.action === "approveContent" && (revision.payload.creative as CreativeArtifact | undefined)?.available !== true)
-          throw new OperationError(400, "This revision needs valid generated artwork before approval. Revise the copy and preview first.");
+        if (
+          cmd.action === "approveContent" &&
+          (revision.payload.creative as CreativeArtifact | undefined)
+            ?.available !== true
+        )
+          throw new OperationError(
+            400,
+            "This revision needs valid generated artwork before approval. Revise the copy and preview first.",
+          );
         const decision =
             cmd.action === "approveContent" ? "approved" : "rejected",
           reason = cmd.action === "rejectContent" ? cmd.reason : null;
-        await tx
-          .insert(m.marketingApprovals)
-          .values({
-            id: crypto.randomUUID(),
-            tenantId: context.tenantId,
-            contentId: item.id,
-            revisionId: revision.id,
-            contentHash: revision.contentHash,
-            assetHashes: revision.assetHashes,
-            actorId: context.userId,
-            decision,
-            reason,
-          });
+        await tx.insert(m.marketingApprovals).values({
+          id: crypto.randomUUID(),
+          tenantId: context.tenantId,
+          contentId: item.id,
+          revisionId: revision.id,
+          contentHash: revision.contentHash,
+          assetHashes: revision.assetHashes,
+          actorId: context.userId,
+          decision,
+          reason,
+        });
         await tx
           .update(m.marketingContents)
           .set({ status: decision, version: item.version + 1 })
@@ -491,8 +492,14 @@ export async function mutateMarketing(
               ),
             )
         )[0];
-        if ((rev.payload.creative as CreativeArtifact | undefined)?.available !== true)
-          throw new OperationError(409, "Revise this content and approve its exact generated artwork before scheduling.");
+        if (
+          (rev.payload.creative as CreativeArtifact | undefined)?.available !==
+          true
+        )
+          throw new OperationError(
+            409,
+            "Revise this content and approve its exact generated artwork before scheduling.",
+          );
         if (!approval || json(approval.assetHashes) !== json(rev.assetHashes))
           throw new OperationError(
             409,
@@ -529,14 +536,12 @@ export async function mutateMarketing(
         await recordEvent("content.schedule_cancelled", "content", item.id);
       }
     }
-    await tx
-      .insert(m.marketingCommands)
-      .values({
-        tenantId: context.tenantId,
-        key,
-        requestHash,
-        result: { entityId },
-      });
+    await tx.insert(m.marketingCommands).values({
+      tenantId: context.tenantId,
+      key,
+      requestHash,
+      result: { entityId },
+    });
   });
   return getMarketingSnapshot(db, context);
 }

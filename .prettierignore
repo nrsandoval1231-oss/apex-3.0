@@ -1,0 +1,29 @@
+# Package manager and generated output
+pnpm-lock.yaml
+node_modules/
+.next/
+.open-next/
+.wrangler/
+coverage/
+playwright-report/
+test-results/
+.local-artifacts/
+*.tsbuildinfo
+
+# Drizzle SQL migrations and snapshots are generated and immutable
+packages/database/migrations/
+packages/database/proposal-migrations/
+*.sql
+
+# Binary media, brand assets and evidence output
+apps/web/public/
+apps/web/assets/
+apps/web/tests/screenshots/
+apps/web/tests/verification/
+
+# Documentation is governed by the documentation guard, not reformatted
+*.md
+*.mdx
+
+# Exported n8n workflows are tool-generated JSON
+automation/n8n/
