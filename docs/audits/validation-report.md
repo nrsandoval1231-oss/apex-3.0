@@ -41,7 +41,7 @@ Resolved review findings included tenant-scoped actor references, streamed reque
 - Actual local HTTP executor runs persisted weekly planning, carousel output and quality findings to PostgreSQL; an unavailable performance provider persisted a failed job instead of invented metrics. Seven n8n exports passed inactive/credential-free/JavaScript syntax validation.
 - Initial existing browser baseline: 56/56 passed at 375/390/768/1440. The expanded 76-case run initially had 72 passes: three new-test caption selectors collided with earlier viewport fixtures and were scoped to the correct record; one intermittent first CRM navigation did not commit despite valid flight data. Clean diagnostic passed 20/20, but original-case repetition reproduced 1/5 failures; the scoped lead-link prefetch correction then passed 10/10 original-case repetitions. The four studio viewport cases passed after the selector correction; eight responsive navigation cases also passed. All original assertions, timeouts and production rate limits are preserved. Public website/axe accessibility/regression acceptance passed 50/50 across Chromium 375/390/768/1440 and Firefox desktop. Its initial attempt correctly hit the existing 30/hour fallback intake limit after the navigation stress test had consumed the same fixture budget; the suite was restarted against a fresh disposable database, with rate limits unchanged. Final results are recorded in the handoff.
 
-Evidence logs and failed-run traces were retained outside source in `/workspace/apex-evidence`; final selected fictional screenshots are retained with the release tests. Earlier failures are not reported as passes. The preserved before/after navigation evidence is part of the exact candidate review; no assertion, timeout or rate limit was relaxed.
+Evidence logs and failed-run traces were retained outside source in `/workspace/apex-evidence`; final selected fictional screenshots were retained with the release tests at that time; since the repository-hygiene change they are no longer tracked, are regenerated locally by the browser suites into the git-ignored `apps/web/tests/screenshots/`, and the committed copies remain only in Git history before that change. Earlier failures are not reported as passes. The preserved before/after navigation evidence is part of the exact candidate review; no assertion, timeout or rate limit was relaxed.
 
 ### PR inventory at the integration checkpoint
 
@@ -90,7 +90,7 @@ Legacy dependencies installed successfully. Focused legacy test commands were at
 
 ## Unverified / outstanding
 
-- The owner clarified that local CI is the required gate for this phase. `scripts/ci.sh` is the repeatable gate and passed with exit code 0. GitHub Actions is optional future hardening, not a merge blocker; no remote CI result is claimed.
+- The owner clarified that local CI is the required gate for this phase. `scripts/ci.sh` is the repeatable gate and passed with exit code 0. GitHub Actions is prohibited for APEX 3.0 by owner decision; no remote CI result is claimed.
 - No browser acceptance beyond the production build, database, authentication, deployment, external provider, recovery, or real customer workflow exists yet.
 - Full legacy Designer/Proposal engines were not ported or certified. Only the small recovered primitives in `@apex/domain` are covered by the new tests.
 - Second-job engineering/commercial calibration, active construction pilot, remaining brand asset approvals, and all provider/production gates remain open.

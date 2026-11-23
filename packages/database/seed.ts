@@ -2,7 +2,6 @@ import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { hashPassword } from "better-auth/crypto";
 import * as s from "./src/schema";
-import { eq } from "drizzle-orm";
 // This is an opt-in local fixture, never imported by application runtime.
 if (process.env.APEX_ALLOW_DEV_FIXTURES !== "1")
   throw new Error(
@@ -13,7 +12,9 @@ if (process.env.NODE_ENV === "production")
   throw new Error("Development fixtures are prohibited in production");
 const url = new URL(process.env.DATABASE_URL);
 if (!["postgres:", "postgresql:"].includes(url.protocol) || url.search)
-  throw new Error("Fixtures require a PostgreSQL URL without driver query overrides");
+  throw new Error(
+    "Fixtures require a PostgreSQL URL without driver query overrides",
+  );
 if (!["localhost", "127.0.0.1", "::1", "[::1]"].includes(url.hostname))
   throw new Error("Fixtures require a loopback PostgreSQL database");
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });

@@ -49,6 +49,9 @@ export PATH="$TEMP_ROOT/stubs:$PATH"
 export CI_PNPM_LOG="$TEMP_ROOT/pnpm.log"
 # Database commands are stubbed: this value satisfies the explicit CI prerequisite.
 export DATABASE_URL="postgres://localhost/apex_ci_ref_test"
+# The browser suites and the Worker smoke need real browsers and a database server,
+# which this test replaces with stubs. Skip them explicitly; ci.sh must say so.
+export APEX_CI_SKIP_E2E=1 APEX_CI_SKIP_WORKER=1
 
 # A true single-branch clone lacks origin/main. CI must fetch it, then pass the
 # documentation guard after the package-manager commands (which are stubbed).
@@ -56,13 +59,14 @@ git clone --single-branch --branch feature "$TEMP_ROOT/remote.git" "$TEMP_ROOT/c
 mkdir -p "$TEMP_ROOT/code-only/scripts"
 sed 's/\r$//' "$REPO_ROOT/scripts/ci.sh" >"$TEMP_ROOT/code-only/scripts/ci.sh"
 sed 's/\r$//' "$REPO_ROOT/scripts/check-docs.sh" >"$TEMP_ROOT/code-only/scripts/check-docs.sh"
+cp "$REPO_ROOT/scripts/ci-support.mjs" "$TEMP_ROOT/code-only/scripts/ci-support.mjs"
 if git -C "$TEMP_ROOT/code-only" show-ref --verify --quiet refs/remotes/origin/main; then
   echo "Test setup error: single-branch clone already contains origin/main" >&2
   exit 1
 fi
 (cd "$TEMP_ROOT/code-only" && bash scripts/ci.sh)
 git -C "$TEMP_ROOT/code-only" show-ref --verify --quiet refs/remotes/origin/main
-if [[ "$(wc -l <"$CI_PNPM_LOG")" -ne 5 ]] || grep -Fq 'baseline=MISSING' "$CI_PNPM_LOG"; then
+if [[ "$(wc -l <"$CI_PNPM_LOG")" -ne 7 ]] || grep -Fq 'baseline=MISSING' "$CI_PNPM_LOG"; then
   echo "CI did not run all checks after resolving the documentation base" >&2
   exit 1
 fi
@@ -74,6 +78,7 @@ git clone --depth 1 --single-branch --branch feature "file://$TEMP_ROOT/remote.g
 mkdir -p "$TEMP_ROOT/shallow/scripts"
 sed 's/\r$//' "$REPO_ROOT/scripts/ci.sh" >"$TEMP_ROOT/shallow/scripts/ci.sh"
 sed 's/\r$//' "$REPO_ROOT/scripts/check-docs.sh" >"$TEMP_ROOT/shallow/scripts/check-docs.sh"
+cp "$REPO_ROOT/scripts/ci-support.mjs" "$TEMP_ROOT/shallow/scripts/ci-support.mjs"
 : >"$CI_PNPM_LOG"
 if (cd "$TEMP_ROOT/shallow" && bash scripts/ci.sh 2>&1) >"$TEMP_ROOT/shallow.log"; then
   echo "CI accepted a shallow clone without a merge base" >&2
@@ -90,6 +95,7 @@ git clone --single-branch --branch feature "$TEMP_ROOT/remote.git" "$TEMP_ROOT/d
 mkdir -p "$TEMP_ROOT/docs-change/scripts"
 sed 's/\r$//' "$REPO_ROOT/scripts/ci.sh" >"$TEMP_ROOT/docs-change/scripts/ci.sh"
 sed 's/\r$//' "$REPO_ROOT/scripts/check-docs.sh" >"$TEMP_ROOT/docs-change/scripts/check-docs.sh"
+cp "$REPO_ROOT/scripts/ci-support.mjs" "$TEMP_ROOT/docs-change/scripts/ci-support.mjs"
 git -C "$TEMP_ROOT/docs-change" config user.name "CI Ref Test"
 git -C "$TEMP_ROOT/docs-change" config user.email "ci-ref-test@example.invalid"
 printf 'unapproved\n' >"$TEMP_ROOT/docs-change/NEW.md"
@@ -101,7 +107,7 @@ if (cd "$TEMP_ROOT/docs-change" && bash scripts/ci.sh); then
   exit 1
 fi
 grep -Fq "pnpm install --frozen-lockfile" "$CI_PNPM_LOG"
-if [[ "$(wc -l <"$CI_PNPM_LOG")" -ne 5 ]] || grep -Fq 'baseline=MISSING' "$CI_PNPM_LOG"; then
+if [[ "$(wc -l <"$CI_PNPM_LOG")" -ne 7 ]] || grep -Fq 'baseline=MISSING' "$CI_PNPM_LOG"; then
   echo "CI did not validate through the documentation guard against origin/main" >&2
   exit 1
 fi
@@ -111,6 +117,7 @@ git clone --single-branch --branch feature "$TEMP_ROOT/remote.git" "$TEMP_ROOT/b
 mkdir -p "$TEMP_ROOT/bad-base/scripts"
 sed 's/\r$//' "$REPO_ROOT/scripts/ci.sh" >"$TEMP_ROOT/bad-base/scripts/ci.sh"
 sed 's/\r$//' "$REPO_ROOT/scripts/check-docs.sh" >"$TEMP_ROOT/bad-base/scripts/check-docs.sh"
+cp "$REPO_ROOT/scripts/ci-support.mjs" "$TEMP_ROOT/bad-base/scripts/ci-support.mjs"
 : >"$CI_PNPM_LOG"
 before_lines="$(wc -l <"$CI_PNPM_LOG")"
 if (cd "$TEMP_ROOT/bad-base" && DOCS_BASE_REF=origin/missing bash scripts/ci.sh 2>&1) >"$TEMP_ROOT/bad-base.log"; then

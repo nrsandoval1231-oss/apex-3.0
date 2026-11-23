@@ -117,7 +117,13 @@ export async function renderProposalPdf(
       color: ivory,
     });
     wash(pageWidth - 30, pageHeight - 60, 220, 210, 0.08);
-    page.drawRectangle({ x: margin - 6, y: pageHeight - 94, width: 165, height: 153 * logo.height / logo.width + 12, color: ink });
+    page.drawRectangle({
+      x: margin - 6,
+      y: pageHeight - 94,
+      width: 165,
+      height: (153 * logo.height) / logo.width + 12,
+      color: ink,
+    });
     page.drawImage(logoImage, {
       x: margin,
       y: pageHeight - 88,
@@ -391,7 +397,6 @@ function wrap(
       }
       if (line) {
         lines.push(line);
-        line = "";
       }
       let piece = "";
       for (const char of word) {

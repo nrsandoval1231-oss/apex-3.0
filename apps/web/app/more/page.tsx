@@ -1,5 +1,4 @@
 import {
-  ArrowUpRight,
   CircleSlash,
   DraftingCompass,
   FileText,
@@ -109,10 +108,16 @@ export default function MorePage() {
                 <h2>{module.name}</h2>
                 <p>{module.description}</p>
               </div>
-              {module.href ? <Link className="module-state" href={module.href}>Open studio ↗</Link> : <span className="module-state">
-                <span />
-                Unavailable
-              </span>}
+              {module.href ? (
+                <Link className="module-state" href={module.href}>
+                  Open studio ↗
+                </Link>
+              ) : (
+                <span className="module-state">
+                  <span />
+                  Unavailable
+                </span>
+              )}
             </article>
           );
         })}

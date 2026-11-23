@@ -3,7 +3,6 @@ import {
   createProposalDocument,
   renderProposalHtml,
   validateProposalDocument,
-  type ProposalDocument,
 } from "./proposal-document";
 
 import { logo } from "./proposal-assets";
