@@ -3,6 +3,8 @@ import { z } from "zod";
 import * as s from "../../../../packages/database/src/schema";
 import { getDatabase, withDatabase, type Database } from "./db";
 import { getAuth } from "./auth";
+import { staffTwoFactorRequired } from "./auth-config";
+import { reportServerError } from "./observability";
 import {
   projectInput,
   taskInput,
@@ -55,6 +57,17 @@ export async function authorize(
     .where(eq(s.memberships.userId, authSession.user.id));
   if (!membership || !["admin", "manager", "member"].includes(membership.role))
     throw new OperationError(403, "No workspace access has been assigned");
+  // Deny-by-default for staff when enforcement is on: an admin or manager session
+  // without a verified second factor reaches no workspace data.
+  if (
+    (membership.role === "admin" || membership.role === "manager") &&
+    staffTwoFactorRequired() &&
+    authSession.user.twoFactorEnabled !== true
+  )
+    throw new OperationError(
+      403,
+      "Two-factor authentication is required for admin and manager accounts",
+    );
   return {
     db,
     context: {
@@ -371,10 +384,7 @@ async function handleRequest(
   } catch (error) {
     if (error instanceof OperationError)
       return Response.json({ error: error.message }, { status: error.status });
-    console.error(
-      "Operations unavailable",
-      error instanceof Error ? error.message : "unknown",
-    );
+    reportServerError(error, { route: "operations", status: 503 });
     return Response.json(
       {
         error:

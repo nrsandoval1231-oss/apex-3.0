@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import * as m from "../../../../packages/database/src/schema-marketing";
 import { withDatabase, type Database } from "./db";
+import { reportServerError } from "./observability";
 import {
   assertSameOrigin,
   authorize,
@@ -603,10 +604,7 @@ export function handleMarketing(request: Request) {
           { error: e.message },
           { status: e.status, headers: { "Cache-Control": "no-store" } },
         );
-      console.error(
-        "Marketing unavailable",
-        e instanceof Error ? e.message : "unknown",
-      );
+      reportServerError(e, { route: "marketing", status: 503 });
       return Response.json(
         { error: "Marketing is unavailable. Please retry." },
         { status: 503, headers: { "Cache-Control": "no-store" } },

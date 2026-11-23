@@ -1,0 +1,95 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ConfigurationError } from "./config-error";
+import { ArtifactStorageError } from "./artifact-storage";
+import {
+  registerErrorReporter,
+  reportServerError,
+  sanitizeError,
+} from "./observability";
+
+describe("server error sanitizer", () => {
+  afterEach(() => {
+    registerErrorReporter(undefined);
+    vi.restoreAllMocks();
+  });
+
+  it("keeps only route, status, class name and a short code", () => {
+    const error = Object.assign(
+      new Error('duplicate key value violates unique constraint "x": Key (email)=(jane@example.com) exists; token=sk_live_123'),
+      { code: "23505", stack: "at secret.ts:1", detail: "Key (email)=(jane@example.com)" },
+    );
+    const report = sanitizeError(error, { route: "operations", status: 503 });
+    expect(report).toEqual({ route: "operations", status: 503, name: "Error", code: "23505" });
+    const serialized = JSON.stringify(report);
+    for (const leak of ["jane@example.com", "sk_live", "secret.ts", "duplicate key"])
+      expect(serialized).not.toContain(leak);
+  });
+
+  it("reads a driver code from `cause` and accepts numeric codes", () => {
+    class DriverError extends Error {}
+    const wrapped = new DriverError("Failed query: select * from customers where email = 'a@b.co'", {
+      cause: Object.assign(new Error("password authentication failed"), { code: "28P01" }),
+    });
+    expect(sanitizeError(wrapped, { route: "crm" })).toEqual({ route: "crm", status: null, name: "Error", code: "28P01" });
+    expect(sanitizeError(Object.assign(new Error("x"), { code: 500 }), { route: "crm" }).code).toBe("500");
+  });
+
+  it("reports a configuration error by class and static code, never by message", () => {
+    const error = new ConfigurationError("config.better_auth_secret", "BETTER_AUTH_SECRET must contain at least 32 characters");
+    const report = sanitizeError(error, { route: "auth", status: 503 });
+    expect(report).toEqual({ route: "auth", status: 503, name: "ConfigurationError", code: "config.better_auth_secret" });
+    expect(JSON.stringify(report)).not.toMatch(/32|characters/);
+  });
+
+  it("includes a validated provider cause class (storage errors) and drops a hostile one", () => {
+    const storage = new ArtifactStorageError("unavailable", "bucket x key proposal-artifacts/t/h failed", "R2Error");
+    expect(sanitizeError(storage, { route: "proposals.artifact.read" })).toEqual({
+      route: "proposals.artifact.read",
+      status: null,
+      name: "ArtifactStorageError",
+      code: "unavailable",
+      causeName: "R2Error",
+    });
+    const hostile = new ArtifactStorageError("corrupt", "m", "bad name with spaces & token=abc");
+    expect(sanitizeError(hostile, { route: "proposals.artifact.read" })).not.toHaveProperty("causeName");
+  });
+
+  it("rejects hostile class names, codes and route labels instead of echoing them", () => {
+    const error = Object.assign(new Error("m"), { name: "Bearer abc123 \n injected", code: "has spaces and secret=1" });
+    expect(sanitizeError(error, { route: "/api/proposals/9f3a?token=abc" })).toEqual({
+      route: "unknown",
+      status: null,
+      name: "Error",
+      code: null,
+    });
+  });
+
+  it("handles values that are not errors without reading them", () => {
+    const hostile = { toString: () => { throw new Error("must not be called"); }, message: "secret" };
+    expect(sanitizeError(hostile, { route: "design" })).toEqual({ route: "design", status: null, name: "NonError:object", code: null });
+    expect(sanitizeError("password=hunter2", { route: "design" }).name).toBe("NonError:string");
+    expect(sanitizeError(undefined, { route: "design" }).name).toBe("NonError:undefined");
+    expect(sanitizeError(null, { route: "design" }).name).toBe("NonError:object");
+  });
+
+  it("logs one sanitized line and tolerates a missing or failing reporter", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const error = new TypeError("Bearer topsecret for jane@example.com");
+    reportServerError(error, { route: "marketing", status: 503 });
+    expect(log).toHaveBeenCalledTimes(1);
+    const line = String(log.mock.calls[0]![0]);
+    expect(line).toBe('server_error {"route":"marketing","status":503,"name":"TypeError","code":null}');
+    expect(line).not.toMatch(/topsecret|jane/);
+
+    const received: unknown[] = [];
+    registerErrorReporter(({ report, error: original }) => { received.push(report, original); });
+    reportServerError(error, { route: "marketing", status: 503 });
+    expect(received).toEqual([{ route: "marketing", status: 503, name: "TypeError", code: null }, error]);
+
+    registerErrorReporter(() => { throw new Error("reporter down"); });
+    expect(() => reportServerError(error, { route: "marketing" })).not.toThrow();
+    registerErrorReporter(async () => { throw new Error("async reporter down"); });
+    expect(() => reportServerError(error, { route: "marketing" })).not.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+});

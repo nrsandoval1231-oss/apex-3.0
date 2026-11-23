@@ -10,6 +10,8 @@ import {
   check,
   index,
   integer,
+  bigint,
+  uniqueIndex,
   jsonb,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
@@ -19,6 +21,9 @@ export const user = pgTable("user", {
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
+  // Maintained by Better Auth's twoFactor plugin; true only after a TOTP
+  // enrollment has been verified with a code from the authenticator.
+  twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -79,6 +84,38 @@ export const verification = pgTable("verification", {
     .notNull()
     .defaultNow(),
 });
+// Better Auth twoFactor plugin storage. `secret` and `backupCodes` hold values
+// encrypted with BETTER_AUTH_SECRET; the plugin owns every write to this table.
+export const twoFactor = pgTable(
+  "two_factor",
+  {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    verified: boolean("verified").notNull().default(true),
+    failedVerificationCount: integer("failed_verification_count")
+      .notNull()
+      .default(0),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("two_factor_user_id_idx").on(t.userId)],
+);
+// Better Auth database-backed rate limiter (one row per client-address|path key).
+// Workers isolates share no memory, so the in-memory limiter cannot enforce limits.
+// Global, not tenant data: it holds no workspace or customer information.
+export const rateLimit = pgTable(
+  "rate_limit",
+  {
+    id: text("id").primaryKey(),
+    key: text("key").notNull().unique(),
+    count: integer("count").notNull(),
+    lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+  },
+  (t) => [index("rate_limit_last_request_idx").on(t.lastRequest)],
+);
 export const tenants = pgTable("tenants", {
   id: uuid("id").primaryKey(),
   name: text("name").notNull(),

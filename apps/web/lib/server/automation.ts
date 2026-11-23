@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { canonicalJson, parseAutomationRequest, verifyAutomationSignature } from "../automation";
 import { getDatabase } from "./db";
 import { readTextBody } from "./http";
+import { reportServerError } from "./observability";
 
 export class AutomationError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -121,6 +122,7 @@ export async function handleAutomation(request: Request): Promise<Response> {
     return Response.json(response, { status: 200, headers: { "cache-control": "no-store" } });
   } catch (error) {
     const status = error instanceof AutomationError ? error.status : 500;
+    if (status === 500) reportServerError(error, { route: "automation", status });
     return Response.json({ error: status === 500 ? "Automation request failed" : error instanceof Error ? error.message : "Automation request failed" }, { status, headers: { "cache-control": "no-store" } });
   }
 }

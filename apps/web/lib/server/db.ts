@@ -3,6 +3,7 @@ import { Socket } from "node:net";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "../../../../packages/database/src/index";
+import { ConfigurationError } from "./config-error";
 type RequestDatabase = {
   pool?: Pool;
   db?: ReturnType<typeof drizzle<typeof schema>>;
@@ -21,7 +22,11 @@ export async function getDatabase() {
       env as unknown as { HYPERDRIVE?: { connectionString: string } }
     ).HYPERDRIVE?.connectionString;
   }
-  if (!connectionString) throw new Error("PostgreSQL is not configured");
+  if (!connectionString)
+    throw new ConfigurationError(
+      "config.database_url",
+      "PostgreSQL is not configured",
+    );
   if (!request && !process.env.DATABASE_URL)
     throw new Error("Hyperdrive database access requires a request scope");
   const pool = request

@@ -31,6 +31,7 @@ import {
   type Context,
 } from "./operations";
 import { readJsonBody } from "./http";
+import { reportServerError } from "./observability";
 import { privateArtifactCsp } from "../security-headers";
 import { withDatabase, type Database } from "./db";
 import {
@@ -72,9 +73,8 @@ async function digest(value: string | Uint8Array) {
 /** Storage failures never leak keys or provider messages; the cause is logged without them. */
 function storageFailure(error: unknown, subject: string): never {
   const code = error instanceof ArtifactStorageError ? error.code : "unavailable";
-  // Class names and codes only: never keys, provider messages or bytes.
-  const kind = error instanceof Error ? (error instanceof ArtifactStorageError ? error.causeName : error.name) : typeof error;
-  console.error(`Proposal artifact ${subject} failed`, code, kind ?? "");
+  // Class name and code only (see observability.ts): never keys, provider messages or bytes.
+  reportServerError(error, { route: `proposals.artifact.${subject.split(" ")[0]}` });
   if (code === "too-large")
     throw new OperationError(413, "The generated proposal artifact exceeds the 6 MiB limit");
   if (code === "not-configured")
@@ -83,6 +83,10 @@ function storageFailure(error: unknown, subject: string): never {
     throw new OperationError(500, "Artifact failed its integrity check");
   throw new OperationError(503, "Artifact storage is unavailable. Please retry.");
 }
+// Revocation time comes from the database clock and is never earlier than the grant itself,
+// so app/database clock skew cannot trip the proposal_grant_revocation check.
+const revocationTime = () =>
+  sql`greatest(now(), ${p.proposalShareGrants.createdAt})`;
 const jsonRecord = (value: unknown) => value as Record<string, unknown>;
 type Version = typeof p.proposalVersions.$inferSelect;
 type ProposalRow = typeof p.proposals.$inferSelect;
@@ -434,7 +438,7 @@ export async function generateProposal(
       });
       await tx
         .update(p.proposalShareGrants)
-        .set({ revokedAt: new Date() })
+        .set({ revokedAt: revocationTime() })
         .where(
           and(
             eq(p.proposalShareGrants.tenantId, context.tenantId),
@@ -764,7 +768,7 @@ export async function proposalAction(
       if (input.action === "revoke") {
         await tx
           .update(p.proposalShareGrants)
-          .set({ revokedAt: new Date() })
+          .set({ revokedAt: revocationTime() })
           .where(
             and(
               eq(p.proposalShareGrants.tenantId, context.tenantId),
@@ -904,7 +908,7 @@ export async function proposalAction(
     if (input.action === "expire")
       await tx
         .update(p.proposalShareGrants)
-        .set({ revokedAt: new Date() })
+        .set({ revokedAt: revocationTime() })
         .where(
           and(
             eq(p.proposalShareGrants.tenantId, context.tenantId),
@@ -1336,10 +1340,7 @@ export function handleProposals(
           { error: error.message },
           { status: 422, headers: privateHeaders },
         );
-      console.error(
-        "Proposal operation failed",
-        error instanceof Error ? error.message : "unknown",
-      );
+      reportServerError(error, { route: "proposals", status: 503 });
       return Response.json(
         { error: "Proposal Studio is unavailable. Please retry." },
         { status: 503, headers: privateHeaders },
