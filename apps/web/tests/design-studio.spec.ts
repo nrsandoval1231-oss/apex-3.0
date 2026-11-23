@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { test, expect } from "@playwright/test";
 import { signIn } from "./helpers";
+import { turnstileTest } from "./test-env";
 
 test("manager creates a sourced design, appends a revision, and sees persisted history", async ({ page }) => {
   test.setTimeout(120_000);
@@ -19,7 +20,7 @@ test("manager creates a sourced design, appends a revision, and sees persisted h
     landingPage: "/contact",
     attribution: {},
   };
-  const intake = await page.request.post("/api/inquiries", { headers: { Origin: "http://127.0.0.1:3100" }, data: payload });
+  const intake = await page.request.post("/api/inquiries", { headers: { Origin: "http://127.0.0.1:3100" }, data: { ...payload, turnstileToken: turnstileTest.token } });
   expect(intake.ok()).toBe(true);
   await signIn(page);
   const snapshot = await (await page.request.get("/api/operations")).json();
