@@ -545,7 +545,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           email: `${token.toLowerCase()}-${i}@example.test`,
           division: "designer-pools",
           details: `${token} details ${i}`,
-          source: "manual",
+          source: stage === "won" ? `${token}-referral` : "manual",
           stage,
           createdAt: new Date(Date.now() + 60_000 + i * 1000),
         });
@@ -558,6 +558,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
         .sort();
       expect(inSnapshot).toEqual(["contacted", "new", "proposal"]);
       expect(snap.truncated).toBe(false);
+      // A source used only by a closed lead is still offered for filtering.
+      expect(snap.sources).toContain(`${token}-referral`);
       // Search pages through every lead, newest first, without duplicates.
       const search = (params: Record<string, string>) =>
         searchOpportunities(db, ctx, new URLSearchParams(params));
@@ -595,6 +597,15 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await expect(search({ cursor: "not-a-cursor" })).rejects.toMatchObject({
         status: 400,
       });
+      // A well-formed cursor whose id is not a real UUID is refused before the
+      // query, not passed to PostgreSQL (which would fail with a 500).
+      const forged = Buffer.from(
+        JSON.stringify([new Date().toISOString(), "-".repeat(36)]),
+      ).toString("base64url");
+      await expect(search({ cursor: forged })).rejects.toMatchObject({
+        status: 400,
+      });
+      expect(await names({ source: `${token}-referral` })).toEqual(["won"]);
       await expect(search({ view: "everything" })).rejects.toMatchObject({
         status: 400,
       });
