@@ -1,4 +1,12 @@
-import { afterAll, afterEach, beforeAll, describe, it, expect, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  it,
+  expect,
+  vi,
+} from "vitest";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import * as s from "../../../../packages/database/src/schema";
 import { getDatabase, closeDatabase, type Database } from "./db";
@@ -8,12 +16,20 @@ import {
   getCrmSnapshot,
   handleInquiry,
   handleCrm,
+  getOpportunity,
+  callerFingerprint,
   INQUIRY_BACKSTOP_PER_HOUR,
+  INQUIRY_HARD_CEILING_PER_HOUR,
   INQUIRY_CALLER_LIMIT_PER_HOUR,
   INQUIRY_UNIDENTIFIED_LIMIT_PER_HOUR,
   UNIDENTIFIED_CALLER,
 } from "./crm";
 import type { Context } from "./operations";
+import {
+  CRM_ACTIVITIES_PER_LEAD,
+  CRM_DETAIL_HISTORY_LIMIT,
+  CRM_INQUIRIES_PER_LEAD,
+} from "../crm";
 describe.skipIf(!process.env.DATABASE_URL)(
   "CRM real PostgreSQL isolation and intake",
   () => {
@@ -79,13 +95,17 @@ describe.skipIf(!process.env.DATABASE_URL)(
         ])
           await tx
             .delete(table)
-            .where(inArray(table.tenantId, [tenantId, rateTenant, floodTenant]));
+            .where(
+              inArray(table.tenantId, [tenantId, rateTenant, floodTenant]),
+            );
       });
       await db.delete(s.user).where(eq(s.user.id, userId));
       await db.delete(s.user).where(eq(s.user.id, memberId));
       await db.delete(s.tenants).where(eq(s.tenants.id, tenantId));
       await db.delete(s.tenants).where(eq(s.tenants.id, otherTenant));
-      await db.delete(s.tenants).where(inArray(s.tenants.id, [rateTenant, floodTenant]));
+      await db
+        .delete(s.tenants)
+        .where(inArray(s.tenants.id, [rateTenant, floodTenant]));
       await closeDatabase();
     });
     it("handles concurrent retries once, preserves separate attribution, creates no project", async () => {
@@ -278,16 +298,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
           .where(eq(s.leads.id, original.id));
         markLocked(pid);
         await release;
-        await tx
-          .insert(s.leadActivities)
-          .values({
-            id: crypto.randomUUID(),
-            tenantId,
-            leadId: original.id,
-            actorId: userId,
-            eventType: "lead.updated",
-            summary: "Staff reviewed while repeat inquiry waited",
-          });
+        await tx.insert(s.leadActivities).values({
+          id: crypto.randomUUID(),
+          tenantId,
+          leadId: original.id,
+          actorId: userId,
+          eventType: "lead.updated",
+          summary: "Staff reviewed while repeat inquiry waited",
+        });
       });
       const staffPid = await locked;
       const repeat = input({ details });
@@ -348,6 +366,147 @@ describe.skipIf(!process.env.DATABASE_URL)(
           lead.id,
         ),
       ).resolves.toMatchObject({ version: 2 });
+    });
+    it("recomputes the intake match key when staff edit contact details", async () => {
+      const original = input({ details: `Edit match ${crypto.randomUUID()}` });
+      await submitInquiry(db, tenantId, original);
+      const leadOf = async (details: string) =>
+        (
+          await db
+            .select()
+            .from(s.leads)
+            .where(
+              and(eq(s.leads.tenantId, tenantId), eq(s.leads.details, details)),
+            )
+        )[0];
+      const lead = await leadOf(original.details);
+      const edited = `${original.details} (corrected)`;
+      await mutateLead(
+        db,
+        ctx,
+        {
+          version: lead.version,
+          email: "corrected@example.test",
+          details: edited,
+        },
+        lead.id,
+      );
+      // A later inquiry with the OLD details no longer attaches to the edited lead...
+      await submitInquiry(db, tenantId, {
+        ...original,
+        submissionId: crypto.randomUUID(),
+      });
+      const fresh = await leadOf(original.details);
+      expect(fresh.id).not.toBe(lead.id);
+      // ...while one with the edited details does.
+      await submitInquiry(
+        db,
+        tenantId,
+        input({ email: "corrected@example.test", details: edited }),
+      );
+      const linked = await db
+        .select()
+        .from(s.inquiries)
+        .where(
+          and(
+            eq(s.inquiries.tenantId, tenantId),
+            eq(s.inquiries.leadId, lead.id),
+          ),
+        );
+      expect(linked).toHaveLength(2);
+      // Editing the fresh lead into the same details as the open edited lead is a
+      // clear conflict, not a 503, and changes nothing.
+      await expect(
+        mutateLead(
+          db,
+          ctx,
+          {
+            version: fresh.version,
+            email: "corrected@example.test",
+            details: edited,
+          },
+          fresh.id,
+        ),
+      ).rejects.toMatchObject({ status: 409 });
+      expect((await leadOf(original.details)).version).toBe(fresh.version);
+      // Manually created leads never take part in intake matching.
+      const manual = await mutateLead(db, ctx, {
+        name: "Manual",
+        email: "manual@example.test",
+        division: "designer-pools",
+        details: "Manual lead",
+      });
+      await mutateLead(
+        db,
+        ctx,
+        { version: 1, details: "Manual lead 2" },
+        manual.id,
+      );
+      const [row] = await db
+        .select()
+        .from(s.leads)
+        .where(eq(s.leads.id, manual.id));
+      expect(row.duplicateKey).toBeNull();
+    });
+    it("bounds per-lead history in the snapshot and serves one opportunity directly", async () => {
+      const lead = (
+        await mutateLead(db, ctx, {
+          name: "History",
+          email: "history@example.test",
+          division: "designer-pools",
+          details: "Many notes",
+        })
+      ).id;
+      const total = CRM_DETAIL_HISTORY_LIMIT + 5;
+      await db.insert(s.leadActivities).values(
+        Array.from({ length: total }, (_, i) => ({
+          id: crypto.randomUUID(),
+          tenantId,
+          leadId: lead,
+          eventType: "lead.note_added",
+          summary: `Note ${i}`,
+          createdAt: new Date(Date.now() + i * 1000),
+        })),
+      );
+      await db.insert(s.inquiries).values(
+        Array.from({ length: CRM_INQUIRIES_PER_LEAD + 3 }, (_, i) => ({
+          id: crypto.randomUUID(),
+          tenantId,
+          leadId: lead,
+          payload: { n: i },
+          payloadHash: `history-${i}`,
+          fingerprint: "history",
+          createdAt: new Date(Date.now() + i * 1000),
+        })),
+      );
+      const snap = (await getCrmSnapshot(db, ctx))!;
+      const mine = snap.activities.filter((a) => a.leadId === lead);
+      expect(mine).toHaveLength(CRM_ACTIVITIES_PER_LEAD);
+      // The newest entries are kept, newest first.
+      expect(mine[0].summary).toBe(`Note ${total - 1}`);
+      expect(snap.inquiries.filter((i) => i.leadId === lead)).toHaveLength(
+        CRM_INQUIRIES_PER_LEAD,
+      );
+      // Other leads' history is still present.
+      expect(snap.activities.some((a) => a.leadId !== lead)).toBe(true);
+      for (let i = 1; i < snap.activities.length; i++)
+        expect(
+          snap.activities[i - 1].createdAt >= snap.activities[i].createdAt,
+        ).toBe(true);
+
+      const detail = await getOpportunity(db, ctx, lead);
+      expect(detail.lead.id).toBe(lead);
+      expect(detail.activities).toHaveLength(CRM_DETAIL_HISTORY_LIMIT);
+      expect(detail.activities.every((a) => a.leadId === lead)).toBe(true);
+      expect(detail.inquiries).toHaveLength(CRM_INQUIRIES_PER_LEAD + 3);
+      expect(detail.inquiries[0]).not.toHaveProperty("fingerprint");
+      expect(detail.inquiries[0]).not.toHaveProperty("payloadHash");
+      await expect(
+        getOpportunity(db, { ...ctx, tenantId: otherTenant }, lead),
+      ).rejects.toMatchObject({ status: 404 });
+      await expect(
+        getOpportunity(db, { ...ctx, role: "member" }, lead),
+      ).rejects.toMatchObject({ status: 403 });
     });
     it("bounds anonymous submissions persistently while allowing idempotent retries", async () => {
       const caller = "rate-test";
@@ -490,13 +649,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       // Distinct details give each submission its own lead and payload.
       const unique = (label: string) =>
         input({ details: `${label} ${crypto.randomUUID()}` });
-      const fingerprintOf = async (ip: string) =>
-        Array.from(
-          new Uint8Array(
-            await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip)),
-          ),
-          (v) => v.toString(16).padStart(2, "0"),
-        ).join("");
+      const fingerprintOf = (ip: string) => callerFingerprint(ip);
       const anchorLead = async () =>
         (
           await db
@@ -623,7 +776,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
       it("omits remoteip when no client IP header is present", async () => {
         const seen: Record<string, unknown>[] = [];
         stubVerifier((body) => (seen.push(body), verdict(true)));
-        const response = await post({ ...unique("no ip"), turnstileToken: "t" });
+        const response = await post({
+          ...unique("no ip"),
+          turnstileToken: "t",
+        });
         expect(response.status).toBe(201);
         expect(seen[0]).not.toHaveProperty("remoteip");
       });
@@ -768,7 +924,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(n).toBe(INQUIRY_CALLER_LIMIT_PER_HOUR);
       });
       it("applies the backstop only to identified callers, leaving the no-IP bucket on its own limit", async () => {
-        const first = await submitInquiry(db, floodTenant, unique("flood anchor"), "flood-first");
+        const first = await submitInquiry(
+          db,
+          floodTenant,
+          unique("flood anchor"),
+          "flood-first",
+        );
         expect(first.replayed).toBe(false);
         const [anchor] = await db
           .select()
@@ -793,16 +954,103 @@ describe.skipIf(!process.env.DATABASE_URL)(
           ).rejects.toMatchObject({ status: 429 });
         // ...but a brand-new caller's first submission is still accepted.
         await expect(
-          submitInquiry(db, floodTenant, unique("new caller during flood"), "flood-new-caller"),
+          submitInquiry(
+            db,
+            floodTenant,
+            unique("new caller during flood"),
+            "flood-new-caller",
+          ),
         ).resolves.toEqual({ replayed: false });
         // That caller has now used its first inquiry, so it is refused next.
         await expect(
-          submitInquiry(db, floodTenant, unique("second during flood"), "flood-new-caller"),
+          submitInquiry(
+            db,
+            floodTenant,
+            unique("second during flood"),
+            "flood-new-caller",
+          ),
         ).rejects.toMatchObject({ status: 429 });
         // ...but the no-IP bucket is judged only on its own count.
         await expect(
           submitInquiry(db, floodTenant, unique("no-ip during flood")),
         ).resolves.toEqual({ replayed: false });
+        // Rotating addresses cannot exceed the hard ceiling: once it is reached even
+        // a brand-new caller's first submission is refused.
+        const identified = (
+          (
+            await db.execute(
+              sql`select count(*)::int as n from inquiries where tenant_id = ${floodTenant} and fingerprint <> ${UNIDENTIFIED_CALLER} and created_at > now() - interval '1 hour'`,
+            )
+          ).rows[0] as { n: number }
+        ).n;
+        await db.insert(s.inquiries).values(
+          Array.from(
+            { length: INQUIRY_HARD_CEILING_PER_HOUR - identified },
+            (_, i) => ({
+              id: crypto.randomUUID(),
+              tenantId: floodTenant,
+              leadId: anchor.id,
+              payload: {},
+              payloadHash: `ceiling-${i}`,
+              fingerprint: `rotating-caller-${i}`,
+            }),
+          ),
+        );
+        await expect(
+          submitInquiry(
+            db,
+            floodTenant,
+            unique("rotated"),
+            "flood-another-new",
+          ),
+        ).rejects.toMatchObject({ status: 429 });
+        // The no-IP bucket is still judged only on its own count.
+        await expect(
+          submitInquiry(db, floodTenant, unique("no-ip at ceiling")),
+        ).resolves.toEqual({ replayed: false });
+      });
+      it("buckets IPv6 callers by /64 so rotating addresses in one prefix share a limit", async () => {
+        stubVerifier(() => verdict(true));
+        const statuses: number[] = [];
+        for (let i = 0; i <= INQUIRY_CALLER_LIMIT_PER_HOUR; i++)
+          statuses.push(
+            (
+              await post(
+                { ...unique(`v6 ${i}`), turnstileToken: "t" },
+                {
+                  ip: `2001:db8:77:${i % 2 ? "0" : "0000"}::${(i + 1).toString(16)}`,
+                },
+              )
+            ).status,
+          );
+        expect(statuses.slice(0, -1).every((x) => x === 201)).toBe(true);
+        expect(statuses.at(-1)).toBe(429);
+        // Another /64 is a different caller.
+        expect(
+          (
+            await post(
+              { ...unique("v6 other prefix"), turnstileToken: "t" },
+              { ip: "2001:db8:77:1::1" },
+            )
+          ).status,
+        ).toBe(201);
+      });
+      it("fails closed (503, nothing stored) when the fingerprint key cannot be derived", async () => {
+        stubVerifier(() => verdict(true));
+        const saved = process.env.BETTER_AUTH_SECRET;
+        delete process.env.BETTER_AUTH_SECRET;
+        try {
+          const submission = unique("no fingerprint key");
+          const response = await post(
+            { ...submission, turnstileToken: "t" },
+            { ip: "198.51.100.77" },
+          );
+          expect(response.status).toBe(503);
+          expect(verifier).not.toHaveBeenCalled();
+          expect(await rowsFor(submission.submissionId)).toHaveLength(0);
+        } finally {
+          process.env.BETTER_AUTH_SECRET = saved;
+        }
       });
     });
   },

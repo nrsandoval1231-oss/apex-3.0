@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { test, expect, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
 import type { CrmSnapshot } from "../lib/crm";
+import { localDateKey } from "../lib/local-date";
 
 test.use({ actionTimeout: 10_000 });
 
@@ -22,7 +23,8 @@ test("public division inquiries persist once with provenance and become actionab
 }, info) => {
   test.setTimeout(120_000);
   const suffix = `${info.project.name}-${Date.now()}`;
-  const today = new Date().toISOString().slice(0, 10);
+  // The browser shares this process's time zone; use its local calendar day.
+  const today = localDateKey();
   const staffContext = await browser.newContext({ baseURL: origin });
   let projectIds: string[];
   try {

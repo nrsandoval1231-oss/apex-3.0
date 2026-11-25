@@ -32,7 +32,7 @@ export const authRateLimits = {
 export const RELAXED_RATE_LIMIT_ENV = "APEX_AUTH_RATE_LIMIT_RELAXED_FOR_TESTS";
 const relaxed: Rule = { window: 60, max: 100_000 };
 
-function isLoopbackHttp(origin: string | undefined): boolean {
+export function isLoopbackHttp(origin: string | undefined): boolean {
   try {
     const url = new URL(origin ?? "");
     return (

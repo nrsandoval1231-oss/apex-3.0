@@ -40,11 +40,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Keep five mobile destinations; Tasks and Marketing Studio remain in the menu and More.
   const mobileDestinations =
     destinations.length > 5
-      ? destinations.filter((item) => item.href !== "/tasks" && item.href !== "/marketing-studio")
+      ? destinations.filter(
+          (item) => item.href !== "/tasks" && item.href !== "/marketing-studio",
+        )
       : destinations;
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [navOpen, setNavOpen] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
+  const signOut = async () => {
+    setSignOutError("");
+    try {
+      const response = await fetch("/api/auth/sign-out", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      if (response.ok) {
+        clearSession();
+        return;
+      }
+      setSignOutError("Sign out did not complete. Please retry.");
+    } catch {
+      setSignOutError(
+        "Sign out could not reach the server. Check your connection and retry.",
+      );
+    }
+    // Show the session as the server now reports it; if it ended anyway the
+    // sign-in screen replaces the workspace and the message is not shown.
+    await refresh().catch(() => undefined);
+  };
   useEffect(() => {
     setNavOpen(false);
   }, [pathname]);
@@ -99,7 +124,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="topbar-actions">
           <Dialog.Root open={searchOpen} onOpenChange={setSearchOpen}>
             <Dialog.Trigger asChild>
-              <button className="search-trigger" aria-label="Search ⌘ K — records">
+              <button
+                className="search-trigger"
+                aria-label="Search ⌘ K — records"
+              >
                 <Search size={16} />
                 <span>Search</span>
                 <kbd aria-hidden="true">⌘ K</kbd>
@@ -196,19 +224,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="menu-note">
                   {data ? (
                     <DropdownMenu.Item asChild>
-                      <button
-                        onClick={async () => {
-                          const response = await fetch("/api/auth/sign-out", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: "{}",
-                          });
-                          if (response.ok) clearSession();
-                          else await refresh();
-                        }}
-                      >
-                        Sign out
-                      </button>
+                      <button onClick={() => void signOut()}>Sign out</button>
                     </DropdownMenu.Item>
                   ) : (
                     "Sign in to access project operations."
@@ -263,6 +279,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
       )}
       <main id="main-content" className="main-content" tabIndex={-1}>
+        {signOutError && data && (
+          <div
+            className="panel operations-section workspace-refresh-error"
+            role="alert"
+          >
+            <p>{signOutError}</p>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setSignOutError("")}
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
         <WorkspaceGate>{children}</WorkspaceGate>
       </main>
       <nav className="bottom-nav" aria-label="Mobile primary navigation">

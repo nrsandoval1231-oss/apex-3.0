@@ -2,13 +2,26 @@ import { formatProposalMoney } from "./proposal-money";
 export { formatProposalMoney } from "./proposal-money";
 import { z } from "zod";
 import {
+  isProposalDate,
+  proposalExpiryTime,
+  PROPOSAL_LIMITS,
+  ProposalInputError,
+  validateProposalGeometry,
+} from "../../../packages/domain/src/proposal";
+import {
   bodyFont,
   headingFont,
   logo,
   PROPOSAL_ASSET_MANIFEST,
 } from "./proposal-assets";
 
-const text = (max = 2000) => z.string().trim().min(1).max(max);
+// Bounds come from the domain so every snapshot the domain accepts can be rendered.
+const text = (max: number = PROPOSAL_LIMITS.text) =>
+  z.string().trim().min(1).max(max);
+const list = <T extends z.ZodType>(item: T) =>
+  z.array(item).max(PROPOSAL_LIMITS.list);
+const date = z.string().refine(isProposalDate, "Use an ISO UTC date");
+const dimension = z.number().finite().max(PROPOSAL_LIMITS.geometryDimension);
 const minor = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const signedMinor = z
   .number()
@@ -17,87 +30,79 @@ const signedMinor = z
   .max(Number.MAX_SAFE_INTEGER);
 const profile = z
   .object({
-    length: z.number().finite().positive().max(10000),
-    startDepth: z.number().finite().nonnegative().max(10000),
-    endDepth: z.number().finite().nonnegative().max(10000),
+    length: dimension.positive(),
+    startDepth: dimension.nonnegative(),
+    endDepth: dimension.nonnegative(),
   })
   .strict();
 const geometry = z
   .object({
     schemaVersion: z.literal(1),
     unit: z.enum(["ft", "m"]),
-    length: z.number().finite().positive().max(10000),
-    width: z.number().finite().positive().max(10000),
-    profile: z.array(profile).min(1).max(256),
+    length: dimension.positive(),
+    width: dimension.positive(),
+    profile: z.array(profile).min(1).max(PROPOSAL_LIMITS.geometrySegments),
   })
   .strict()
   .superRefine((plan, ctx) => {
-    if (
-      Math.abs(
-        plan.profile.reduce((sum, part) => sum + part.length, 0) - plan.length,
-      ) >
-      Math.max(1, plan.length) * 1e-10
-    )
+    // The domain owns continuity and length tolerances; never a second, stricter rule.
+    try {
+      validateProposalGeometry(plan);
+    } catch (error) {
       ctx.addIssue({
         code: "custom",
-        message: "Depth profile lengths must match geometry",
+        message:
+          error instanceof ProposalInputError
+            ? error.message
+            : "Measured geometry is invalid",
       });
-    for (let i = 1; i < plan.profile.length; i++)
-      if (
-        Math.abs(plan.profile[i].startDepth - plan.profile[i - 1].endDepth) >
-        1e-9
-      )
-        ctx.addIssue({
-          code: "custom",
-          message: "Depth profile must be continuous",
-        });
+    }
   });
 const schema = z
   .object({
     schemaVersion: z.literal(1),
     id: text(120),
     version: z.number().int().positive(),
-    createdAt: z.string().datetime(),
-    expiresAt: z.string().datetime().nullable(),
-    customerName: text(200),
-    title: text(200),
+    createdAt: date,
+    expiresAt: date.nullable(),
+    customerName: text(),
+    title: text(),
     readiness: z.enum(["ready", "preliminary"]),
-    disclosures: z.array(text()).max(40),
-    vision: text(10000),
+    disclosures: list(text()),
+    vision: text(),
     design: z
       .object({
-        title: text(200),
-        description: text(10000),
+        title: text(),
+        description: text(),
         dimensionsVerified: z.boolean(),
         geometry: geometry.optional(),
       })
       .nullable(),
-    materials: z
-      .array(
-        z.object({
-          name: text(200),
-          description: text(2000),
-          productReference: text(300).optional(),
-          provenance: text(500).optional(),
-        }),
-      )
-      .max(40),
+    materials: list(
+      z.object({
+        name: text(),
+        description: text(),
+        productReference: text().optional(),
+        provenance: text().optional(),
+      }),
+    ),
     scope: z.object({
-      inclusions: z.array(text(2000)).max(100),
-      exclusions: z.array(text(2000)).max(100),
-      allowances: z.array(text(2000)).max(100),
+      inclusions: list(text()),
+      exclusions: list(text()),
+      // "description — qualification": two domain texts and a separator.
+      allowances: list(text(2 * PROPOSAL_LIMITS.text + 3)),
     }),
     investment: z
       .object({
         currency: z.enum(["USD", "CAD", "EUR", "GBP"]),
         rows: z
-          .array(z.object({ label: text(200), amountMinor: signedMinor }))
+          .array(z.object({ label: text(), amountMinor: signedMinor }))
           .min(1)
           .max(30),
         totalMinor: minor,
       })
       .nullable(),
-    nextSteps: z.array(text(2000)).min(1).max(30),
+    nextSteps: z.array(text()).min(1).max(30),
     contentHash: z.string().regex(/^[a-f0-9]{64}$/),
   })
   .superRefine((document, ctx) => {
@@ -108,7 +113,8 @@ const schema = z
       });
     if (
       document.expiresAt &&
-      new Date(document.expiresAt) < new Date(document.createdAt)
+      isProposalDate(document.expiresAt) &&
+      proposalExpiryTime(document.expiresAt) < Date.parse(document.createdAt)
     )
       ctx.addIssue({
         code: "custom",

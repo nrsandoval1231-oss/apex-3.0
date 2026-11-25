@@ -1,11 +1,13 @@
 import { test, expect } from "@playwright/test";
 import { signIn } from "./helpers";
+import { localDateKey } from "../lib/local-date";
 
 test("persisted project, task, calendar and Today stay consistent", async ({
   page,
 }, info) => {
   const suffix = `${info.project.name}-${Date.now()}`;
-  const today = new Date().toISOString().slice(0, 10);
+  // The browser shares this process's time zone; use its local calendar day.
+  const today = localDateKey();
   await signIn(page);
   await page.goto("/projects");
   await page.getByRole("button", { name: "Add customer", exact: true }).click();

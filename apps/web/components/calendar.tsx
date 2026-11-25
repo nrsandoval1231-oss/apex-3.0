@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { calendarEvents } from "../lib/operations";
 import { useOperations } from "./operations-provider";
-import { todayKey } from "./operations-views";
 import type { CalendarEvent } from "../lib/calendar";
 import {
   eventsForDate,
@@ -18,6 +17,7 @@ import {
   shiftCalendarDate,
   type CalendarMode,
 } from "../lib/calendar";
+import { useLocalToday } from "./use-local-today";
 import "./calendar.css";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -54,13 +54,25 @@ function eventHref(event: CalendarEvent) {
   return getRecordHref(event);
 }
 
-export function Calendar({
-  initialDate = todayKey(),
+export function Calendar({ initialDate }: { initialDate?: string }) {
+  const today = useLocalToday();
+  if (!today)
+    return (
+      <p className="calendar-loading" role="status">
+        Loading calendar…
+      </p>
+    );
+  return <CalendarWorkspace initialDate={initialDate ?? today} today={today} />;
+}
+
+function CalendarWorkspace({
+  initialDate,
+  today: currentDate,
 }: {
-  initialDate?: string;
+  initialDate: string;
+  today: string;
 }) {
   const { data } = useOperations();
-  const currentDate = todayKey();
   const events = data ? calendarEvents(data) : [];
   const [mode, setMode] = useState<CalendarMode>("month");
   const [cursor, setCursor] = useState(() => parseCalendarDate(initialDate));

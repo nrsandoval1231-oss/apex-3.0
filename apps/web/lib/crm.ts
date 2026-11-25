@@ -95,7 +95,14 @@ export type Lead = z.infer<typeof leadInput> & {
   createdAt: string;
   updatedAt: string;
   version: number;
+  // Present only after an operator redacted the lead's personal data.
+  redactedAt?: string;
 };
+// The workspace snapshot carries each lead's latest history only; the single
+// opportunity endpoint returns up to CRM_DETAIL_HISTORY_LIMIT entries of each.
+export const CRM_ACTIVITIES_PER_LEAD = 25;
+export const CRM_INQUIRIES_PER_LEAD = 25;
+export const CRM_DETAIL_HISTORY_LIMIT = 100;
 export type Inquiry = {
   id: string;
   leadId: string;

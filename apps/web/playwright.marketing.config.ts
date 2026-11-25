@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { webServerTestEnv } from "./tests/test-env";
+import { webServerCommand, webServerTestEnv } from "./tests/test-env";
 export default defineConfig({
   testDir: "./tests/marketing",
   fullyParallel: false,
@@ -44,8 +44,7 @@ export default defineConfig({
       : []),
   ],
   webServer: {
-    command:
-      "corepack pnpm exec next build && corepack pnpm exec next start --hostname 127.0.0.1 --port 3100",
+    command: webServerCommand(3100),
     url: "http://127.0.0.1:3100",
     reuseExistingServer: process.env.PLAYWRIGHT_REUSE_SERVER === "1",
     env: webServerTestEnv,

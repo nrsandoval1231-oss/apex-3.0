@@ -1,6 +1,6 @@
 import { contractReviewPacket } from "../proposal-handoff";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { z } from "zod";
+import { z, ZodError } from "zod";
 import * as p from "../../../../packages/database/src/schema-proposals";
 import * as s from "../../../../packages/database/src/schema";
 import * as d from "../../../../packages/database/src/schema-design";
@@ -10,6 +10,9 @@ import {
   customerProposalView,
   canonicalProposalJson,
   assertProposalTransition,
+  assertProposalShareReissue,
+  proposalExpiryTime,
+  ProposalInputError,
   type ProposalSnapshot,
   type ProposalWorkflowState,
 } from "../../../../packages/domain/src/proposal";
@@ -72,16 +75,25 @@ async function digest(value: string | Uint8Array) {
 }
 /** Storage failures never leak keys or provider messages; the cause is logged without them. */
 function storageFailure(error: unknown, subject: string): never {
-  const code = error instanceof ArtifactStorageError ? error.code : "unavailable";
+  const code =
+    error instanceof ArtifactStorageError ? error.code : "unavailable";
   // Class name and code only (see observability.ts): never keys, provider messages or bytes.
-  reportServerError(error, { route: `proposals.artifact.${subject.split(" ")[0]}` });
+  reportServerError(error, {
+    route: `proposals.artifact.${subject.split(" ")[0]}`,
+  });
   if (code === "too-large")
-    throw new OperationError(413, "The generated proposal artifact exceeds the 6 MiB limit");
+    throw new OperationError(
+      413,
+      "The generated proposal artifact exceeds the 6 MiB limit",
+    );
   if (code === "not-configured")
     throw new OperationError(503, "Artifact storage is not configured");
   if (code === "corrupt")
     throw new OperationError(500, "Artifact failed its integrity check");
-  throw new OperationError(503, "Artifact storage is unavailable. Please retry.");
+  throw new OperationError(
+    503,
+    "Artifact storage is unavailable. Please retry.",
+  );
 }
 // Revocation time comes from the database clock and is never earlier than the grant itself,
 // so app/database clock skew cannot trip the proposal_grant_revocation check.
@@ -107,6 +119,22 @@ function validation(version: Version) {
 }
 function snapshot(version: Version) {
   return version.snapshot.source as unknown as ProposalSnapshot;
+}
+/**
+ * The domain and document schema share their bounds, so a rejection here means the
+ * snapshot cannot be rendered as supplied: a 422 naming only the failing field.
+ */
+function renderableDocument(value: unknown): ProposalDocument {
+  try {
+    return createProposalDocument(value);
+  } catch (error) {
+    if (!(error instanceof ZodError)) throw error;
+    const field = error.issues[0]?.path.join(".") || "document";
+    throw new OperationError(
+      422,
+      `The proposal cannot be rendered from these source details (${field}). Review the inputs and retry.`,
+    );
+  }
 }
 function customerDocument(
   source: ProposalSnapshot,
@@ -172,7 +200,7 @@ function customerDocument(
           },
         ]
       : [];
-  return createProposalDocument({
+  return renderableDocument({
     schemaVersion: 1,
     id,
     version,
@@ -378,7 +406,10 @@ export async function generateProposal(
     // Reject oversized output before any object is written (nothing to orphan or retry).
     for (const artifact of artifacts)
       if (artifact.bytes.byteLength > MAX_ARTIFACT_BYTES)
-        throw new OperationError(413, "The generated proposal artifact exceeds the 6 MiB limit");
+        throw new OperationError(
+          413,
+          "The generated proposal artifact exceeds the 6 MiB limit",
+        );
     for (const artifact of artifacts) {
       let stored;
       try {
@@ -548,6 +579,37 @@ export async function listProposals(
     designs,
   };
 }
+/** Unrevoked, unexpired private links for one exact version. */
+function activeShareGrants(
+  db: Database,
+  tenantId: string,
+  proposalId: string,
+  versionId: string,
+) {
+  return db
+    .select({ id: p.proposalShareGrants.id })
+    .from(p.proposalShareGrants)
+    .where(
+      and(
+        eq(p.proposalShareGrants.tenantId, tenantId),
+        eq(p.proposalShareGrants.proposalId, proposalId),
+        eq(p.proposalShareGrants.versionId, versionId),
+        sql`${p.proposalShareGrants.revokedAt} is null`,
+        sql`${p.proposalShareGrants.expiresAt} > now()`,
+      ),
+    )
+    .limit(1);
+}
+/** Staff and customer event receipts share one tenant-wide idempotency key space. */
+function lockEventKey(
+  tx: { execute: Database["execute"] },
+  tenantId: string,
+  idempotencyKey: string,
+) {
+  return tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${tenantId + ":proposal-event:" + idempotencyKey},0))`,
+  );
+}
 export async function getProposal(
   db: Database,
   context: Context,
@@ -593,9 +655,14 @@ export async function getProposal(
       ),
     )
     .orderBy(desc(p.proposalEvents.createdAt));
+  const [activeGrant] =
+    v.version === row.currentVersion
+      ? await activeShareGrants(db, context.tenantId, id, v.id)
+      : [];
   return {
     ...result(row, v),
     currentVersion: row.currentVersion,
+    shareActive: Boolean(activeGrant),
     document: v.customerDocument as unknown as ProposalDocument,
     validation: validation(v),
     scope: (v.customerDocument as unknown as ProposalDocument).scope,
@@ -664,7 +731,8 @@ async function shareToken(grantId: string, key: string) {
 async function reissueShareToken(
   grantId: string,
   key: string,
-  grant: { tokenHash: string; revokedAt: Date | null; expiresAt: Date } | undefined,
+  grant:
+    { tokenHash: string; revokedAt: Date | null; expiresAt: Date } | undefined,
 ) {
   const storedHash = grant?.tokenHash;
   const current = await shareToken(grantId, key);
@@ -695,6 +763,9 @@ export async function proposalAction(
   const input = parse(actionInput, raw);
   const requestHash = await digest(canonicalProposalJson({ id, ...input }));
   return db.transaction(async (tx) => {
+    // Without this, the same key used concurrently on two proposals would both miss the
+    // receipt lookup below and one would fail on the unique receipt constraint.
+    await lockEventKey(tx, context.tenantId, input.idempotencyKey);
     const [row] = await tx
       .select()
       .from(p.proposals)
@@ -739,7 +810,10 @@ export async function proposalAction(
                     .where(
                       and(
                         eq(p.proposalShareGrants.tenantId, context.tenantId),
-                        eq(p.proposalShareGrants.id, String(prior.payload.grantId)),
+                        eq(
+                          p.proposalShareGrants.id,
+                          String(prior.payload.grantId),
+                        ),
                       ),
                     )
                 )[0],
@@ -817,53 +891,84 @@ export async function proposalAction(
           );
         }
       }
-      await tx
-        .insert(p.proposalEvents)
-        .values({
-          id: crypto.randomUUID(),
-          tenantId: context.tenantId,
-          proposalId: id,
-          versionId: v.id,
-          actorId: context.userId,
-          eventType:
-            input.action === "revoke"
-              ? "access-revoked"
-              : "contract-review-prepared",
-          fromState: row.status,
-          toState: row.status,
-          payload: {
-            contentHash: v.contentHash,
-            ...(handoff ? { handoff } : {}),
-          },
-          idempotencyKey: input.idempotencyKey,
-          requestHash,
-        });
+      await tx.insert(p.proposalEvents).values({
+        id: crypto.randomUUID(),
+        tenantId: context.tenantId,
+        proposalId: id,
+        versionId: v.id,
+        actorId: context.userId,
+        eventType:
+          input.action === "revoke"
+            ? "access-revoked"
+            : "contract-review-prepared",
+        fromState: row.status,
+        toState: row.status,
+        payload: {
+          contentHash: v.contentHash,
+          ...(handoff ? { handoff } : {}),
+        },
+        idempotencyKey: input.idempotencyKey,
+        requestHash,
+      });
       return { status: row.status, ...(handoff ? { handoff } : {}) };
     }
-    const to = (
-      {
-        submit: "internal-review",
-        approve: "approved",
-        share: "shared",
-        expire: "expired",
-      } as const
-    )[input.action];
+    // A link that was revoked or lapsed can be replaced for the same exact version while
+    // the customer review is still open; the workflow state itself does not change.
+    const reissue =
+      input.action === "share" &&
+      (row.status === "shared" || row.status === "customer-review");
+    const to: ProposalWorkflowState = reissue
+      ? (row.status as ProposalWorkflowState)
+      : (
+          {
+            submit: "internal-review",
+            approve: "approved",
+            share: "shared",
+            expire: "expired",
+          } as const
+        )[input.action];
+    const transition = {
+      role: context.role,
+      currentVersionId: v.id,
+      expectedVersionId: input.versionId,
+      customerAuthorized: false,
+      readiness: v.readiness === "ready" ? "Ready" : "Preliminary",
+      expiresAt: snapshot(v).expiresAt,
+      now: new Date().toISOString(),
+    } as const;
     try {
-      assertProposalTransition(row.status as ProposalWorkflowState, to, {
-        role: context.role,
-        currentVersionId: v.id,
-        expectedVersionId: input.versionId,
-        customerAuthorized: false,
-        readiness: v.readiness === "ready" ? "Ready" : "Preliminary",
-        expiresAt: snapshot(v).expiresAt,
-        now: new Date().toISOString(),
-      });
+      if (reissue)
+        assertProposalShareReissue(
+          row.status as ProposalWorkflowState,
+          transition,
+        );
+      else
+        assertProposalTransition(
+          row.status as ProposalWorkflowState,
+          to,
+          transition,
+        );
     } catch (e) {
       throw new OperationError(
         409,
         e instanceof Error ? e.message : "Transition is not allowed",
       );
     }
+    if (
+      reissue &&
+      (
+        await activeShareGrants(
+          tx as unknown as Database,
+          context.tenantId,
+          id,
+          v.id,
+        )
+      ).length
+    )
+      throw new OperationError(
+        409,
+        "An active private review link already exists. Revoke it before issuing a new one.",
+      );
     const payload: Record<string, unknown> = { contentHash: v.contentHash };
     let reviewUrl: string | undefined;
     if (input.action === "share") {
@@ -872,8 +977,11 @@ export async function proposalAction(
           422,
           "Link a canonical customer before sharing; create a new proposal after updating the opportunity",
         );
+      const proposalExpiry = snapshot(v).expiresAt
+        ? proposalExpiryTime(snapshot(v).expiresAt!)
+        : null;
       const expiry = new Date(
-        input.expiresAt ?? snapshot(v).expiresAt ?? Date.now() + 7 * 86400000,
+        input.expiresAt ?? proposalExpiry ?? Date.now() + 7 * 86400000,
       );
       if (
         !Number.isFinite(expiry.getTime()) ||
@@ -884,7 +992,7 @@ export async function proposalAction(
           422,
           "Choose a share expiry within the next 30 days",
         );
-      if (snapshot(v).expiresAt && expiry > new Date(snapshot(v).expiresAt!))
+      if (proposalExpiry !== null && expiry.getTime() > proposalExpiry)
         throw new OperationError(
           422,
           "Share access cannot outlive proposal expiration",
@@ -903,6 +1011,7 @@ export async function proposalAction(
       });
       payload.grantId = grantId;
       payload.expiresAt = expiry.toISOString();
+      if (reissue) payload.reissued = true;
       reviewUrl = `/proposal-review/${token}`;
     }
     if (input.action === "expire")
@@ -928,7 +1037,8 @@ export async function proposalAction(
       proposalId: id,
       versionId: v.id,
       actorId: context.userId,
-      eventType: to,
+      // A reissued link is still a "shared" receipt so an idempotent replay re-displays it.
+      eventType: reissue ? "shared" : to,
       fromState: row.status,
       toState: to,
       payload,
@@ -971,7 +1081,7 @@ async function customerGrant(db: Database, token: string) {
     found.grant.expiresAt.getTime() <= Date.now() ||
     found.proposal.status === "expired" ||
     found.version.version !== found.proposal.currentVersion ||
-    (source.expiresAt && new Date(source.expiresAt).getTime() <= Date.now())
+    (source.expiresAt && proposalExpiryTime(source.expiresAt) <= Date.now())
   )
     throw new OperationError(
       410,
@@ -1071,6 +1181,7 @@ export async function customerProposalAction(
     throw new OperationError(400, "Describe your comment or requested change");
   return db.transaction(async (tx) => {
     const initial = await customerGrant(tx as unknown as Database, token);
+    await lockEventKey(tx, initial.grant.tenantId, input.idempotencyKey);
     const [row] = await tx
       .select()
       .from(p.proposals)
@@ -1129,7 +1240,14 @@ export async function customerProposalAction(
       now: new Date().toISOString(),
     };
     if (state === "shared") {
-      assertProposalTransition(state, "customer-review", context);
+      try {
+        assertProposalTransition(state, "customer-review", context);
+      } catch (e) {
+        throw new OperationError(
+          409,
+          e instanceof Error ? e.message : "Review transition is not allowed",
+        );
+      }
       await tx.insert(p.proposalEvents).values({
         id: crypto.randomUUID(),
         tenantId: grant.tenantId,
@@ -1330,23 +1448,48 @@ export function handleProposals(
       }
       return Response.json(data, { headers: privateHeaders });
     } catch (error) {
-      if (error instanceof OperationError)
-        return Response.json(
-          { error: error.message },
-          { status: error.status, headers: privateHeaders },
-        );
-      if (error instanceof RangeError || error instanceof TypeError)
-        return Response.json(
-          { error: error.message },
-          { status: 422, headers: privateHeaders },
-        );
-      reportServerError(error, { route: "proposals", status: 503 });
-      return Response.json(
-        { error: "Proposal Studio is unavailable. Please retry." },
-        { status: 503, headers: privateHeaders },
-      );
+      return proposalErrorResponse(error);
     }
   });
+}
+const idempotencyConstraints = new Set([
+  "proposal_events_tenant_id_idempotency_key_unique",
+  "proposal_generation_requests_tenant_id_idempotency_key_unique",
+]);
+/** A PostgreSQL unique violation on a proposal idempotency receipt, however the driver wraps it. */
+function isIdempotencyConflict(error: unknown) {
+  for (
+    let e: unknown = error, depth = 0;
+    e && typeof e === "object" && depth < 5;
+    e = (e as { cause?: unknown }).cause, depth++
+  ) {
+    const { code, constraint } = e as { code?: unknown; constraint?: unknown };
+    if (
+      code === "23505" &&
+      typeof constraint === "string" &&
+      idempotencyConstraints.has(constraint)
+    )
+      return true;
+  }
+  return false;
+}
+/**
+ * Only deliberate, customer-safe failures (OperationError, ProposalInputError) expose a
+ * message. Anything else, including an unexpected RangeError/TypeError, is reported and
+ * answered generically so internal details never reach a client or a share-link holder.
+ */
+export function proposalErrorResponse(error: unknown): Response {
+  const reply = (message: string, status: number) =>
+    Response.json({ error: message }, { status, headers: privateHeaders });
+  if (error instanceof OperationError)
+    return reply(error.message, error.status);
+  if (error instanceof ProposalInputError) return reply(error.message, 422);
+  if (error instanceof ZodError)
+    return reply("Provide valid proposal details", 422);
+  if (isIdempotencyConflict(error))
+    return reply("Idempotency key reused for a different action", 409);
+  reportServerError(error, { route: "proposals", status: 503 });
+  return reply("Proposal Studio is unavailable. Please retry.", 503);
 }
 /** Streams verified bytes only: a missing, resized or tampered object never reaches a client. */
 export async function artifactResponse(

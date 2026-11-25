@@ -59,6 +59,7 @@ git clone --single-branch --branch feature "$TEMP_ROOT/remote.git" "$TEMP_ROOT/c
 mkdir -p "$TEMP_ROOT/code-only/scripts"
 sed 's/\r$//' "$REPO_ROOT/scripts/ci.sh" >"$TEMP_ROOT/code-only/scripts/ci.sh"
 sed 's/\r$//' "$REPO_ROOT/scripts/check-docs.sh" >"$TEMP_ROOT/code-only/scripts/check-docs.sh"
+sed 's/\r$//' "$REPO_ROOT/scripts/test-check-docs.sh" >"$TEMP_ROOT/code-only/scripts/test-check-docs.sh"
 cp "$REPO_ROOT/scripts/ci-support.mjs" "$TEMP_ROOT/code-only/scripts/ci-support.mjs"
 if git -C "$TEMP_ROOT/code-only" show-ref --verify --quiet refs/remotes/origin/main; then
   echo "Test setup error: single-branch clone already contains origin/main" >&2
@@ -78,6 +79,7 @@ git clone --depth 1 --single-branch --branch feature "file://$TEMP_ROOT/remote.g
 mkdir -p "$TEMP_ROOT/shallow/scripts"
 sed 's/\r$//' "$REPO_ROOT/scripts/ci.sh" >"$TEMP_ROOT/shallow/scripts/ci.sh"
 sed 's/\r$//' "$REPO_ROOT/scripts/check-docs.sh" >"$TEMP_ROOT/shallow/scripts/check-docs.sh"
+sed 's/\r$//' "$REPO_ROOT/scripts/test-check-docs.sh" >"$TEMP_ROOT/shallow/scripts/test-check-docs.sh"
 cp "$REPO_ROOT/scripts/ci-support.mjs" "$TEMP_ROOT/shallow/scripts/ci-support.mjs"
 : >"$CI_PNPM_LOG"
 if (cd "$TEMP_ROOT/shallow" && bash scripts/ci.sh 2>&1) >"$TEMP_ROOT/shallow.log"; then
@@ -95,6 +97,7 @@ git clone --single-branch --branch feature "$TEMP_ROOT/remote.git" "$TEMP_ROOT/d
 mkdir -p "$TEMP_ROOT/docs-change/scripts"
 sed 's/\r$//' "$REPO_ROOT/scripts/ci.sh" >"$TEMP_ROOT/docs-change/scripts/ci.sh"
 sed 's/\r$//' "$REPO_ROOT/scripts/check-docs.sh" >"$TEMP_ROOT/docs-change/scripts/check-docs.sh"
+sed 's/\r$//' "$REPO_ROOT/scripts/test-check-docs.sh" >"$TEMP_ROOT/docs-change/scripts/test-check-docs.sh"
 cp "$REPO_ROOT/scripts/ci-support.mjs" "$TEMP_ROOT/docs-change/scripts/ci-support.mjs"
 git -C "$TEMP_ROOT/docs-change" config user.name "CI Ref Test"
 git -C "$TEMP_ROOT/docs-change" config user.email "ci-ref-test@example.invalid"
@@ -117,6 +120,7 @@ git clone --single-branch --branch feature "$TEMP_ROOT/remote.git" "$TEMP_ROOT/b
 mkdir -p "$TEMP_ROOT/bad-base/scripts"
 sed 's/\r$//' "$REPO_ROOT/scripts/ci.sh" >"$TEMP_ROOT/bad-base/scripts/ci.sh"
 sed 's/\r$//' "$REPO_ROOT/scripts/check-docs.sh" >"$TEMP_ROOT/bad-base/scripts/check-docs.sh"
+sed 's/\r$//' "$REPO_ROOT/scripts/test-check-docs.sh" >"$TEMP_ROOT/bad-base/scripts/test-check-docs.sh"
 cp "$REPO_ROOT/scripts/ci-support.mjs" "$TEMP_ROOT/bad-base/scripts/ci-support.mjs"
 : >"$CI_PNPM_LOG"
 before_lines="$(wc -l <"$CI_PNPM_LOG")"

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { commercialPriorities } from "./commercial-priorities";
 
 describe("Today commercial priorities", () => {
@@ -54,26 +54,59 @@ describe("Today commercial priorities", () => {
     ).toEqual(["upcoming_followup", "unassigned"]);
     expect(result.some((f) => ["won", "lost"].includes(f.leadId))).toBe(false);
   });
-  it("uses a fourteen-day UTC stale boundary and seven-day inclusive consultation horizon", () => {
+  describe("in the viewer's local time zone (America/Chicago)", () => {
+    let previousTz: string | undefined;
+    beforeAll(() => {
+      previousTz = process.env.TZ;
+      process.env.TZ = "America/Chicago";
+    });
+    afterAll(() => {
+      if (previousTz === undefined) delete process.env.TZ;
+      else process.env.TZ = previousTz;
+    });
+    it("uses a fourteen-day local stale boundary and seven-day inclusive consultation horizon", () => {
+      const result = commercialPriorities(
+        [
+          {
+            ...lead,
+            // 6:59pm CDT on Oct 28: the boundary day itself.
+            updatedAt: "2026-10-28T23:59:59Z",
+            consultationDate: "2026-11-18",
+          },
+          {
+            ...lead,
+            id: "evening",
+            // 10pm CDT on Oct 28, although the UTC date is already Oct 29.
+            updatedAt: "2026-10-29T03:00:00Z",
+            consultationDate: null,
+          },
+          {
+            ...lead,
+            id: "recent",
+            // Midnight CDT on Oct 29.
+            updatedAt: "2026-10-29T05:00:00Z",
+            consultationDate: "2026-11-10",
+          },
+        ],
+        "2026-11-11",
+      );
+      expect(
+        result.filter((f) => f.kind === "stalled").map((f) => f.leadId),
+      ).toEqual(["lead-a", "evening"]);
+      expect(
+        result.filter((f) => f.kind === "consultation").map((f) => f.leadId),
+      ).toEqual(["lead-a"]);
+    });
+  });
+  it("keeps a seven-day inclusive consultation horizon", () => {
     const result = commercialPriorities(
       [
-        {
-          ...lead,
-          updatedAt: "2026-10-28T23:59:59Z",
-          consultationDate: "2026-11-18",
-        },
-        {
-          ...lead,
-          id: "recent",
-          updatedAt: "2026-10-29T00:00:00Z",
-          consultationDate: "2026-11-10",
-        },
+        { ...lead, consultationDate: "2026-11-18" },
+        { ...lead, id: "past", consultationDate: "2026-11-10" },
+        { ...lead, id: "beyond", consultationDate: "2026-11-19" },
       ],
       "2026-11-11",
     );
-    expect(
-      result.filter((f) => f.kind === "stalled").map((f) => f.leadId),
-    ).toEqual(["lead-a"]);
     expect(
       result.filter((f) => f.kind === "consultation").map((f) => f.leadId),
     ).toEqual(["lead-a"]);
