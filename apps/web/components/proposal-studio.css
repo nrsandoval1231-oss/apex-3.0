@@ -6,20 +6,22 @@
 }
 .proposal-studio-intro {
   margin: 24px 0;
-  padding: 28px;
-  background: linear-gradient(120deg, #f5f3e9, #eaf2ee);
-  border: 1px solid #d9d9d9;
-  border-radius: 12px;
-  color: #2b2b2b;
+  padding: 32px;
+  background:
+    radial-gradient(ellipse at 88% 20%, #078ccc29, transparent 55%),
+    var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-panel);
+  color: var(--ink);
 }
 .proposal-eyebrow {
   margin: 0 0 10px;
   font:
     600 11px Montserrat,
     sans-serif;
-  letter-spacing: 0.15em;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: #078ccc;
+  color: #57b8e4;
 }
 .proposal-studio-intro h2,
 .proposal-design-launch h2 {
@@ -453,8 +455,7 @@
   height: 18px;
   accent-color: #078ccc;
 }
-.proposal-customer .proposal-eyebrow,
-.proposal-studio-intro .proposal-eyebrow {
+.proposal-customer .proposal-eyebrow {
   color: #056995;
 }
 .proposal-customer .button-primary {

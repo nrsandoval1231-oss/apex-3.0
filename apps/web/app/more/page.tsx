@@ -80,6 +80,7 @@ export default function MorePage() {
   return (
     <div className="more-page">
       <PageHeader
+        eyebrow="Workspace"
         title="More"
         description="Additional capabilities for the APEX workspace."
       />

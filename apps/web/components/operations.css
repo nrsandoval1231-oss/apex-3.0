@@ -17,8 +17,8 @@
 .operation-filters select {
   width: 100%;
   min-width: 0;
-  min-height: 44px;
-  background: var(--ground);
+  min-height: 48px;
+  background: var(--panel-2);
   border: 1px solid var(--rule-bright);
   border-radius: 5px;
   color: var(--ink);
@@ -254,8 +254,30 @@
   display: grid;
   gap: 7px;
 }
-.commercial-priority-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; margin-block: 1.5rem; }
-.commercial-priority-grid h3 { font-size: .95rem; margin: 0 0 .5rem; }
-.commercial-count { display: inline-block; margin-left: .35rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.commercial-priority-grid .finding-list a { display: inline-block; padding-block: .65rem; overflow-wrap: anywhere; }
-@media (max-width: 700px) { .commercial-priority-grid { grid-template-columns: minmax(0, 1fr); gap: 1rem; } }
+.commercial-priority-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+  margin-block: 1.5rem;
+}
+.commercial-priority-grid h3 {
+  font-size: 0.95rem;
+  margin: 0 0 0.5rem;
+}
+.commercial-count {
+  display: inline-block;
+  margin-left: 0.35rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.commercial-priority-grid .finding-list a {
+  display: inline-block;
+  padding-block: 0.65rem;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .commercial-priority-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+}

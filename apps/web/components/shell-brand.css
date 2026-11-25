@@ -1,43 +1,67 @@
+/* Mirrors the website header lockup (marketing.css .marketing-brand). */
 .brand-logo {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  flex: 0 1 220px;
+  flex-shrink: 0;
+  gap: 10px;
   min-width: 0;
-  height: 60px;
-  padding: 4px 7px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: var(--brand-charcoal);
+  color: var(--ink);
 }
-
-.brand-logo-art {
+.brand-logo-lion {
+  width: 44px;
+  height: 48px;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+}
+.brand-logo-wordmark {
+  display: flex;
+  flex-direction: column;
+  width: 122px;
+  gap: 4px;
+}
+.brand-logo-wordmark svg {
   display: block;
-  width: 100%;
-  max-width: 220px;
-  height: auto;
-  flex: none;
-  aspect-ratio: 286 / 92;
+  width: 122px;
+  height: 26px;
+  filter: grayscale(1) invert(1) brightness(4) contrast(3);
+  mix-blend-mode: screen;
+}
+.brand-logo-wordmark > span {
+  font-family: var(--font-ui);
+  font-size: 8.5px;
+  letter-spacing: 0.28em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.brand-logo-division {
+  margin-left: 8px;
+  padding-left: 16px;
+  border-left: 1px solid var(--brand-blue);
+  color: var(--brand-blue);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.015em;
+  text-transform: uppercase;
 }
 
-@media (max-width: 1050px) {
-  .brand-logo {
-    flex-basis: 192px;
-  }
-}
-
-@media (max-width: 1000px) {
-  .brand-logo {
-    flex-basis: 170px;
-    height: 50px;
-    padding: 3px 5px;
+@media (max-width: 1150px) {
+  .brand-logo-division {
+    display: none;
   }
 }
 
 @media (max-width: 390px) {
-  .brand-logo {
-    flex-basis: 156px;
-    height: 46px;
-    padding: 3px 4px;
+  .brand-logo-lion {
+    width: 36px;
+    height: 40px;
+  }
+  .brand-logo-wordmark,
+  .brand-logo-wordmark svg {
+    width: 104px;
+  }
+  .brand-logo-wordmark svg {
+    height: 22px;
   }
 }

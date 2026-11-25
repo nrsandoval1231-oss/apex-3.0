@@ -18,6 +18,7 @@ export default async function CalendarPage({
   return (
     <div className="page calendar-page">
       <PageHeader
+        eyebrow="Schedule"
         title="Calendar"
         description="Project milestones and task deadlines from your workspace. Completed work leaves the active schedule."
       />
