@@ -17,7 +17,11 @@
     "db:purge-automation-receipts": "tsx scripts/purge-automation-receipts.ts",
     "test:integration": "vitest run lib/server/*.integration.test.ts",
     "test:worker": "tsx tests/worker-smoke.ts",
+    "test:proposal-worker": "tsx tests/proposal-worker-smoke.ts",
+    "test:automation-smoke": "tsx tests/local-automation-smoke.ts",
+    "test:release": "tsx tests/release-smoke.ts",
     "test:marketing": "playwright test -c playwright.marketing.config.ts",
+    "test:proposals": "playwright test -c playwright.proposals.config.ts",
     "test:performance": "node tests/marketing/performance.mjs"
   },
   "dependencies": {
