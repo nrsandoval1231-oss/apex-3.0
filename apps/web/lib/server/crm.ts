@@ -30,6 +30,8 @@ import {
   CRM_DETAIL_HISTORY_LIMIT,
   CRM_INQUIRIES_PER_LEAD,
   CRM_SNAPSHOT_LEAD_LIMIT,
+  CRM_SOURCE_LIMIT,
+  SEARCH_QUERY_MAX,
   OPPORTUNITY_PAGE_SIZE,
   divisions,
   opportunityViews,
@@ -124,7 +126,7 @@ export async function getCrmSnapshot(
     .limit(CRM_SNAPSHOT_LEAD_LIMIT + 1);
   const leads = open.slice(0, CRM_SNAPSHOT_LEAD_LIMIT);
   const ids = leads.map((lead) => lead.id);
-  const [activities, inquiries] = await Promise.all([
+  const [activities, inquiries, sources] = await Promise.all([
     latestPerLead(
       db,
       s.leadActivities,
@@ -139,19 +141,28 @@ export async function getCrmSnapshot(
       ids,
       CRM_INQUIRIES_PER_LEAD,
     ),
+    // Every source any lead uses (open or closed), for the search filter. Served
+    // by the (tenant_id, source) index and bounded.
+    db
+      .selectDistinct({ source: s.leads.source })
+      .from(s.leads)
+      .where(eq(s.leads.tenantId, context.tenantId))
+      .orderBy(s.leads.source)
+      .limit(CRM_SOURCE_LIMIT),
   ]);
   return {
     leads: leads.map(publicLead),
     activities: activities.map(publicActivity),
     inquiries: inquiries.map(publicInquiry),
     truncated: open.length > CRM_SNAPSHOT_LEAD_LIMIT,
+    sources: sources.map((row) => row.source),
   };
 }
 
 const searchInput = z
   .object({
     view: z.enum(opportunityViews).default("all"),
-    q: z.string().trim().max(200).optional(),
+    q: z.string().trim().max(SEARCH_QUERY_MAX).optional(),
     division: z.enum(divisions).optional(),
     source: z.string().trim().min(1).max(300).optional(),
     stage: z.enum(stages).optional(),
@@ -185,7 +196,7 @@ function decodeCursor(cursor: string) {
       at &&
       !Number.isNaN(at.getTime()) &&
       typeof id === "string" &&
-      /^[0-9a-f-]{36}$/i.test(id)
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
     )
       return { at, id };
   } catch {

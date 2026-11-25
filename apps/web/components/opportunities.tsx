@@ -24,6 +24,7 @@ import { useTodayKey } from "./use-local-today";
 import { readJsonBody } from "../lib/read-json";
 import {
   CRM_SNAPSHOT_LEAD_LIMIT,
+  SEARCH_QUERY_MAX,
   type CrmSnapshot,
   type OpportunityPage,
 } from "../lib/crm";
@@ -297,6 +298,7 @@ export function OpportunitiesView() {
               <Search size={16} />
               <input
                 type="search"
+                maxLength={SEARCH_QUERY_MAX}
                 placeholder="Name, contact, or service…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -361,7 +363,7 @@ export function OpportunitiesView() {
               onChange={(e) => setFilter("source", e.target.value)}
             >
               <option value="">All sources</option>
-              <Options values={[...new Set(leads.map((l) => l.source))]} />
+              <Options values={crm.sources} />
             </select>
           </label>
           <label>

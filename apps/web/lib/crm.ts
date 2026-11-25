@@ -109,6 +109,8 @@ export const CRM_DETAIL_HISTORY_LIMIT = 100;
 export const CLOSED_STAGES = ["won", "lost"] as const;
 export const CRM_SNAPSHOT_LEAD_LIMIT = 500;
 export const OPPORTUNITY_PAGE_SIZE = 50;
+export const SEARCH_QUERY_MAX = 200;
+export const CRM_SOURCE_LIMIT = 200;
 export const opportunityViews = ["all", "active", "new", "closed"] as const;
 export type OpportunitySearch = {
   view?: (typeof opportunityViews)[number];
@@ -145,4 +147,6 @@ export type CrmSnapshot = {
   inquiries: Inquiry[];
   // True when more than CRM_SNAPSHOT_LEAD_LIMIT open leads exist; the oldest are omitted.
   truncated: boolean;
+  // Every lead source in the workspace (open and closed leads), for filtering.
+  sources: string[];
 };

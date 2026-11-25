@@ -1,0 +1,1 @@
+CREATE INDEX "lead_source" ON "leads" USING btree ("tenant_id","source");
