@@ -30,6 +30,7 @@ import {
   CRM_ACTIVITIES_PER_LEAD,
   CRM_DETAIL_HISTORY_LIMIT,
   CRM_SNAPSHOT_LEAD_LIMIT,
+  CRM_SOURCE_LIMIT,
   CRM_INQUIRIES_PER_LEAD,
 } from "../crm";
 describe.skipIf(!process.env.DATABASE_URL)(
@@ -622,6 +623,39 @@ describe.skipIf(!process.env.DATABASE_URL)(
       // A closed lead still opens directly.
       expect((await getOpportunity(db, ctx, ids[1])).lead.stage).toBe("won");
     });
+    it("pages leads created within the same millisecond without skipping any", async () => {
+      const token = `Micro${crypto.randomUUID().slice(0, 8)}`;
+      const ids = [
+        crypto.randomUUID(),
+        crypto.randomUUID(),
+        crypto.randomUUID(),
+      ];
+      // Three leads 100 microseconds apart inside one millisecond: a cursor that
+      // kept only milliseconds would skip the ones after the first page.
+      for (const [i, id] of ids.entries())
+        await db.execute(sql`
+          insert into leads (id, tenant_id, name, email, division, details, source, created_at)
+          values (${id}, ${tenantId}, ${`${token} ${i}`}, ${`micro-${i}@example.test`},
+            'designer-pools', ${token}, 'manual',
+            ${`2026-11-20 10:00:00.1231${i}0+00`}::timestamptz)`);
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: Awaited<ReturnType<typeof searchOpportunities>> =
+          await searchOpportunities(
+            db,
+            ctx,
+            new URLSearchParams({
+              q: token,
+              limit: "1",
+              ...(cursor ? { cursor } : {}),
+            }),
+          );
+        seen.push(...page.leads.map((l) => l.id));
+        cursor = page.nextCursor;
+      } while (cursor);
+      expect(seen).toEqual([...ids].reverse());
+    });
     it("caps the open-pipeline snapshot and reports that it was truncated", async () => {
       const bulkTenant = crypto.randomUUID();
       await db.insert(s.tenants).values({ id: bulkTenant, name: "Bulk CRM" });
@@ -635,7 +669,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
             email: `bulk-${i}@example.test`,
             division: "designer-pools",
             details: "Bulk",
-            source: "manual",
+            source: `bulk-source-${String(i).padStart(3, "0")}`,
             createdAt: new Date(now + i * 1000),
           })),
         );
@@ -648,6 +682,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
         // The newest are kept; the oldest is the one omitted.
         expect(snap.leads[0].name).toBe(`Bulk ${CRM_SNAPSHOT_LEAD_LIMIT}`);
         expect(snap.leads.some((l) => l.name === "Bulk 0")).toBe(false);
+        // Pipeline totals stay exact even though the list is capped.
+        expect(snap.counts).toEqual({
+          open: CRM_SNAPSHOT_LEAD_LIMIT + 1,
+          new: CRM_SNAPSHOT_LEAD_LIMIT + 1,
+        });
+        // The source list is capped too, and says so.
+        expect(snap.sources).toHaveLength(CRM_SOURCE_LIMIT);
+        expect(snap.sourcesTruncated).toBe(true);
       } finally {
         await db.delete(s.leads).where(eq(s.leads.tenantId, bulkTenant));
         await db.delete(s.tenants).where(eq(s.tenants.id, bulkTenant));

@@ -230,11 +230,11 @@ export function OpportunitiesView() {
       <div className="crm-metrics">
         <div>
           <span>Active opportunities</span>
-          <strong>{active.length}</strong>
+          <strong>{crm.counts.open}</strong>
         </div>
         <div>
           <span>New inquiries</span>
-          <strong>{leads.filter((l) => l.stage === "new").length}</strong>
+          <strong>{crm.counts.new}</strong>
         </div>
         <div>
           <span>Follow-up due</span>
@@ -244,6 +244,9 @@ export function OpportunitiesView() {
                 .length
             }
           </strong>
+          {crm.truncated && (
+            <small>Among the newest {CRM_SNAPSHOT_LEAD_LIMIT}</small>
+          )}
         </div>
         <div>
           <span>Consultations scheduled</span>
@@ -254,6 +257,9 @@ export function OpportunitiesView() {
               ).length
             }
           </strong>
+          {crm.truncated && (
+            <small>Among the newest {CRM_SNAPSHOT_LEAD_LIMIT}</small>
+          )}
         </div>
       </div>
       {creating && (
@@ -356,16 +362,36 @@ export function OpportunitiesView() {
               <Options values={qualifications} />
             </select>
           </label>
-          <label>
-            Source
-            <select
-              value={filters.source}
-              onChange={(e) => setFilter("source", e.target.value)}
-            >
-              <option value="">All sources</option>
-              <Options values={crm.sources} />
-            </select>
-          </label>
+          {crm.sourcesTruncated ? (
+            // More sources exist than the list carries: accept any source, with
+            // the known ones as suggestions.
+            <label>
+              Source
+              <input
+                list="crm-source-options"
+                value={filters.source}
+                maxLength={300}
+                placeholder="All sources"
+                onChange={(e) => setFilter("source", e.target.value.trim())}
+              />
+              <datalist id="crm-source-options">
+                {crm.sources.map((source) => (
+                  <option key={source} value={source} />
+                ))}
+              </datalist>
+            </label>
+          ) : (
+            <label>
+              Source
+              <select
+                value={filters.source}
+                onChange={(e) => setFilter("source", e.target.value)}
+              >
+                <option value="">All sources</option>
+                <Options values={crm.sources} />
+              </select>
+            </label>
+          )}
           <label>
             Sort by
             <select

@@ -147,6 +147,10 @@ export type CrmSnapshot = {
   inquiries: Inquiry[];
   // True when more than CRM_SNAPSHOT_LEAD_LIMIT open leads exist; the oldest are omitted.
   truncated: boolean;
-  // Every lead source in the workspace (open and closed leads), for filtering.
+  // Lead sources in the workspace (open and closed leads), for filtering; capped
+  // at CRM_SOURCE_LIMIT, with sourcesTruncated set when more exist.
   sources: string[];
+  sourcesTruncated: boolean;
+  // Exact open-pipeline totals, independent of the lead cap.
+  counts: { open: number; new: number };
 };
