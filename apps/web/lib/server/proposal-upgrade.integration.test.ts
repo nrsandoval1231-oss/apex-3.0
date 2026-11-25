@@ -170,8 +170,27 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await dbMigrate(pools.upgrade, proposals, ledger);
     }, 120_000);
 
+    // pool.end() resolves once the pool forgets its clients, before their
+    // sockets close. DROP DATABASE ... WITH (FORCE) would then terminate
+    // backends whose clients are still closing (FATAL 57P01), and the error
+    // would surface as an unhandled pool error. Wait for every socket to close.
+    async function closePool(pool: Pool) {
+      const open = pool.totalCount;
+      const closed = new Promise<void>((resolve) => {
+        let removed = 0;
+        if (open === 0) resolve();
+        pool.on("remove", () => {
+          if (++removed >= open) resolve();
+        });
+      });
+      await pool.end();
+      await closed;
+    }
+
     afterAll(async () => {
-      await Promise.all(Object.values(pools).map((pool) => pool?.end()));
+      await Promise.all(
+        Object.values(pools).map((pool) => pool && closePool(pool)),
+      );
       for (const name of Object.values(names))
         await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
       await admin.end();
