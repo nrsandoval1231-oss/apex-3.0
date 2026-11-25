@@ -194,7 +194,6 @@ describe("verifyTurnstile", () => {
         "http://127.0.0.2:3100",
         "",
         "not a url",
-        undefined,
       ])
         await expect(
           verifyTurnstile({
@@ -202,7 +201,7 @@ describe("verifyTurnstile", () => {
             secret,
             expectedHostname,
             fetchImpl,
-            publicOrigin: publicOrigin as string,
+            publicOrigin,
           }),
         ).resolves.toEqual({ ok: false, reason: "unavailable" });
       expect(fetchImpl).not.toHaveBeenCalled();
