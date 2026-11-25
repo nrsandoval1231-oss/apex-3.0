@@ -4,6 +4,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { signIn } from "./helpers";
+import { localDateKey } from "../lib/local-date";
 
 // Requires the real integrated app, migrated PostgreSQL, and disposable seed users.
 // APEX_ALLOW_DEV_FIXTURES=1 APEX_RELEASE_ORIGIN=http://127.0.0.1:3100
@@ -433,11 +434,15 @@ async function main() {
       approvedRevision,
       "Approved revision is immutable",
     );
+    // The schedule dialog takes minute-precision local time (datetime-local).
+    const scheduleAt = new Date(Date.now() + 86_400_000);
+    scheduleAt.setSeconds(0, 0);
+    const scheduleLocal = `${localDateKey(scheduleAt)}T${String(scheduleAt.getHours()).padStart(2, "0")}:${String(scheduleAt.getMinutes()).padStart(2, "0")}`;
     const schedule = {
       action: "scheduleContent",
       id: original.id,
       version: item(revised).version,
-      scheduledAt: new Date(Date.now() + 86_400_000).toISOString(),
+      scheduledAt: scheduleAt.toISOString(),
       channel: "instagram",
     };
     await command(schedule, 409);
@@ -450,25 +455,17 @@ async function main() {
     await expect(card()).toContainText("in review");
     await card().getByRole("button", { name: "Approve", exact: true }).click();
     await expect(card()).toContainText("approved");
-    const acceptSchedule = async (
-      dialog: import("@playwright/test").Dialog,
-    ) => {
-      assert.equal(dialog.type(), "prompt");
-      await dialog.accept(
-        dialog.message().startsWith("Channel")
-          ? "instagram"
-          : schedule.scheduledAt,
-      );
-    };
-    page.on("dialog", acceptSchedule);
-    try {
-      await card()
-        .getByRole("button", { name: "Schedule", exact: true })
-        .click();
-      await expect(card()).toContainText("scheduled");
-    } finally {
-      page.off("dialog", acceptSchedule);
-    }
+    await card().getByRole("button", { name: "Schedule", exact: true }).click();
+    const scheduleDialog = page.getByRole("dialog", {
+      name: "Schedule content",
+    });
+    await scheduleDialog.getByLabel("Date and time").fill(scheduleLocal);
+    await scheduleDialog.getByLabel("Channel").selectOption("instagram");
+    await scheduleDialog
+      .getByRole("button", { name: "Schedule", exact: true })
+      .click();
+    await expect(scheduleDialog).toHaveCount(0);
+    await expect(card()).toContainText("scheduled");
     await capture(
       "/marketing-studio",
       "marketing-studio",

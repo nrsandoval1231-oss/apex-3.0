@@ -136,11 +136,11 @@ run_ci "${BOTH_SKIPS[@]}" || {
 head -n 1 "$TEMP_ROOT/out.log" | grep -Fq "####" || fail "skip banner is not the first output"
 grep -Fq "CI IS RUNNING WITH EXPLICIT SKIPS: THIS WILL NOT BE A FULL PASS" "$TEMP_ROOT/out.log" ||
   fail "skip banner missing"
-grep -Fq "skipped: Playwright application and marketing suites (APEX_CI_SKIP_E2E=1)" "$TEMP_ROOT/out.log" ||
+grep -Fq "skipped: Playwright application and marketing suites and local app smokes (APEX_CI_SKIP_E2E=1)" "$TEMP_ROOT/out.log" ||
   fail "e2e skip not listed in the banner"
-grep -Fq "skipped: Worker build and smoke (APEX_CI_SKIP_WORKER=1)" "$TEMP_ROOT/out.log" ||
+grep -Fq "skipped: Worker build and smokes (APEX_CI_SKIP_WORKER=1)" "$TEMP_ROOT/out.log" ||
   fail "worker skip not listed in the banner"
-[[ "$(tail -n 1 "$TEMP_ROOT/out.log")" == "CI PASSED WITH EXPLICIT SKIPS: e2e, marketing, worker (all other stages ran; this is NOT a full pass)" ]] ||
+[[ "$(tail -n 1 "$TEMP_ROOT/out.log")" == "CI PASSED WITH EXPLICIT SKIPS: e2e, marketing, app smokes, worker (all other stages ran; this is NOT a full pass)" ]] ||
   fail "closing line does not report the explicit skips"
 if grep -Eq '^CI PASSED \(' "$TEMP_ROOT/out.log"; then
   fail "a skipped run printed the full-pass line"
@@ -184,7 +184,7 @@ grep -Fq "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH points to a missing file" "$TEMP_R
 
 # Preflight-only mode stops after the checks.
 run_ci "${BOTH_SKIPS[@]}" APEX_CI_PREFLIGHT_ONLY=1 || fail "preflight-only run failed"
-[[ "$(tail -n 1 "$TEMP_ROOT/out.log")" == "CI PREFLIGHT PASSED WITH EXPLICIT SKIPS: e2e, marketing, worker (no stages were run; this is NOT a full pass)" ]] ||
+[[ "$(tail -n 1 "$TEMP_ROOT/out.log")" == "CI PREFLIGHT PASSED WITH EXPLICIT SKIPS: e2e, marketing, app smokes, worker (no stages were run; this is NOT a full pass)" ]] ||
   fail "preflight-only closing line is wrong"
 [[ ! -s "$CI_PNPM_LOG" ]] || fail "preflight-only mode ran package commands"
 
