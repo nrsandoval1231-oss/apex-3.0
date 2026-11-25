@@ -103,13 +103,59 @@ describe("verifyTurnstile", () => {
         "3x0000000000000000000000000000000AA",
       ])
         await expect(
-          verifyTurnstile({ ...base, secret, expectedHostname, fetchImpl }),
+          verifyTurnstile({
+            ...base,
+            secret,
+            expectedHostname,
+            fetchImpl,
+            publicOrigin: "http://127.0.0.1:3100",
+          }),
         ).resolves.toEqual({ ok: true });
       // Look-alikes are real secrets as far as this check is concerned.
       for (const secret of ["1x000", "4x0000000000000000000000000000000AA", "0x4AAAAAAAreal-secret-value"])
         await expect(
           verifyTurnstile({ ...base, secret, expectedHostname, fetchImpl }),
         ).resolves.toEqual({ ok: false, reason: "invalid" });
+    });
+    it("refuses a dummy secret (fail closed, before any network call) unless the public origin is plain-http loopback", async () => {
+      const fetchImpl = vi.fn(answer({ success: true, hostname: "example.com" }));
+      const secret = "1x0000000000000000000000000000000AA";
+      for (const publicOrigin of [
+        "https://apex.example.org",
+        "https://localhost:3100",
+        "http://apex.example.org",
+        "http://127.0.0.2:3100",
+        "",
+        "not a url",
+        undefined,
+      ])
+        await expect(
+          verifyTurnstile({
+            ...base,
+            secret,
+            expectedHostname,
+            fetchImpl,
+            publicOrigin: publicOrigin as string,
+          }),
+        ).resolves.toEqual({ ok: false, reason: "unavailable" });
+      expect(fetchImpl).not.toHaveBeenCalled();
+      for (const publicOrigin of [
+        "http://localhost:3100",
+        "http://127.0.0.1:3000",
+        "http://[::1]:3100",
+      ])
+        await expect(
+          verifyTurnstile({ ...base, secret, expectedHostname, fetchImpl, publicOrigin }),
+        ).resolves.toEqual({ ok: true });
+      // A real secret is unaffected by the public origin.
+      await expect(
+        verifyTurnstile({
+          ...base,
+          expectedHostname,
+          publicOrigin: "https://apex.example.org",
+          fetchImpl: answer({ success: true, hostname: expectedHostname }),
+        }),
+      ).resolves.toEqual({ ok: true });
     });
     it("does not require a hostname when none is expected", async () => {
       await expect(
