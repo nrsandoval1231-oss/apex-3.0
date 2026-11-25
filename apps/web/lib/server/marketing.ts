@@ -50,6 +50,7 @@ type MarketingContentRow = {
   campaign_id: string | null;
   asset_ids: string[] | null;
   creative_artifact: CreativeArtifact | null;
+  revision_author: string;
   created_at: Date;
 };
 function publicContent(r: MarketingContentRow) {
@@ -73,6 +74,8 @@ function publicContent(r: MarketingContentRow) {
     campaignId: r.campaign_id,
     assetIds: r.asset_ids ?? [],
     creative: r.creative_artifact ?? null,
+    // Author of the current revision: approval requires a different person.
+    revisionAuthorId: r.revision_author,
     createdAt:
       createdAt instanceof Date
         ? createdAt.toISOString()
@@ -94,7 +97,7 @@ export async function getMarketingSnapshot(db: Database, context: Context) {
         .where(eq(m.marketingAssets.tenantId, context.tenantId))
         .orderBy(desc(m.marketingAssets.createdAt)),
       db.execute(
-        sql`select c.*, r.payload->'assetIds' as asset_ids, r.payload->'creative' as creative_artifact from marketing_contents c join marketing_revisions r on r.tenant_id=c.tenant_id and r.id=c.current_revision_id where c.tenant_id=${context.tenantId} order by c.created_at desc`,
+        sql`select c.*, r.payload->'assetIds' as asset_ids, r.payload->'creative' as creative_artifact, r.created_by as revision_author from marketing_contents c join marketing_revisions r on r.tenant_id=c.tenant_id and r.id=c.current_revision_id where c.tenant_id=${context.tenantId} order by c.created_at desc`,
       ),
       db
         .select()
@@ -429,6 +432,16 @@ export async function mutateMarketing(
               ),
             )
         )[0];
+        // Separation of duties: the person who wrote this exact revision cannot
+        // approve it. Anyone may send it back. The database enforces the same rule.
+        if (
+          cmd.action === "approveContent" &&
+          revision.createdBy === context.userId
+        )
+          throw new OperationError(
+            403,
+            "Another manager or administrator must approve a revision you wrote",
+          );
         if (
           cmd.action === "approveContent" &&
           (revision.payload.creative as CreativeArtifact | undefined)

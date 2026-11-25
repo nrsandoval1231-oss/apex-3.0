@@ -5,7 +5,12 @@ import { useState } from "react";
 import { useOperations } from "./operations-provider";
 import { OperationEditor, CustomerEditor } from "./operation-editor";
 import { Button, EmptyState, PageHeader, StatusBadge } from "./ui";
-import { scheduleFindings, type Task, type Finding } from "../lib/operations";
+import {
+  canChangeTask,
+  scheduleFindings,
+  type Task,
+  type Finding,
+} from "../lib/operations";
 import { useTodayKey } from "./use-local-today";
 import { CommercialPriorities } from "./commercial-priorities";
 import { MarketingPriorities } from "./marketing-priorities";
@@ -405,19 +410,33 @@ export function TaskView({ id }: { id: string }) {
       </Link>
       <PageHeader title={task.title}>
         <StatusBadge>{task.status}</StatusBadge>
-        <OperationEditor kind="task" record={task} projectId={task.projectId} />
-        <Button
-          variant="primary"
-          disabled={pending}
-          onClick={() => void complete()}
-        >
-          {pending
-            ? "Saving…"
-            : task.status === "complete"
-              ? "Reopen task"
-              : "Mark complete"}
-        </Button>
+        {canChangeTask(data, task) && (
+          <>
+            <OperationEditor
+              kind="task"
+              record={task}
+              projectId={task.projectId}
+            />
+            <Button
+              variant="primary"
+              disabled={pending}
+              onClick={() => void complete()}
+            >
+              {pending
+                ? "Saving…"
+                : task.status === "complete"
+                  ? "Reopen task"
+                  : "Mark complete"}
+            </Button>
+          </>
+        )}
       </PageHeader>
+      {!canChangeTask(data, task) && (
+        <p className="operation-hint">
+          Only the assigned team member or a project manager can change this
+          task.
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       <section className="panel operations-section">
         <p className="operation-description">

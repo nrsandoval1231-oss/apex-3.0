@@ -5,6 +5,7 @@ import { mkdirSync } from "node:fs";
 
 test("marketing studio persists campaign creative through review and schedule", async ({
   page,
+  browser,
 }, info) => {
   const suffix = `Studio ${info.project.name} ${Date.now()}`;
   await signIn(page);
@@ -78,9 +79,40 @@ test("marketing studio persists campaign creative through review and schedule", 
   await expect(
     contentRow.getByText("in review", { exact: true }),
   ).toBeVisible();
-  await contentRow
-    .getByRole("button", { name: "Approve", exact: true })
-    .click();
+  // Separation of duties: the author cannot approve their own revision.
+  const ownApprove = contentRow.getByRole("button", {
+    name: "Approve",
+    exact: true,
+  });
+  await expect(ownApprove).toBeDisabled();
+  await expect(ownApprove).toHaveAccessibleDescription(
+    "You wrote this revision, so another manager or administrator must approve it.",
+  );
+  // A second reviewer (the workspace administrator) approves it.
+  const reviewer = await browser.newPage({
+    viewport: page.viewportSize() ?? undefined,
+  });
+  try {
+    await signIn(reviewer, "admin@apex.local");
+    await reviewer.goto("/marketing-studio");
+    await reviewer.getByRole("tab", { name: "Approval queue" }).click();
+    const reviewerRow = reviewer
+      .locator(".studio-record")
+      .filter({ hasText: `${suffix} content` });
+    const approve = reviewerRow.getByRole("button", {
+      name: "Approve",
+      exact: true,
+    });
+    await expect(approve).toBeEnabled();
+    await approve.click();
+    // Approved content leaves the approval queue.
+    await expect(reviewerRow).toHaveCount(0);
+  } finally {
+    await reviewer.close();
+  }
+  // The author's studio shows the approval once it reloads.
+  await page.reload();
+  await page.getByRole("tab", { name: "Library" }).click();
   await expect(contentRow.getByText("approved", { exact: true })).toBeVisible();
 
   await contentRow
