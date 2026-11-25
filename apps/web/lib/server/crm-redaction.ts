@@ -142,9 +142,13 @@ export async function redactCrmPersonalData(
         SELECT id, lead_id FROM lead_activities
         WHERE tenant_id = ${tenantId}::uuid AND redacted_at IS NULL AND lead_id = ANY(${uuids(leadIds)})`)
     ).rows as { id: string; lead_id: string }[];
-    const emails = [
-      ...new Set([...(email ? [email] : []), ...leads.map((l) => l.email)]),
-    ].filter(Boolean);
+    // Contacts are matched only by an address that provably belongs to the
+    // request: the requested email itself, or (when targeting a lead by id) that
+    // lead's current email. A lead found through an older inquiry may now carry
+    // a different address, whose contacts must not be erased by this request.
+    const emails = (email ? [email] : leads.map((l) => l.email)).filter(
+      Boolean,
+    );
     const contacts = (
       await tx.execute(sql`
         SELECT id, customer_id FROM customer_contacts

@@ -466,6 +466,70 @@ describe.skipIf(!enabled)(
       );
     });
 
+    it("erasing an email never deletes contacts for a different address on the same lead", async () => {
+      const oldEmail = "moved.old@example.test",
+        newEmail = "moved.new@example.test";
+      await submitInquiry(
+        db,
+        tenantId,
+        input({ name: "Moved Person", email: oldEmail, details: "Moved" }),
+        "fingerprint-moved",
+      );
+      const [lead] = (await leadsFor()).filter((l) => l.email === oldEmail);
+      // Staff later changed the lead to another address; an older inquiry still
+      // holds the original one.
+      await mutateLead(
+        db,
+        ctx,
+        { version: lead.version, email: newEmail },
+        lead.id,
+      );
+      const otherCustomerId = randomUUID(),
+        otherContactId = randomUUID();
+      await db
+        .insert(s.customers)
+        .values({ id: otherCustomerId, tenantId, name: "New Address Owner" });
+      await db.insert(s.customerContacts).values({
+        id: otherContactId,
+        tenantId,
+        customerId: otherCustomerId,
+        normalizedEmail: newEmail,
+      });
+      const member = await restrictedPool(true);
+      try {
+        const result = await redactCrmPersonalData(
+          drizzle(member),
+          { tenantId, email: oldEmail, reference: "DSR-3" },
+          { apply: true },
+        );
+        // Only the requested address's contact (created by the inquiry) goes.
+        expect(result).toMatchObject({ leads: 1, contacts: 1 });
+      } finally {
+        await member.end();
+      }
+      const [kept] = await db
+        .select()
+        .from(s.customerContacts)
+        .where(eq(s.customerContacts.id, otherContactId));
+      expect(kept?.normalizedEmail).toBe(newEmail);
+      const [otherCustomer] = await db
+        .select()
+        .from(s.customers)
+        .where(eq(s.customers.id, otherCustomerId));
+      expect(otherCustomer.name).toBe("New Address Owner");
+      expect(
+        await db
+          .select()
+          .from(s.customerContacts)
+          .where(
+            and(
+              eq(s.customerContacts.tenantId, tenantId),
+              eq(s.customerContacts.normalizedEmail, oldEmail),
+            ),
+          ),
+      ).toHaveLength(0);
+    });
+
     it("keeps a customer that other business records depend on and reports it", async () => {
       const lead = await mutateLead(db, ctx, {
         name: "Project Owner",
