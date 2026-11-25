@@ -3,10 +3,12 @@ function requireSafeCents(value: number, name: string): void {
   if (!Number.isSafeInteger(value) || value < 0)
     throw new RangeError(`${name} must be non-negative integer cents.`);
 }
+/** One rate cap for every fee or markup: 10000 basis points is 100%. */
+export const MAX_FEE_RATE_BPS = 10_000;
 function requireRateBps(value: number): void {
-  if (!Number.isInteger(value) || value < 0 || value > 10_000)
+  if (!Number.isInteger(value) || value < 0 || value > MAX_FEE_RATE_BPS)
     throw new RangeError(
-      "Rate must be integer basis points from 0 through 10000.",
+      `Rate must be integer basis points from 0 through ${MAX_FEE_RATE_BPS}.`,
     );
 }
 
