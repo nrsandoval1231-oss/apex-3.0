@@ -211,7 +211,10 @@ function decodeCursor(cursor: string) {
     if (
       typeof at === "string" &&
       CURSOR_TIME.test(at) &&
+      // A real calendar time: Date normalizes impossible dates (February 31
+      // becomes March 3), so require an exact round trip to the second.
       !Number.isNaN(Date.parse(at)) &&
+      new Date(at).toISOString().slice(0, 19) === at.slice(0, 19) &&
       typeof id === "string" &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
     )

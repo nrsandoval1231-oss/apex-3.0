@@ -606,6 +606,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await expect(search({ cursor: forged })).rejects.toMatchObject({
         status: 400,
       });
+      // An impossible calendar date is refused too, not normalized and then
+      // rejected by PostgreSQL's timestamptz cast.
+      const impossible = Buffer.from(
+        JSON.stringify(["2026-02-31T10:00:00.000000Z", crypto.randomUUID()]),
+      ).toString("base64url");
+      await expect(search({ cursor: impossible })).rejects.toMatchObject({
+        status: 400,
+      });
       expect(await names({ source: `${token}-referral` })).toEqual(["won"]);
       await expect(search({ view: "everything" })).rejects.toMatchObject({
         status: 400,
