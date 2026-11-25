@@ -9,26 +9,47 @@ type RequestDatabase = {
   db?: ReturnType<typeof drizzle<typeof schema>>;
 };
 const requestDatabase = new AsyncLocalStorage<RequestDatabase>();
+// Only ever used outside a Worker (Node scripts, tests, `next dev`).
 let localPool: Pool | undefined;
+// workerd sets this user agent; Node never does.
+export function isWorkerRuntime() {
+  return (
+    typeof navigator !== "undefined" &&
+    navigator.userAgent === "Cloudflare-Workers"
+  );
+}
+async function hyperdriveConnectionString(): Promise<string | undefined> {
+  const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+  const { env } = await getCloudflareContext({ async: true });
+  return (env as unknown as { HYPERDRIVE?: { connectionString?: string } })
+    .HYPERDRIVE?.connectionString;
+}
+// Connection selection:
+//  - On a Worker the HYPERDRIVE binding always wins when present, even if a
+//    DATABASE_URL variable is also configured, so application traffic never
+//    bypasses Hyperdrive by accident. DATABASE_URL is only a fallback there.
+//  - Off a Worker, DATABASE_URL is used; Hyperdrive is tried only without it.
+//  - On a Worker a pool is created per request scope and closed when the scope
+//    ends. A module-global pool is never created or reused there: Workers must
+//    not share I/O objects across requests, so access outside withDatabase fails.
 export async function getDatabase() {
   const request = requestDatabase.getStore();
   if (request?.db) return request.db;
-  let connectionString = process.env.DATABASE_URL;
-  const usingHyperdrive = !connectionString;
-  if (!connectionString) {
-    const { getCloudflareContext } = await import("@opennextjs/cloudflare");
-    const { env } = await getCloudflareContext({ async: true });
-    connectionString = (
-      env as unknown as { HYPERDRIVE?: { connectionString: string } }
-    ).HYPERDRIVE?.connectionString;
+  const worker = isWorkerRuntime();
+  let connectionString: string | undefined;
+  let usingHyperdrive = false;
+  if (worker || !process.env.DATABASE_URL) {
+    connectionString = await hyperdriveConnectionString();
+    usingHyperdrive = Boolean(connectionString);
   }
+  connectionString ??= process.env.DATABASE_URL;
   if (!connectionString)
     throw new ConfigurationError(
       "config.database_url",
       "PostgreSQL is not configured",
     );
-  if (!request && !process.env.DATABASE_URL)
-    throw new Error("Hyperdrive database access requires a request scope");
+  if (!request && (worker || usingHyperdrive))
+    throw new Error("Worker database access requires a request scope");
   const pool = request
     ? new Pool({
         connectionString,
