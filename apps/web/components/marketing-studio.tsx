@@ -8,6 +8,7 @@ import {
   type FormEvent,
 } from "react";
 import { useOperations } from "./operations-provider";
+import { localDateTimeToIso } from "../lib/local-date";
 import { generateCreative } from "../lib/creative";
 import {
   buildCreativeArtifact,
@@ -81,6 +82,13 @@ type Tab = (typeof tabs)[number];
 const empty: Snapshot = { campaigns: [], assets: [], contents: [], events: [] };
 const dateText = (value?: string | null) =>
   value ? new Date(value).toLocaleString() : "Not scheduled";
+// Mirrors the scheduleContent command schema in lib/marketing.ts.
+const scheduleChannels = [
+  ["instagram", "Instagram"],
+  ["facebook", "Facebook"],
+] as const;
+type ScheduleChannel = (typeof scheduleChannels)[number][0];
+type ContentDialog = { kind: "reject" | "schedule"; item: Content };
 
 export function MarketingStudio() {
   const { data: workspace } = useOperations();
@@ -110,6 +118,9 @@ export function MarketingStudio() {
   const [campaignOpen, setCampaignOpen] = useState(false);
   const [assetOpen, setAssetOpen] = useState(false);
   const [topic, setTopic] = useState("");
+  const [contentDialog, setContentDialog] = useState<ContentDialog | null>(
+    null,
+  );
   const manager = workspace?.role === "admin" || workspace?.role === "manager";
   const reloadRevision = async () => {
     const latest = await refresh();
@@ -226,10 +237,12 @@ export function MarketingStudio() {
     setTab("Creative");
   };
   const generate = () => {
-    const subject =
-      topic.trim() ||
-      window.prompt("What should this concept focus on?")?.trim();
-    if (!subject) return;
+    const subject = topic.trim();
+    if (!subject) {
+      setNotice("");
+      setError("Enter a creative topic to generate concept copy.");
+      return;
+    }
     const history = snapshot.contents
       .filter((item) => item.division === selectedDivision)
       .map((item) => ({
@@ -329,6 +342,17 @@ export function MarketingStudio() {
     item: Content,
     more: Record<string, unknown> = {},
   ) => void mutate(command, { id: item.id, version: item.version, ...more });
+  const dialogAction = async (
+    command: "rejectContent" | "scheduleContent",
+    fields: Record<string, unknown>,
+  ) => {
+    if (!contentDialog) return;
+    const { item } = contentDialog;
+    if (
+      await mutate(command, { id: item.id, version: item.version, ...fields })
+    )
+      setContentDialog(null);
+  };
   const savedContent = editing
     ? snapshot.contents.find((item) => item.id === editing)
     : undefined;
@@ -775,6 +799,7 @@ export function MarketingStudio() {
               items={visible}
               onEdit={edit}
               action={action}
+              onDialog={(kind, item) => setContentDialog({ kind, item })}
               busy={busy}
             />
             <div className="studio-assets-library">
@@ -823,6 +848,7 @@ export function MarketingStudio() {
               items={visible}
               onEdit={edit}
               action={action}
+              onDialog={(kind, item) => setContentDialog({ kind, item })}
               busy={busy}
             />
           </section>
@@ -915,6 +941,26 @@ export function MarketingStudio() {
             </button>
           </form>
         </Modal>
+      )}
+      {contentDialog?.kind === "reject" && (
+        <RequestChangesDialog
+          item={contentDialog.item}
+          busy={busy}
+          error={error}
+          onClose={() => setContentDialog(null)}
+          onSubmit={(reason) => dialogAction("rejectContent", { reason })}
+        />
+      )}
+      {contentDialog?.kind === "schedule" && (
+        <ScheduleDialog
+          item={contentDialog.item}
+          busy={busy}
+          error={error}
+          onClose={() => setContentDialog(null)}
+          onSubmit={(scheduledAt, channel) =>
+            dialogAction("scheduleContent", { scheduledAt, channel })
+          }
+        />
       )}
       {assetOpen && (
         <Modal
@@ -1009,6 +1055,7 @@ function RecordList({
   items,
   onEdit,
   action,
+  onDialog,
   busy,
 }: {
   items: Content[];
@@ -1018,6 +1065,7 @@ function RecordList({
     item: Content,
     more?: Record<string, unknown>,
   ) => void;
+  onDialog: (kind: ContentDialog["kind"], item: Content) => void;
   busy: boolean;
 }) {
   return items.length ? (
@@ -1061,12 +1109,7 @@ function RecordList({
                 </button>
                 <button
                   disabled={busy}
-                  onClick={() => {
-                    const reason = window.prompt(
-                      "Reason for requesting changes?",
-                    );
-                    if (reason) action("rejectContent", item, { reason });
-                  }}
+                  onClick={() => onDialog("reject", item)}
                 >
                   Request changes
                 </button>
@@ -1075,20 +1118,7 @@ function RecordList({
             {item.status === "approved" && (
               <button
                 disabled={busy}
-                onClick={() => {
-                  const time = window.prompt(
-                    "Schedule date and time (ISO format)",
-                  );
-                  if (!time) return;
-                  const channel = window
-                    .prompt("Channel: instagram or facebook", "instagram")
-                    ?.toLowerCase();
-                  if (channel === "instagram" || channel === "facebook")
-                    action("scheduleContent", item, {
-                      scheduledAt: time,
-                      channel,
-                    });
-                }}
+                onClick={() => onDialog("schedule", item)}
               >
                 Schedule
               </button>
@@ -1207,5 +1237,150 @@ function Modal({
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+function FormError({ message }: { message: string }) {
+  return message ? (
+    <p className="studio-alert" role="alert">
+      {message}
+    </p>
+  ) : null;
+}
+function RequestChangesDialog({
+  item,
+  busy,
+  error,
+  onClose,
+  onSubmit,
+}: {
+  item: Content;
+  busy: boolean;
+  error: string;
+  onClose: () => void;
+  onSubmit: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [invalid, setInvalid] = useState("");
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmed = reason.trim();
+    if (!trimmed) {
+      setInvalid("Enter the changes this content needs.");
+      return;
+    }
+    setInvalid("");
+    onSubmit(trimmed);
+  };
+  return (
+    <Modal title="Request changes" onClose={onClose}>
+      <form className="studio-form" onSubmit={submit} noValidate>
+        <p className="studio-hint">{item.title}</p>
+        <FormError message={invalid || error} />
+        <label>
+          Reason for requesting changes
+          <textarea
+            name="reason"
+            rows={4}
+            required
+            maxLength={1000}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            aria-invalid={Boolean(invalid)}
+            disabled={busy}
+          />
+        </label>
+        <button
+          type="submit"
+          className="studio-button studio-button-primary"
+          disabled={busy}
+        >
+          Send back for changes
+        </button>
+      </form>
+    </Modal>
+  );
+}
+function ScheduleDialog({
+  item,
+  busy,
+  error,
+  onClose,
+  onSubmit,
+}: {
+  item: Content;
+  busy: boolean;
+  error: string;
+  onClose: () => void;
+  onSubmit: (scheduledAt: string, channel: ScheduleChannel) => void;
+}) {
+  const [when, setWhen] = useState("");
+  const [channel, setChannel] = useState("");
+  const [invalid, setInvalid] = useState("");
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const scheduledAt = localDateTimeToIso(when);
+    if (!scheduledAt) {
+      setInvalid("Choose a valid date and time.");
+      return;
+    }
+    if (Date.parse(scheduledAt) <= Date.now()) {
+      setInvalid("Choose a date and time in the future.");
+      return;
+    }
+    const selected = scheduleChannels.find(([value]) => value === channel);
+    if (!selected) {
+      setInvalid("Choose a channel.");
+      return;
+    }
+    setInvalid("");
+    onSubmit(scheduledAt, selected[0]);
+  };
+  return (
+    <Modal title="Schedule content" onClose={onClose}>
+      <form className="studio-form" onSubmit={submit} noValidate>
+        <p className="studio-hint">
+          {item.title}. Times are in your local time zone. Scheduling records an
+          internal plan; publishing requires a connected channel workflow.
+        </p>
+        <FormError message={invalid || error} />
+        <label>
+          Date and time
+          <input
+            name="scheduledAt"
+            type="datetime-local"
+            required
+            value={when}
+            onChange={(event) => setWhen(event.target.value)}
+            aria-invalid={invalid.includes("date")}
+            disabled={busy}
+          />
+        </label>
+        <label>
+          Channel
+          <select
+            name="channel"
+            required
+            value={channel}
+            onChange={(event) => setChannel(event.target.value)}
+            aria-invalid={invalid.includes("channel")}
+            disabled={busy}
+          >
+            <option value="">Choose a channel</option>
+            {scheduleChannels.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="submit"
+          className="studio-button studio-button-primary"
+          disabled={busy}
+        >
+          Schedule
+        </button>
+      </form>
+    </Modal>
   );
 }

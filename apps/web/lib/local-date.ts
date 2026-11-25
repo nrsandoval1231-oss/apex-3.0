@@ -16,3 +16,26 @@ export function shiftDateKey(key: string, days: number): string {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
+
+/**
+ * A datetime-local input value ("YYYY-MM-DDTHH:mm[:ss]", the viewer's local
+ * time) as an ISO 8601 UTC instant, or null when it is not a real local time
+ * (malformed, out of range, or skipped by a daylight-saving change).
+ */
+export function localDateTimeToIso(value: string): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(
+    value,
+  );
+  if (!match) return null;
+  const [year, month, day, hour, minute, second] = match
+    .slice(1)
+    .map((part) => Number(part ?? 0));
+  const date = new Date(year, month - 1, day, hour, minute, second);
+  const roundTrips =
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day &&
+    date.getHours() === hour &&
+    date.getMinutes() === minute;
+  return roundTrips ? date.toISOString() : null;
+}
