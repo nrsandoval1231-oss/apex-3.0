@@ -3,10 +3,10 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowLeft, ArrowRight, CalendarDays, Clock3, X } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { calendarEvents } from "../lib/operations";
 import { useOperations } from "./operations-provider";
-import { todayKey } from "./operations-views";
+import { localDateKey } from "../lib/local-date";
 import type { CalendarEvent } from "../lib/calendar";
 import {
   eventsForDate,
@@ -54,13 +54,35 @@ function eventHref(event: CalendarEvent) {
   return getRecordHref(event);
 }
 
-export function Calendar({
-  initialDate = todayKey(),
+const noSubscription = () => () => {};
+/**
+ * The viewer's local calendar day. The server cannot know the viewer's time
+ * zone, so it renders nothing date-specific (null) and the browser fills it in
+ * after hydration, keeping the server and client markup identical.
+ */
+function useLocalToday(): string | null {
+  return useSyncExternalStore(noSubscription, localDateKey, () => null);
+}
+
+export function Calendar({ initialDate }: { initialDate?: string }) {
+  const today = useLocalToday();
+  if (!today)
+    return (
+      <p className="calendar-loading" role="status">
+        Loading calendar…
+      </p>
+    );
+  return <CalendarWorkspace initialDate={initialDate ?? today} today={today} />;
+}
+
+function CalendarWorkspace({
+  initialDate,
+  today: currentDate,
 }: {
-  initialDate?: string;
+  initialDate: string;
+  today: string;
 }) {
   const { data } = useOperations();
-  const currentDate = todayKey();
   const events = data ? calendarEvents(data) : [];
   const [mode, setMode] = useState<CalendarMode>("month");
   const [cursor, setCursor] = useState(() => parseCalendarDate(initialDate));
