@@ -24,7 +24,7 @@ git init -q -b main "$WORK"
 git -C "$WORK" config user.name "CI Preflight Test"
 git -C "$WORK" config user.email "ci-preflight-test@example.invalid"
 mkdir -p "$WORK/scripts"
-for script in ci.sh check-docs.sh ci-support.mjs; do
+for script in ci.sh check-docs.sh test-check-docs.sh ci-support.mjs; do
   sed 's/\r$//' "$REPO_ROOT/scripts/$script" >"$WORK/scripts/$script"
 done
 printf 'base\n' >"$WORK/base.txt"

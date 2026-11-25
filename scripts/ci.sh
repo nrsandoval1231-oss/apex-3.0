@@ -261,6 +261,7 @@ ci_plain pnpm run test
 ci_stage "build"
 ci_plain pnpm run build
 ci_stage "documentation guard"
+bash scripts/test-check-docs.sh
 bash scripts/check-docs.sh
 
 # Slow acceptance suites. Each runs against its own freshly created and seeded
