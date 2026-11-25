@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
 import {
   ArrowUpRight,
@@ -21,6 +21,8 @@ import {
   type Lead,
 } from "../lib/crm";
 import { localDateKey } from "../lib/local-date";
+import { readJsonBody } from "../lib/read-json";
+import type { CrmSnapshot } from "../lib/crm";
 import "./opportunities.css";
 
 const label = (value: string) =>
@@ -625,9 +627,40 @@ export function OpportunityDetail({ id }: { id: string }) {
   const { data, mutate } = useOperations();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
+  // The workspace snapshot carries only the latest entries per lead; the detail
+  // endpoint returns this lead's longer history. Refetch whenever the snapshot's
+  // copy of the lead changes (edits, notes, new inquiries).
+  const [history, setHistory] = useState<Pick<
+    CrmSnapshot,
+    "activities" | "inquiries"
+  > | null>(null);
+  const snapshotLead = data?.crm?.leads.find((l) => l.id === id);
+  const historyKey = snapshotLead
+    ? `${snapshotLead.version}:${data?.crm?.activities.filter((a) => a.leadId === id).length}:${data?.crm?.inquiries.filter((i) => i.leadId === id).length}`
+    : null;
+  useEffect(() => {
+    if (!historyKey) return;
+    let cancelled = false;
+    fetch(`/api/opportunities/${encodeURIComponent(id)}`, {
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        const body = await readJsonBody(response);
+        if (!cancelled && response.ok && body?.activities && body?.inquiries)
+          setHistory({
+            activities: body.activities,
+            inquiries: body.inquiries,
+          });
+      })
+      // The snapshot history stays visible if the detail request fails.
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [id, historyKey]);
   if (!data) return null;
   if (data.role === "member") return <AccessDenied />;
-  const lead = data.crm?.leads.find((l) => l.id === id);
+  const lead = snapshotLead;
   if (!lead)
     return (
       <EmptyState
@@ -636,8 +669,12 @@ export function OpportunityDetail({ id }: { id: string }) {
         action={<Link href="/opportunities">Back to opportunities</Link>}
       />
     );
-  const activities = data.crm?.activities.filter((a) => a.leadId === id) || [];
-  const inquiries = data.crm?.inquiries.filter((i) => i.leadId === id) || [];
+  const activities =
+    history?.activities ??
+    (data.crm?.activities.filter((a) => a.leadId === id) || []);
+  const inquiries =
+    history?.inquiries ??
+    (data.crm?.inquiries.filter((i) => i.leadId === id) || []);
   async function addNote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!lead) return;
