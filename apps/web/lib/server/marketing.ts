@@ -433,14 +433,28 @@ export async function mutateMarketing(
             )
         )[0];
         // Separation of duties: the person who wrote this exact revision cannot
-        // approve it. Anyone may send it back. The database enforces the same rule.
-        if (
-          cmd.action === "approveContent" &&
-          revision.createdBy === context.userId
-        )
+        // approve it, with one recorded exception: a workspace administrator may
+        // approve their own revision by explicitly requesting a self-approval.
+        // Anyone may send work back. The database enforces the same rules.
+        const ownRevision = revision.createdBy === context.userId;
+        const selfApproval =
+          cmd.action === "approveContent" && cmd.selfApproval === true;
+        if (selfApproval && !ownRevision)
+          throw new OperationError(
+            400,
+            "A self-approval applies only to a revision you wrote",
+          );
+        if (cmd.action === "approveContent" && ownRevision && !selfApproval)
           throw new OperationError(
             403,
-            "Another manager or administrator must approve a revision you wrote",
+            context.role === "admin"
+              ? "You wrote this revision. Approve it as an owner exception, or ask another manager or administrator to approve it"
+              : "Another manager or administrator must approve a revision you wrote",
+          );
+        if (selfApproval && context.role !== "admin")
+          throw new OperationError(
+            403,
+            "Only a workspace administrator may approve their own revision",
           );
         if (
           cmd.action === "approveContent" &&
@@ -464,6 +478,7 @@ export async function mutateMarketing(
           actorId: context.userId,
           decision,
           reason,
+          selfApproved: selfApproval,
         });
         await tx
           .update(m.marketingContents)
@@ -473,6 +488,7 @@ export async function mutateMarketing(
           revisionId: revision.id,
           contentHash: revision.contentHash,
           assetHashes: revision.assetHashes,
+          ...(selfApproval ? { selfApproved: true } : {}),
         });
       } else if (cmd.action === "scheduleContent") {
         if (item.status !== "approved")

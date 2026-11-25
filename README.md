@@ -33,7 +33,7 @@ Locally verified with PostgreSQL, Better Auth sessions and an OpenNext Worker bu
 - Tenant (workspace) is always derived from the signed-in user's single membership; callers can never choose it.
 - **Admins and managers** manage CRM, proposals, marketing, design, customers, projects and milestones.
 - **Members** change only tasks assigned to them, cannot reassign tasks, and own every task they create. They see projects, milestones, all tasks and only the customers linked to projects, and receive no CRM records.
-- **Separation of duties:** nobody approves a marketing revision they wrote; another manager or admin must approve it (anyone may send it back). The API refuses it and a database trigger (migration 0011) rejects it. A workspace therefore needs at least two managers or admins to approve marketing content.
+- **Separation of duties:** nobody approves a marketing revision they wrote; another manager or admin must approve it (anyone may send it back). The one exception: a workspace admin (the owner) may approve their own revision by choosing "Approve as owner exception", which is recorded on the approval (`self_approved`) and its event. Managers never approve their own work. The API enforces these rules and a database trigger (migration 0011) rejects anything else.
 - State-changing requests are refused (503) unless `BETTER_AUTH_URL` is set, and must come from that exact origin.
 
 ## Repository layout

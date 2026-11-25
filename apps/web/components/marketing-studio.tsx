@@ -57,6 +57,7 @@ type Event = {
   createdAt: string;
   contentId?: string;
   detail?: string;
+  details?: { selfApproved?: boolean } | null;
 };
 type Snapshot = {
   campaigns: Campaign[];
@@ -804,6 +805,7 @@ export function MarketingStudio() {
               onDialog={(kind, item) => setContentDialog({ kind, item })}
               busy={busy}
               viewerId={workspace.currentUser.id}
+              viewerIsAdmin={workspace.role === "admin"}
             />
             <div className="studio-assets-library">
               <h3>Registered asset metadata</h3>
@@ -854,6 +856,7 @@ export function MarketingStudio() {
               onDialog={(kind, item) => setContentDialog({ kind, item })}
               busy={busy}
               viewerId={workspace.currentUser.id}
+              viewerIsAdmin={workspace.role === "admin"}
             />
           </section>
         )}
@@ -908,8 +911,10 @@ export function MarketingStudio() {
               <div className="studio-events">
                 {snapshot.events.slice(0, 10).map((event) => (
                   <p key={event.id}>
-                    {event.eventType || "Workflow event"} ·{" "}
-                    {dateText(event.createdAt)}
+                    {event.eventType || "Workflow event"}
+                    {event.details?.selfApproved
+                      ? " (owner exception)"
+                      : ""} · {dateText(event.createdAt)}
                   </p>
                 ))}
               </div>
@@ -1062,6 +1067,7 @@ function RecordList({
   onDialog,
   busy,
   viewerId,
+  viewerIsAdmin,
 }: {
   items: Content[];
   onEdit: (item: Content) => void;
@@ -1073,6 +1079,7 @@ function RecordList({
   onDialog: (kind: ContentDialog["kind"], item: Content) => void;
   busy: boolean;
   viewerId: string;
+  viewerIsAdmin: boolean;
 }) {
   return items.length ? (
     <div className="studio-record-list">
@@ -1105,33 +1112,61 @@ function RecordList({
                 {item.status === "rejected" ? "Resubmit" : "Submit"}
               </button>
             )}
-            {item.status === "in_review" && (
-              <>
-                <button
-                  disabled={busy || item.revisionAuthorId === viewerId}
-                  aria-describedby={
-                    item.revisionAuthorId === viewerId
-                      ? `own-revision-${item.id}`
-                      : undefined
-                  }
-                  onClick={() => action("approveContent", item)}
-                >
-                  Approve
-                </button>
-                <button
-                  disabled={busy}
-                  onClick={() => onDialog("reject", item)}
-                >
-                  Request changes
-                </button>
-                {item.revisionAuthorId === viewerId && (
+            {item.status === "in_review" &&
+              (item.revisionAuthorId !== viewerId ? (
+                <>
+                  <button
+                    disabled={busy}
+                    onClick={() => action("approveContent", item)}
+                  >
+                    Approve
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => onDialog("reject", item)}
+                  >
+                    Request changes
+                  </button>
+                </>
+              ) : viewerIsAdmin ? (
+                <>
+                  <button
+                    disabled={busy}
+                    aria-describedby={`own-revision-${item.id}`}
+                    onClick={() =>
+                      action("approveContent", item, { selfApproval: true })
+                    }
+                  >
+                    Approve as owner exception
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => onDialog("reject", item)}
+                  >
+                    Request changes
+                  </button>
+                  <small id={`own-revision-${item.id}`}>
+                    You wrote this revision. Approving it yourself is recorded
+                    as an owner exception to separation of duties.
+                  </small>
+                </>
+              ) : (
+                <>
+                  <button disabled aria-describedby={`own-revision-${item.id}`}>
+                    Approve
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => onDialog("reject", item)}
+                  >
+                    Request changes
+                  </button>
                   <small id={`own-revision-${item.id}`}>
                     You wrote this revision, so another manager or administrator
                     must approve it.
                   </small>
-                )}
-              </>
-            )}
+                </>
+              ))}
             {item.status === "approved" && (
               <button
                 disabled={busy}
