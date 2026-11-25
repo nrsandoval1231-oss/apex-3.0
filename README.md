@@ -44,7 +44,7 @@ Locally verified with PostgreSQL, Better Auth sessions and an OpenNext Worker bu
 | `packages/database` | Drizzle schema, two migration ledgers (`migrations/`, `proposal-migrations/`), migrate, seed and provisioning scripts |
 | `scripts` | Local CI (`ci.sh`) and its support/self-tests, docs guard, staging preparation, local automation runner |
 | `automation/n8n` | Inactive n8n workflow exports |
-| `docs` | Historical audits, blueprints and decisions (baseline reference, not a task list) |
+| `docs` | The canonical product blueprint, plus historical audits and decisions (baseline reference, not a task list) |
 
 ## Local development
 
