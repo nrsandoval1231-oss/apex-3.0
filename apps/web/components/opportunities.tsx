@@ -85,7 +85,7 @@ export function OpportunitiesView() {
             view: "all",
             q: debouncedQuery,
             division: filters.division,
-            source: filters.source,
+            source: filters.source.trim(),
             stage: filters.stage,
             owner: filters.owner,
             qualification: filters.qualification,
@@ -186,7 +186,7 @@ export function OpportunitiesView() {
             !["won", "lost"].includes(lead.stage)) &&
           (filters.view !== "new" || lead.stage === "new") &&
           (!filters.division || lead.division === filters.division) &&
-          (!filters.source || lead.source === filters.source) &&
+          (!filters.source.trim() || lead.source === filters.source.trim()) &&
           (!filters.stage || lead.stage === filters.stage) &&
           (!filters.qualification ||
             lead.qualification === filters.qualification) &&
@@ -213,7 +213,7 @@ export function OpportunitiesView() {
   const hasFilters =
     Boolean(query.trim()) ||
     Object.entries(filters).some(
-      ([key, value]) => !["view", "sort"].includes(key) && value,
+      ([key, value]) => !["view", "sort"].includes(key) && value.trim(),
     );
   const setFilter = (key: keyof typeof filters, value: string) =>
     setFilters({ ...filters, [key]: value });
@@ -372,7 +372,7 @@ export function OpportunitiesView() {
                 value={filters.source}
                 maxLength={300}
                 placeholder="All sources"
-                onChange={(e) => setFilter("source", e.target.value.trim())}
+                onChange={(e) => setFilter("source", e.target.value)}
               />
               <datalist id="crm-source-options">
                 {crm.sources.map((source) => (

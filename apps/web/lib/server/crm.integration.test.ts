@@ -591,6 +591,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(await names({ view: "new" })).toEqual(["new"]);
       expect(await names({ stage: "won" })).toEqual(["won"]);
       expect(await names({ owner: "unassigned" })).toHaveLength(5);
+      // owner_id is text (user ids are not necessarily UUIDs), so any owner value
+      // is a plain comparison: an unknown one matches nothing, it never errors.
+      expect(await names({ owner: "not-a-uuid" })).toEqual([]);
       // LIKE wildcards in the query are literal.
       expect(await names({ q: `${token}%` })).toEqual([]);
       expect(await names({ q: `${token}_` })).toEqual([]);
