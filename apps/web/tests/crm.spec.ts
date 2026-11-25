@@ -558,3 +558,54 @@ test("stale opportunity edits preserve the draft until an explicit reload", asyn
     source: "instagram",
   });
 });
+
+test("closed opportunities are found by server search and open on their own page", async ({
+  page,
+}, info) => {
+  await signIn(page);
+  const name = `Closed search ${info.project.name}-${randomUUID().slice(0, 8)}`;
+  const created = await page.request.post("/api/opportunities", {
+    headers,
+    data: {
+      name,
+      email: "closed-search@example.com",
+      division: "designer-pools",
+      details: "Fictional closed-lead fixture",
+    },
+  });
+  expect(created.ok()).toBe(true);
+  const lead = await created.json();
+  const won = await page.request.patch(`/api/opportunities/${lead.id}`, {
+    headers,
+    data: { version: lead.version, stage: "won" },
+  });
+  expect(won.ok()).toBe(true);
+  await page.goto("/opportunities");
+  const row = page.getByRole("listitem").filter({ hasText: name });
+  // The won lead is not part of the open pipeline the Active view shows.
+  await page.getByLabel("Search opportunities").fill(name);
+  await expect(row).toHaveCount(0);
+  // All opportunities searches the server, closed leads included.
+  const [search] = await Promise.all([
+    page.waitForRequest(
+      (r) =>
+        r.url().includes("/api/opportunities?") &&
+        new URL(r.url()).searchParams.get("q") === name,
+    ),
+    page
+      .getByRole("button", { name: "All opportunities", exact: true })
+      .click(),
+  ]);
+  expect(new URL(search.url()).searchParams.get("view")).toBe("all");
+  await expect(row).toHaveCount(1);
+  await expect(row.getByText("Won", { exact: true })).toBeVisible();
+  // Its page loads the lead directly, and a note added there shows at once.
+  await row.getByRole("link", { name }).click();
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+  await page.getByLabel("Add a note").fill("Closed-lead follow-up recorded");
+  await page.getByRole("button", { name: "Add note", exact: true }).click();
+  await expect(page.getByText("Note added.")).toBeVisible();
+  await expect(
+    page.getByText("Closed-lead follow-up recorded").first(),
+  ).toBeVisible();
+});
