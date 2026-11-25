@@ -1,4 +1,18 @@
-import { and, eq, desc, getTableColumns, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  getTableColumns,
+  ilike,
+  inArray,
+  isNull,
+  lt,
+  notInArray,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+import { z } from "zod";
 import * as s from "../../../../packages/database/src/schema";
 import { withDatabase, getDatabase, type Database } from "./db";
 import {
@@ -11,9 +25,19 @@ import { readJsonBody } from "./http";
 import { reportServerError } from "./observability";
 import { verifyTurnstile } from "./turnstile";
 import {
+  CLOSED_STAGES,
   CRM_ACTIVITIES_PER_LEAD,
   CRM_DETAIL_HISTORY_LIMIT,
   CRM_INQUIRIES_PER_LEAD,
+  CRM_SNAPSHOT_LEAD_LIMIT,
+  CRM_SOURCE_LIMIT,
+  SEARCH_QUERY_MAX,
+  OPPORTUNITY_PAGE_SIZE,
+  divisions,
+  opportunityViews,
+  qualifications,
+  stages,
+  type OpportunityPage,
   inquiryInput,
   leadInput,
   leadUpdateInput,
@@ -57,7 +81,8 @@ function publicInquiry(row: typeof s.inquiries.$inferSelect): Inquiry {
 // so the snapshot no longer reads a tenant's entire CRM history on every load.
 async function latestPerLead<
   T extends typeof s.leadActivities | typeof s.inquiries,
->(db: Database, table: T, tenantId: string, limit: number) {
+>(db: Database, table: T, tenantId: string, leadIds: string[], limit: number) {
+  if (!leadIds.length) return [] as T["$inferSelect"][];
   const recent = db
     .select()
     .from(table as typeof s.leadActivities)
@@ -77,7 +102,7 @@ async function latestPerLead<
     .select(fields)
     .from(s.leads)
     .innerJoinLateral(recent, sql`true`)
-    .where(eq(s.leads.tenantId, tenantId))
+    .where(and(eq(s.leads.tenantId, tenantId), inArray(s.leads.id, leadIds)))
     .orderBy(desc(recent.createdAt));
   return rows as unknown as T["$inferSelect"][];
 }
@@ -86,24 +111,201 @@ export async function getCrmSnapshot(
   context: Context,
 ): Promise<CrmSnapshot | null> {
   if (context.role === "member") return null;
-  const [leads, activities, inquiries] = await Promise.all([
-    db
-      .select()
-      .from(s.leads)
-      .where(eq(s.leads.tenantId, context.tenantId))
-      .orderBy(desc(s.leads.createdAt)),
+  // The open pipeline only: won and lost leads are browsed through the paginated
+  // search, so this stays bounded as closed history accumulates. When more open
+  // leads exist than the cap, the most urgent are kept, because Today's commercial
+  // priorities are computed from this list: follow-ups due or overdue, then
+  // upcoming consultations, then new leads, then the most recently active. The
+  // date windows extend a day either side of the priorities' seven-day window so
+  // they hold for every viewer's local date.
+  const open = await db
+    .select()
+    .from(s.leads)
+    .where(
+      and(
+        eq(s.leads.tenantId, context.tenantId),
+        notInArray(s.leads.stage, [...CLOSED_STAGES]),
+      ),
+    )
+    .orderBy(
+      desc(sql`coalesce(${s.leads.nextFollowUp} <= current_date + 8, false)`),
+      desc(
+        sql`coalesce(${s.leads.consultationDate} between current_date - 1 and current_date + 8, false)`,
+      ),
+      desc(sql`${s.leads.stage} = 'new'`),
+      desc(s.leads.updatedAt),
+      desc(s.leads.id),
+    )
+    .limit(CRM_SNAPSHOT_LEAD_LIMIT + 1);
+  const leads = open.slice(0, CRM_SNAPSHOT_LEAD_LIMIT);
+  const ids = leads.map((lead) => lead.id);
+  const [activities, inquiries, sources, [counts]] = await Promise.all([
     latestPerLead(
       db,
       s.leadActivities,
       context.tenantId,
+      ids,
       CRM_ACTIVITIES_PER_LEAD,
     ),
-    latestPerLead(db, s.inquiries, context.tenantId, CRM_INQUIRIES_PER_LEAD),
+    latestPerLead(
+      db,
+      s.inquiries,
+      context.tenantId,
+      ids,
+      CRM_INQUIRIES_PER_LEAD,
+    ),
+    // Every source any lead uses (open or closed), for the search filter. Served
+    // by the (tenant_id, source) index and bounded.
+    db
+      .selectDistinct({ source: s.leads.source })
+      .from(s.leads)
+      .where(eq(s.leads.tenantId, context.tenantId))
+      .orderBy(s.leads.source)
+      .limit(CRM_SOURCE_LIMIT + 1),
+    // Exact pipeline totals: the lead list above is capped, the metrics are not.
+    db
+      .select({
+        open: sql<number>`count(*)::int`,
+        new: sql<number>`(count(*) filter (where ${s.leads.stage} = 'new'))::int`,
+      })
+      .from(s.leads)
+      .where(
+        and(
+          eq(s.leads.tenantId, context.tenantId),
+          notInArray(s.leads.stage, [...CLOSED_STAGES]),
+        ),
+      ),
   ]);
   return {
     leads: leads.map(publicLead),
     activities: activities.map(publicActivity),
     inquiries: inquiries.map(publicInquiry),
+    truncated: open.length > CRM_SNAPSHOT_LEAD_LIMIT,
+    sources: sources.slice(0, CRM_SOURCE_LIMIT).map((row) => row.source),
+    sourcesTruncated: sources.length > CRM_SOURCE_LIMIT,
+    counts: { open: counts.open, new: counts.new },
+  };
+}
+
+const searchInput = z
+  .object({
+    view: z.enum(opportunityViews).default("all"),
+    q: z.string().trim().max(SEARCH_QUERY_MAX).optional(),
+    division: z.enum(divisions).optional(),
+    source: z.string().trim().min(1).max(300).optional(),
+    stage: z.enum(stages).optional(),
+    owner: z
+      .union([z.literal("unassigned"), z.string().min(1).max(200)])
+      .optional(),
+    qualification: z.enum(qualifications).optional(),
+    cursor: z.string().max(200).optional(),
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .default(OPPORTUNITY_PAGE_SIZE),
+  })
+  .strict();
+// Keyset cursor: the last lead's creation time and id, so pages stay stable while
+// new leads arrive. It is opaque to clients. The time is PostgreSQL's own text of
+// created_at at full microsecond precision (a JavaScript Date keeps milliseconds,
+// and rounding would skip leads created within the same millisecond).
+const cursorTime = sql<string>`to_char(${s.leads.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+const CURSOR_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+function encodeCursor(at: string, id: string) {
+  return Buffer.from(JSON.stringify([at, id])).toString("base64url");
+}
+function decodeCursor(cursor: string) {
+  try {
+    const [at, id] = JSON.parse(
+      Buffer.from(cursor, "base64url").toString("utf8"),
+    ) as [unknown, unknown];
+    if (
+      typeof at === "string" &&
+      CURSOR_TIME.test(at) &&
+      // A real calendar time: Date normalizes impossible dates (February 31
+      // becomes March 3), so require an exact round trip to the second.
+      // Cursors only ever come from stored created_at values, all after 1970;
+      // this also rules out years PostgreSQL cannot represent (such as 0000).
+      Date.parse(at) >= 0 &&
+      new Date(at).toISOString().slice(0, 19) === at.slice(0, 19) &&
+      typeof id === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+    )
+      return { at, id };
+  } catch {
+    // fall through to the 400 below
+  }
+  throw new OperationError(400, "Invalid page cursor");
+}
+const likeEscape = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+// Server-side search over every lead in the tenant (open and closed), newest first,
+// one bounded page at a time.
+export async function searchOpportunities(
+  db: Database,
+  context: Context,
+  params: URLSearchParams,
+): Promise<OpportunityPage> {
+  allowed(context);
+  const parsed = searchInput.safeParse(
+    Object.fromEntries(
+      [...params.entries()].filter(([, value]) => value !== ""),
+    ),
+  );
+  if (!parsed.success)
+    throw new OperationError(400, "Invalid opportunity search");
+  const f = parsed.data;
+  const where: SQL[] = [eq(s.leads.tenantId, context.tenantId)];
+  if (f.view === "active")
+    where.push(notInArray(s.leads.stage, [...CLOSED_STAGES]));
+  if (f.view === "closed")
+    where.push(inArray(s.leads.stage, [...CLOSED_STAGES]));
+  if (f.view === "new") where.push(eq(s.leads.stage, "new"));
+  if (f.division) where.push(eq(s.leads.division, f.division));
+  if (f.source) where.push(eq(s.leads.source, f.source));
+  if (f.stage) where.push(eq(s.leads.stage, f.stage));
+  if (f.qualification) where.push(eq(s.leads.qualification, f.qualification));
+  if (f.owner)
+    where.push(
+      f.owner === "unassigned"
+        ? isNull(s.leads.ownerId)
+        : eq(s.leads.ownerId, f.owner),
+    );
+  if (f.q) {
+    const pattern = `%${likeEscape(f.q)}%`;
+    where.push(
+      or(
+        ilike(s.leads.name, pattern),
+        ilike(s.leads.email, pattern),
+        ilike(s.leads.phone, pattern),
+        ilike(s.leads.serviceInterest, pattern),
+        ilike(s.leads.details, pattern),
+      )!,
+    );
+  }
+  if (f.cursor) {
+    const { at, id } = decodeCursor(f.cursor);
+    where.push(
+      or(
+        sql`${s.leads.createdAt} < ${at}::timestamptz`,
+        and(sql`${s.leads.createdAt} = ${at}::timestamptz`, lt(s.leads.id, id)),
+      )!,
+    );
+  }
+  const rows = await db
+    .select({ lead: s.leads, cursorAt: cursorTime })
+    .from(s.leads)
+    .where(and(...where))
+    .orderBy(desc(s.leads.createdAt), desc(s.leads.id))
+    .limit(f.limit + 1);
+  const page = rows.slice(0, f.limit);
+  const last = page[page.length - 1];
+  return {
+    leads: page.map((row) => publicLead(row.lead)),
+    nextCursor:
+      rows.length > f.limit ? encodeCursor(last.cursorAt, last.lead.id) : null,
   };
 }
 // One opportunity and its latest history, without loading the tenant snapshot.
@@ -364,7 +566,11 @@ export function handleCrm(request: Request, id?: string) {
         return Response.json(
           id
             ? await getOpportunity(db, context, id)
-            : (await getCrmSnapshot(db, context))!,
+            : await searchOpportunities(
+                db,
+                context,
+                new URL(request.url).searchParams,
+              ),
           { headers: { "Cache-Control": "private, no-store" } },
         );
       return Response.json(

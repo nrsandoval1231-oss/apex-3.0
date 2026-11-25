@@ -22,7 +22,12 @@ import {
 } from "../lib/crm";
 import { useTodayKey } from "./use-local-today";
 import { readJsonBody } from "../lib/read-json";
-import type { CrmSnapshot } from "../lib/crm";
+import {
+  CRM_SNAPSHOT_LEAD_LIMIT,
+  SEARCH_QUERY_MAX,
+  type CrmSnapshot,
+  type OpportunityPage,
+} from "../lib/crm";
 import "./opportunities.css";
 
 const label = (value: string) =>
@@ -66,6 +71,67 @@ export function OpportunitiesView() {
     sort: "followup",
   });
   const [creating, setCreating] = useState(false);
+  // "All opportunities" (including won and lost) is searched on the server, one
+  // page at a time; the Active and New views filter the open-pipeline snapshot.
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const searchParams =
+    filters.view === "all"
+      ? new URLSearchParams(
+          Object.entries({
+            view: "all",
+            q: debouncedQuery,
+            division: filters.division,
+            source: filters.source.trim(),
+            stage: filters.stage,
+            owner: filters.owner,
+            qualification: filters.qualification,
+          }).filter(([, value]) => value),
+        ).toString()
+      : null;
+  const [remote, setRemote] = useState<
+    (OpportunityPage & { params: string; failed?: boolean }) | null
+  >(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (searchParams === null) return;
+    let cancelled = false;
+    fetch(`/api/opportunities?${searchParams}`, { cache: "no-store" })
+      .then(async (response) => {
+        const body = await readJsonBody(response);
+        if (cancelled) return;
+        setRemote(
+          response.ok && Array.isArray(body?.leads)
+            ? {
+                params: searchParams,
+                leads: body.leads,
+                nextCursor: body.nextCursor ?? null,
+              }
+            : {
+                params: searchParams,
+                leads: [],
+                nextCursor: null,
+                failed: true,
+              },
+        );
+      })
+      .catch(() => {
+        if (!cancelled)
+          setRemote({
+            params: searchParams,
+            leads: [],
+            nextCursor: null,
+            failed: true,
+          });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, retry]);
   if (!data) return null;
   if (data.role === "member") return <AccessDenied />;
   const crm = data.crm;
@@ -80,32 +146,74 @@ export function OpportunitiesView() {
     );
   const leads = crm.leads;
   const active = leads.filter((lead) => !["won", "lost"].includes(lead.stage));
-  const records = leads
-    .filter(
-      (lead) =>
-        (filters.view !== "active" || !["won", "lost"].includes(lead.stage)) &&
-        (filters.view !== "new" || lead.stage === "new") &&
-        (!filters.division || lead.division === filters.division) &&
-        (!filters.source || lead.source === filters.source) &&
-        (!filters.stage || lead.stage === filters.stage) &&
-        (!filters.qualification ||
-          lead.qualification === filters.qualification) &&
-        (!filters.owner ||
-          (filters.owner === "unassigned"
-            ? !lead.ownerId
-            : lead.ownerId === filters.owner)) &&
-        `${lead.name} ${lead.email} ${lead.phone} ${lead.serviceInterest} ${lead.details}`
-          .toLowerCase()
-          .includes(query.toLowerCase()),
-    )
-    .sort((a, b) =>
-      filters.sort === "name"
-        ? a.name.localeCompare(b.name)
-        : filters.sort === "newest"
-          ? b.createdAt.localeCompare(a.createdAt)
-          : (a.nextFollowUp || "9999").localeCompare(
-              b.nextFollowUp || "9999",
-            ) || b.createdAt.localeCompare(a.createdAt),
+  const serverView = filters.view === "all";
+  const page = remote && remote.params === searchParams ? remote : null;
+  async function loadMore() {
+    if (!page?.nextCursor || searchParams === null) return;
+    setLoadingMore(true);
+    try {
+      const response = await fetch(
+        `/api/opportunities?${searchParams}&cursor=${encodeURIComponent(page.nextCursor)}`,
+        { cache: "no-store" },
+      );
+      const body = await readJsonBody(response);
+      if (!response.ok || !Array.isArray(body?.leads))
+        throw new Error(body?.error || "Unable to load more opportunities.");
+      setRemote((current) =>
+        current && current.params === page.params
+          ? {
+              ...current,
+              leads: [...current.leads, ...body.leads],
+              nextCursor: body.nextCursor ?? null,
+            }
+          : current,
+      );
+    } catch {
+      setRemote((current) =>
+        current && current.params === page.params
+          ? { ...current, failed: true }
+          : current,
+      );
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+  const filtered = serverView
+    ? (page?.leads ?? [])
+    : leads.filter(
+        (lead) =>
+          (filters.view !== "active" ||
+            !["won", "lost"].includes(lead.stage)) &&
+          (filters.view !== "new" || lead.stage === "new") &&
+          (!filters.division || lead.division === filters.division) &&
+          (!filters.source.trim() || lead.source === filters.source.trim()) &&
+          (!filters.stage || lead.stage === filters.stage) &&
+          (!filters.qualification ||
+            lead.qualification === filters.qualification) &&
+          (!filters.owner ||
+            (filters.owner === "unassigned"
+              ? !lead.ownerId
+              : lead.ownerId === filters.owner)) &&
+          `${lead.name} ${lead.email} ${lead.phone} ${lead.serviceInterest} ${lead.details}`
+            .toLowerCase()
+            .includes(query.toLowerCase()),
+      );
+  // Server pages arrive newest first; the snapshot views sort locally.
+  const records = serverView
+    ? filtered
+    : [...filtered].sort((a, b) =>
+        filters.sort === "name"
+          ? a.name.localeCompare(b.name)
+          : filters.sort === "newest"
+            ? b.createdAt.localeCompare(a.createdAt)
+            : (a.nextFollowUp || "9999").localeCompare(
+                b.nextFollowUp || "9999",
+              ) || b.createdAt.localeCompare(a.createdAt),
+      );
+  const hasFilters =
+    Boolean(query.trim()) ||
+    Object.entries(filters).some(
+      ([key, value]) => !["view", "sort"].includes(key) && value.trim(),
     );
   const setFilter = (key: keyof typeof filters, value: string) =>
     setFilters({ ...filters, [key]: value });
@@ -122,11 +230,11 @@ export function OpportunitiesView() {
       <div className="crm-metrics">
         <div>
           <span>Active opportunities</span>
-          <strong>{active.length}</strong>
+          <strong>{crm.counts.open}</strong>
         </div>
         <div>
           <span>New inquiries</span>
-          <strong>{leads.filter((l) => l.stage === "new").length}</strong>
+          <strong>{crm.counts.new}</strong>
         </div>
         <div>
           <span>Follow-up due</span>
@@ -136,6 +244,9 @@ export function OpportunitiesView() {
                 .length
             }
           </strong>
+          {crm.truncated && (
+            <small>Among the {CRM_SNAPSHOT_LEAD_LIMIT} most urgent</small>
+          )}
         </div>
         <div>
           <span>Consultations scheduled</span>
@@ -146,13 +257,20 @@ export function OpportunitiesView() {
               ).length
             }
           </strong>
+          {crm.truncated && (
+            <small>Among the {CRM_SNAPSHOT_LEAD_LIMIT} most urgent</small>
+          )}
         </div>
       </div>
       {creating && (
         <section className="panel crm-section">
           <h2>New opportunity</h2>
           <p>Capture the contact and what they have in mind.</p>
-          <LeadForm onClose={() => setCreating(false)} />
+          <LeadForm
+            onClose={() => setCreating(false)}
+            // A new lead belongs in the server-searched All opportunities list too.
+            onSaved={() => setRetry((n) => n + 1)}
+          />
         </section>
       )}
       <section className="panel crm-list-panel">
@@ -173,9 +291,14 @@ export function OpportunitiesView() {
               </button>
             ))}
           </div>
-          <span className="crm-result-count">
-            {records.length}{" "}
-            {records.length === 1 ? "opportunity" : "opportunities"}
+          <span className="crm-result-count" role="status">
+            {serverView && !page
+              ? "Loading…"
+              : `${records.length}${serverView && page?.nextCursor ? "+" : ""} ${
+                  records.length === 1 && !page?.nextCursor
+                    ? "opportunity"
+                    : "opportunities"
+                }`}
           </span>
         </div>
         <div className="operation-filters crm-filters">
@@ -185,6 +308,7 @@ export function OpportunitiesView() {
               <Search size={16} />
               <input
                 type="search"
+                maxLength={SEARCH_QUERY_MAX}
                 placeholder="Name, contact, or service…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -242,20 +366,41 @@ export function OpportunitiesView() {
               <Options values={qualifications} />
             </select>
           </label>
-          <label>
-            Source
-            <select
-              value={filters.source}
-              onChange={(e) => setFilter("source", e.target.value)}
-            >
-              <option value="">All sources</option>
-              <Options values={[...new Set(leads.map((l) => l.source))]} />
-            </select>
-          </label>
+          {crm.sourcesTruncated ? (
+            // More sources exist than the list carries: accept any source, with
+            // the known ones as suggestions.
+            <label>
+              Source
+              <input
+                list="crm-source-options"
+                value={filters.source}
+                maxLength={300}
+                placeholder="All sources"
+                onChange={(e) => setFilter("source", e.target.value)}
+              />
+              <datalist id="crm-source-options">
+                {crm.sources.map((source) => (
+                  <option key={source} value={source} />
+                ))}
+              </datalist>
+            </label>
+          ) : (
+            <label>
+              Source
+              <select
+                value={filters.source}
+                onChange={(e) => setFilter("source", e.target.value)}
+              >
+                <option value="">All sources</option>
+                <Options values={crm.sources} />
+              </select>
+            </label>
+          )}
           <label>
             Sort by
             <select
-              value={filters.sort}
+              value={serverView ? "newest" : filters.sort}
+              disabled={serverView}
               onChange={(e) => setFilter("sort", e.target.value)}
             >
               <option value="followup">Next follow-up</option>
@@ -264,6 +409,13 @@ export function OpportunitiesView() {
             </select>
           </label>
         </div>
+        {crm.truncated && !serverView && (
+          <p className="operation-hint" role="note">
+            Only the {CRM_SNAPSHOT_LEAD_LIMIT} most urgent open opportunities
+            are shown here (due follow-ups, upcoming consultations and new leads
+            first). Use All opportunities to search every lead.
+          </p>
+        )}
         <div className="crm-table" role="list" aria-label="Opportunities">
           {records.map((lead) => (
             <article className="crm-lead-row" role="listitem" key={lead.id}>
@@ -318,21 +470,45 @@ export function OpportunitiesView() {
             </article>
           ))}
         </div>
-        {!records.length && (
+        {serverView && page?.nextCursor && !page.failed && (
+          <div className="crm-load-more">
+            <Button disabled={loadingMore} onClick={() => void loadMore()}>
+              {loadingMore ? "Loading…" : "Load more opportunities"}
+            </Button>
+          </div>
+        )}
+        {serverView && page?.failed && (
           <EmptyState
-            kind={leads.length ? "search" : "empty"}
+            kind="error"
+            title="Opportunities unavailable"
+            description="The opportunity list could not be loaded. Retry to reconnect."
+            action={
+              <Button
+                onClick={() => {
+                  setRemote(null);
+                  setRetry((n) => n + 1);
+                }}
+              >
+                Retry
+              </Button>
+            }
+          />
+        )}
+        {!records.length && !(serverView && (!page || page.failed)) && (
+          <EmptyState
+            kind={(serverView ? hasFilters : leads.length) ? "search" : "empty"}
             title={
-              leads.length
+              (serverView ? hasFilters : leads.length)
                 ? "No matching opportunities"
                 : "Your next opportunity starts here"
             }
             description={
-              leads.length
+              (serverView ? hasFilters : leads.length)
                 ? "Adjust your search or filters to see more leads."
                 : "Website inquiries will appear here. You can also add an opportunity manually."
             }
             action={
-              leads.length ? (
+              (serverView ? hasFilters : leads.length) ? (
                 <Button
                   onClick={() => {
                     setQuery("");
@@ -383,7 +559,15 @@ function leadDefaults(lead?: Lead): LeadFormValues {
     consultationDate: lead?.consultationDate ?? "",
   };
 }
-function LeadForm({ lead, onClose }: { lead?: Lead; onClose?: () => void }) {
+function LeadForm({
+  lead,
+  onClose,
+  onSaved,
+}: {
+  lead?: Lead;
+  onClose?: () => void;
+  onSaved?: () => void;
+}) {
   const { data, mutate } = useOperations();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
@@ -466,6 +650,7 @@ function LeadForm({ lead, onClose }: { lead?: Lead; onClose?: () => void }) {
         reset(leadDefaults(updated));
       } else reset(leadDefaults());
       setMessage(lead ? "Changes saved." : "Opportunity created.");
+      onSaved?.();
       onClose?.();
     } catch (error) {
       setSaveFailed(true);
@@ -627,16 +812,23 @@ export function OpportunityDetail({ id }: { id: string }) {
   const { data, mutate } = useOperations();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
-  // The workspace snapshot carries only the latest entries per lead; the detail
-  // endpoint returns this lead's longer history. The snapshot key changes
-  // whenever the snapshot's copy of the lead or its newest entries change (edits,
-  // notes, new inquiries), which triggers a refetch. Loaded history is tagged
-  // with the key it was fetched for and is shown only while that key is current,
-  // so a pending, failed or stale request never hides newer snapshot entries or
-  // shows another lead's history.
+  // The workspace snapshot carries only open leads and their latest entries; the
+  // detail endpoint returns the lead itself and its longer history, so closed (won
+  // or lost) leads and leads beyond the snapshot cap still open here. For a lead in
+  // the snapshot the key changes whenever its copy of the lead or its newest
+  // entries change (edits, notes, new inquiries); for one outside it, after every
+  // change made on this page. Loaded data is tagged with the key it was fetched
+  // for and is used only while that key is current, so a pending, failed or stale
+  // request never hides newer snapshot entries or shows another lead's history.
   const [history, setHistory] = useState<
-    (Pick<CrmSnapshot, "activities" | "inquiries"> & { key: string }) | null
+    | (Pick<CrmSnapshot, "activities" | "inquiries"> & {
+        key: string;
+        lead: Lead;
+      })
+    | { key: string; status: number }
+    | null
   >(null);
+  const [changes, setChanges] = useState(0);
   const snapshotLead = data?.crm?.leads.find((l) => l.id === id);
   const snapshotActivities =
     data?.crm?.activities.filter((a) => a.leadId === id) ?? [];
@@ -648,16 +840,18 @@ export function OpportunityDetail({ id }: { id: string }) {
         !newest || entry.createdAt > newest.createdAt ? entry : newest,
       null,
     )?.id ?? "";
-  const historyKey = snapshotLead
-    ? [
-        id,
-        snapshotLead.version,
-        snapshotActivities.length,
-        newestId(snapshotActivities),
-        snapshotInquiries.length,
-        newestId(snapshotInquiries),
-      ].join("|")
-    : null;
+  const historyKey = !data?.crm
+    ? null
+    : snapshotLead
+      ? [
+          id,
+          snapshotLead.version,
+          snapshotActivities.length,
+          newestId(snapshotActivities),
+          snapshotInquiries.length,
+          newestId(snapshotInquiries),
+        ].join("|")
+      : `${id}|detail|${changes}`;
   useEffect(() => {
     if (!historyKey) return;
     let cancelled = false;
@@ -666,33 +860,64 @@ export function OpportunityDetail({ id }: { id: string }) {
     })
       .then(async (response) => {
         const body = await readJsonBody(response);
-        if (!cancelled && response.ok && body?.activities && body?.inquiries)
+        if (cancelled) return;
+        if (response.ok && body?.lead && body?.activities && body?.inquiries)
           setHistory({
             key: historyKey,
+            lead: body.lead,
             activities: body.activities,
             inquiries: body.inquiries,
           });
+        else setHistory({ key: historyKey, status: response.status });
       })
       // The snapshot entries stay visible if the detail request fails.
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) setHistory({ key: historyKey, status: 0 });
+      });
     return () => {
       cancelled = true;
     };
   }, [id, historyKey]);
+  const refreshDetail = () => setChanges((n) => n + 1);
   if (!data) return null;
   if (data.role === "member") return <AccessDenied />;
-  const lead = snapshotLead;
-  if (!lead)
+  if (!data.crm)
     return (
+      <EmptyState
+        kind="error"
+        title="Opportunities unavailable"
+        description="Lead data could not be loaded. Retry to reconnect."
+        action={<Link href="/opportunities">Back to opportunities</Link>}
+      />
+    );
+  const loaded =
+    history && history.key === historyKey && "lead" in history ? history : null;
+  const failed =
+    history && history.key === historyKey && "status" in history
+      ? history.status
+      : null;
+  const lead = snapshotLead ?? loaded?.lead;
+  if (!lead)
+    return failed === null ? (
+      <p className="operation-hint" role="status">
+        Loading opportunity…
+      </p>
+    ) : failed === 404 ? (
       <EmptyState
         title="Opportunity not found"
         description="This lead may be unavailable or you may not have access."
         action={<Link href="/opportunities">Back to opportunities</Link>}
       />
+    ) : (
+      <EmptyState
+        kind="error"
+        title="Opportunity unavailable"
+        description="This opportunity could not be loaded. Retry to reconnect."
+        action={<Button onClick={refreshDetail}>Retry</Button>}
+      />
     );
-  const current = history && history.key === historyKey ? history : null;
-  const activities = current?.activities ?? snapshotActivities;
-  const inquiries = current?.inquiries ?? snapshotInquiries;
+  const activities = loaded?.activities ?? snapshotActivities;
+  const inquiries = loaded?.inquiries ?? snapshotInquiries;
   async function addNote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!lead) return;
@@ -706,6 +931,7 @@ export function OpportunityDetail({ id }: { id: string }) {
       });
       form.reset();
       setMessage("Note added.");
+      refreshDetail();
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "Unable to add note.",
@@ -748,7 +974,7 @@ export function OpportunityDetail({ id }: { id: string }) {
         <section className="panel crm-section">
           <h2>Opportunity details</h2>
           <p>Keep contact information and the next step up to date.</p>
-          <LeadForm key={lead.id} lead={lead} />
+          <LeadForm key={lead.id} lead={lead} onSaved={refreshDetail} />
         </section>
         <div>
           <section className="panel crm-section">

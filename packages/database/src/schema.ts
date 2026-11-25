@@ -365,6 +365,8 @@ export const leads = pgTable(
     ),
     index("lead_follow_up").on(t.tenantId, t.nextFollowUp),
     index("lead_recent").on(t.tenantId, t.createdAt),
+    // Distinct lead sources per workspace for the opportunity search filter.
+    index("lead_source").on(t.tenantId, t.source),
   ],
 );
 export const inquiries = pgTable(

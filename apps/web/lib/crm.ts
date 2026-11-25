@@ -103,6 +103,27 @@ export type Lead = z.infer<typeof leadInput> & {
 export const CRM_ACTIVITIES_PER_LEAD = 25;
 export const CRM_INQUIRIES_PER_LEAD = 25;
 export const CRM_DETAIL_HISTORY_LIMIT = 100;
+// Won and lost leads accumulate forever, so the workspace snapshot carries only the
+// open pipeline (every other stage), capped as a safety bound. Closed and older leads
+// are browsed through the paginated opportunity search.
+export const CLOSED_STAGES = ["won", "lost"] as const;
+export const CRM_SNAPSHOT_LEAD_LIMIT = 500;
+export const OPPORTUNITY_PAGE_SIZE = 50;
+export const SEARCH_QUERY_MAX = 200;
+export const CRM_SOURCE_LIMIT = 200;
+export const opportunityViews = ["all", "active", "new", "closed"] as const;
+export type OpportunitySearch = {
+  view?: (typeof opportunityViews)[number];
+  q?: string;
+  division?: string;
+  source?: string;
+  stage?: string;
+  owner?: string;
+  qualification?: string;
+  cursor?: string;
+  limit?: number;
+};
+export type OpportunityPage = { leads: Lead[]; nextCursor: string | null };
 export type Inquiry = {
   id: string;
   leadId: string;
@@ -120,7 +141,17 @@ export type LeadActivity = {
   createdAt: string;
 };
 export type CrmSnapshot = {
+  // Open leads only (not won or lost). Past the cap, the most urgent are kept:
+  // due follow-ups, upcoming consultations and new leads first.
   leads: Lead[];
   activities: LeadActivity[];
   inquiries: Inquiry[];
+  // True when more than CRM_SNAPSHOT_LEAD_LIMIT open leads exist; the least urgent are omitted.
+  truncated: boolean;
+  // Lead sources in the workspace (open and closed leads), for filtering; capped
+  // at CRM_SOURCE_LIMIT, with sourcesTruncated set when more exist.
+  sources: string[];
+  sourcesTruncated: boolean;
+  // Exact open-pipeline totals, independent of the lead cap.
+  counts: { open: number; new: number };
 };
