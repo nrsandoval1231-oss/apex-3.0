@@ -599,8 +599,28 @@ test("closed opportunities are found by server search and open on their own page
   expect(new URL(search.url()).searchParams.get("view")).toBe("all");
   await expect(row).toHaveCount(1);
   await expect(row.getByText("Won", { exact: true })).toBeVisible();
+  // A lead created while All opportunities is open appears without changing
+  // any filter (its name contains the current search term).
+  const added = `${name} follow-up`;
+  await page
+    .getByRole("button", { name: "Add opportunity", exact: true })
+    .click();
+  const form = page
+    .locator(".crm-section")
+    .filter({ hasText: "New opportunity" });
+  await form.getByLabel("Name", { exact: true }).fill(added);
+  await form
+    .getByLabel("Email", { exact: true })
+    .fill("closed-follow-up@example.com");
+  await form.getByLabel("Inquiry details").fill("Fictional follow-up fixture");
+  await form
+    .getByRole("button", { name: "Create opportunity", exact: true })
+    .click();
+  await expect(
+    page.getByRole("listitem").filter({ hasText: added }),
+  ).toHaveCount(1);
   // Its page loads the lead directly, and a note added there shows at once.
-  await row.getByRole("link", { name }).click();
+  await page.getByRole("link", { name, exact: true }).click();
   await expect(page.getByRole("heading", { name })).toBeVisible();
   await page.getByLabel("Add a note").fill("Closed-lead follow-up recorded");
   await page.getByRole("button", { name: "Add note", exact: true }).click();

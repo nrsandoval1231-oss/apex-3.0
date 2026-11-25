@@ -617,6 +617,13 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await expect(search({ cursor: impossible })).rejects.toMatchObject({
         status: 400,
       });
+      // So is a year PostgreSQL cannot represent (year 0000).
+      const yearZero = Buffer.from(
+        JSON.stringify(["0000-01-01T00:00:00.000000Z", crypto.randomUUID()]),
+      ).toString("base64url");
+      await expect(search({ cursor: yearZero })).rejects.toMatchObject({
+        status: 400,
+      });
       expect(await names({ source: `${token}-referral` })).toEqual(["won"]);
       await expect(search({ view: "everything" })).rejects.toMatchObject({
         status: 400,

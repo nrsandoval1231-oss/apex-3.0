@@ -266,7 +266,11 @@ export function OpportunitiesView() {
         <section className="panel crm-section">
           <h2>New opportunity</h2>
           <p>Capture the contact and what they have in mind.</p>
-          <LeadForm onClose={() => setCreating(false)} />
+          <LeadForm
+            onClose={() => setCreating(false)}
+            // A new lead belongs in the server-searched All opportunities list too.
+            onSaved={() => setRetry((n) => n + 1)}
+          />
         </section>
       )}
       <section className="panel crm-list-panel">
