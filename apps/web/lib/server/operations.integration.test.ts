@@ -16,6 +16,7 @@ describe.skipIf(!enabled)(
       otherTenant = crypto.randomUUID(),
       userId = crypto.randomUUID(),
       otherUser = crypto.randomUUID(),
+      memberUser = crypto.randomUUID(),
       customerId = crypto.randomUUID(),
       otherCustomer = crypto.randomUUID();
     let ctx: Context;
@@ -34,9 +35,11 @@ describe.skipIf(!enabled)(
       await db.insert(s.user).values([
         { id: userId, name: "Test A", email: `${userId}@example.test` },
         { id: otherUser, name: "Test B", email: `${otherUser}@example.test` },
+        { id: memberUser, name: "Test M", email: `${memberUser}@example.test` },
       ]);
       await db.insert(s.memberships).values([
         { tenantId, userId, role: "admin" },
+        { tenantId, userId: memberUser, role: "member" },
         { tenantId: otherTenant, userId: otherUser, role: "admin" },
       ]);
       await db.insert(s.customers).values([
@@ -77,7 +80,7 @@ describe.skipIf(!enabled)(
         .where(sql`${s.memberships.tenantId} in (${tenantId},${otherTenant})`);
       await db
         .delete(s.user)
-        .where(sql`${s.user.id} in (${userId},${otherUser})`);
+        .where(sql`${s.user.id} in (${userId},${otherUser},${memberUser})`);
       await db
         .delete(s.tenants)
         .where(sql`${s.tenants.id} in (${tenantId},${otherTenant})`);
@@ -96,7 +99,9 @@ describe.skipIf(!enabled)(
       expect(response.status).toBe(200);
       const result = await response.json();
       expect(result.currentUser.id).toBe(userId);
-      expect(result.users.map((u: { id: string }) => u.id)).toEqual([userId]);
+      expect(result.users.map((u: { id: string }) => u.id).sort()).toEqual(
+        [userId, memberUser].sort(),
+      );
       const badCookie = await handle(
         new Request("http://localhost:3100/api/operations", {
           headers: { cookie: "better-auth.session_token=forged" },
@@ -247,6 +252,134 @@ describe.skipIf(!enabled)(
       expect(
         (await getSnapshot(db, ctx)).projects.some((p) => p.name === name),
       ).toBe(false);
+    });
+    it("gives members only the customers linked to this tenant's projects", async () => {
+      const member: Context = { tenantId, userId: memberUser, role: "member" };
+      const unlinked = crypto.randomUUID();
+      await db
+        .insert(s.customers)
+        .values({ id: unlinked, tenantId, name: "Unlinked CRM customer" });
+      const linkedProject = (
+        await mutate(db, ctx, "projects", {
+          name: `Linked ${crypto.randomUUID()}`,
+          customerId,
+        })
+      ).id;
+      // A second project for the same customer must not duplicate it.
+      await mutate(db, ctx, "projects", {
+        name: `Linked again ${crypto.randomUUID()}`,
+        customerId,
+      });
+      const memberView = await getSnapshot(db, member);
+      expect(memberView.crm).toBeNull();
+      expect(memberView.customers).toEqual([
+        { id: customerId, name: "Test customer" },
+      ]);
+      expect(memberView.projects.some((p) => p.id === linkedProject)).toBe(
+        true,
+      );
+      // Managers and administrators keep the full tenant customer list.
+      const adminIds = (await getSnapshot(db, ctx)).customers.map((c) => c.id);
+      expect(adminIds).toEqual(expect.arrayContaining([customerId, unlinked]));
+      expect(adminIds).not.toContain(otherCustomer);
+    });
+    it("refuses an update whose expected state is stale (409) and applies a current one", async () => {
+      const id = (
+        await mutate(db, ctx, "tasks", { projectId, title: "Toggle me" })
+      ).id;
+      const member: Context = { tenantId, userId: memberUser, role: "member" };
+      await mutate(
+        db,
+        member,
+        "tasks",
+        { status: "complete", expected: { status: "open" } },
+        id,
+      );
+      // A second tab still showing "open" tries to complete it again (a no-op) or a
+      // stale client tries to reopen based on an old view: both are refused.
+      await expect(
+        mutate(
+          db,
+          member,
+          "tasks",
+          { status: "complete", expected: { status: "open" } },
+          id,
+        ),
+      ).rejects.toMatchObject({ status: 409 });
+      const [row] = await db.select().from(s.tasks).where(eq(s.tasks.id, id));
+      expect(row.status).toBe("complete");
+      await mutate(
+        db,
+        member,
+        "tasks",
+        { status: "open", expected: { status: "complete" } },
+        id,
+      );
+      await expect(
+        mutate(db, ctx, "tasks", { status: "open", expected: { nope: 1 } }, id),
+      ).rejects.toMatchObject({ status: 400 });
+      await expect(
+        mutate(db, ctx, "tasks", { status: "open", expected: [] }, id),
+      ).rejects.toMatchObject({ status: 400 });
+      await expect(
+        mutate(db, ctx, "tasks", {
+          projectId,
+          title: "New",
+          expected: { status: "open" },
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+      // Without a precondition the existing behavior is unchanged.
+      await mutate(db, ctx, "tasks", { status: "complete" }, id);
+    });
+    it("bounds the request body while streaming, even without a Content-Length", async () => {
+      let pulled = 0;
+      const chunk = new TextEncoder().encode(`"${"x".repeat(8190)}",`);
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          pulled++;
+          if (pulled > 100) controller.close();
+          else controller.enqueue(chunk);
+        },
+      });
+      const response = await handle(
+        new Request("http://localhost:3100/api/projects", {
+          method: "POST",
+          headers: {
+            cookie: sessionCookie,
+            origin: "http://localhost:3100",
+            "content-type": "application/json",
+          },
+          body: stream,
+          duplex: "half",
+        } as RequestInit),
+        "projects",
+      );
+      expect(response.status).toBe(413);
+      // Reading stopped shortly after the 32 KB limit, not at the end of the stream.
+      expect(pulled).toBeLessThan(10);
+      const declared = await handle(
+        new Request("http://localhost:3100/api/projects", {
+          method: "POST",
+          headers: {
+            cookie: sessionCookie,
+            origin: "http://localhost:3100",
+            "content-type": "application/json",
+            "content-length": "40000",
+          },
+          body: "{}",
+        }),
+        "projects",
+      );
+      expect(declared.status).toBe(413);
+      const invalid = await handle(
+        new Request("http://localhost:3100/api/projects", {
+          method: "POST",
+          headers: { cookie: sessionCookie, origin: "http://localhost:3100" },
+          body: "{",
+        }),
+        "projects",
+      );
+      expect(invalid.status).toBe(400);
     });
     it("enforces cross-tenant foreign keys at the database boundary", async () => {
       await expect(

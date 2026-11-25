@@ -71,6 +71,13 @@
       "when": 1795452231424,
       "tag": "0009_automation_receipt_retention",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795608367657,
+      "tag": "0010_crm_redaction_and_timeline_indexes",
+      "breakpoints": true
     }
   ]
 }
