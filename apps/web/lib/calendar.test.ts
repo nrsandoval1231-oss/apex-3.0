@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { demoToday, events } from "./demo";
 import {
   eventsForDate,
   formatCalendarDate,
@@ -10,7 +9,34 @@ import {
   resolveInitialDate,
   shiftCalendarDate,
   startOfWeek,
+  type CalendarEvent,
 } from "./calendar";
+
+// Fictional calendar fixture; the day under test holds events out of time order.
+const demoToday = "2026-11-05";
+const fixtureEvent = (
+  id: string,
+  date: string,
+  time: string,
+  kind: CalendarEvent["kind"],
+  recordId: string,
+): CalendarEvent => ({
+  id,
+  title: `Fixture ${id}`,
+  date,
+  time,
+  kind,
+  recordId,
+  description: "Fictional calendar fixture.",
+});
+const events: CalendarEvent[] = [
+  fixtureEvent("ev-op-001", demoToday, "10:00", "follow-up", "op-001"),
+  fixtureEvent("ev-task-001", demoToday, "08:30", "task", "task-001"),
+  fixtureEvent("ev-pr-003", demoToday, "09:00", "milestone", "pr-003"),
+  fixtureEvent("ev-pr-001", "2026-11-06", "09:00", "milestone", "pr-001"),
+  fixtureEvent("ev-op-002", "2026-11-06", "10:00", "follow-up", "op-002"),
+  fixtureEvent("ev-review", "2026-12-15", "13:30", "milestone", "pr-002"),
+];
 
 describe("calendar date helpers", () => {
   it("keeps date-only strings on their stated local calendar day", () => {
@@ -70,10 +96,12 @@ describe("calendar date helpers", () => {
 
   it("shows only events on the selected date in time order with routes to their records", () => {
     const selected = eventsForDate(events, parseCalendarDate(demoToday));
-    expect(selected.map((event) => event.time)).toEqual(
-      [...selected.map((event) => event.time)].sort(),
-    );
-    expect(selected.length).toBeGreaterThan(0);
+    expect(selected.map((event) => event.time)).toEqual([
+      "08:30",
+      "09:00",
+      "10:00",
+    ]);
+    expect(getRecordHref(selected[0])).toBe("/tasks/task-001");
     expect(
       getRecordHref(selected.find((event) => event.kind === "follow-up")!),
     ).toBe("/opportunities/op-001");
