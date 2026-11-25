@@ -18,7 +18,7 @@ Locally verified with PostgreSQL, Better Auth sessions and an OpenNext Worker bu
 | Projects, Tasks, Calendar | `/projects`, `/tasks`, `/calendar` | Persisted projects, tasks and milestones with assignment, date-only deadlines, activity history and Calendar deep links. Task status changes are rejected (409) when made from a stale view. |
 | Opportunities (CRM) | `/opportunities` | Leads with owner, qualification, stage, follow-up, consultation date, notes and retained activity. Admins and managers only. |
 | Proposal Studio | `/proposal-studio`, `/proposal-review/[token]` | Generates versioned proposals from authorized opportunities, renders a seven-section PDF/HTML stored in private object storage, and runs a draft → internal review → approved → shared workflow. Customers review the exact version through an expiring, revocable private link and can accept, request revisions or decline. Staff can issue a new link for the same version after revoking one. The database enforces immutable versions and artifacts, and legal status transitions. |
-| Marketing Studio | `/marketing-studio` | Campaigns, drafts, immutable revisions, exact-artwork approvals, scheduling and workflow reporting, with provenance, rights and consent metadata. Local tools render labeled SVG concepts and reel storyboards; nothing is published. |
+| Marketing Studio | `/marketing-studio` | Campaigns, drafts, immutable revisions, exact-artwork approvals by someone other than the revision's author, scheduling and workflow reporting, with provenance, rights and consent metadata. Local tools render labeled SVG concepts and reel storyboards; nothing is published. |
 | Design Studio | `/design-studio` | Source-backed pre-contract design revisions and supplied, unverified measurements. |
 | Automation contract | `POST /api/automation/jobs` | Signed (HMAC) enqueue, claim, heartbeat and complete with durable jobs, leases and receipts. See [scripts/README.md](scripts/README.md). |
 
@@ -32,7 +32,8 @@ Locally verified with PostgreSQL, Better Auth sessions and an OpenNext Worker bu
 
 - Tenant (workspace) is always derived from the signed-in user's single membership; callers can never choose it.
 - **Admins and managers** manage CRM, proposals, marketing, design, customers, projects and milestones.
-- **Members** create and edit tasks and see projects, milestones and only the customers linked to projects. They receive no CRM records.
+- **Members** change only tasks assigned to them, cannot reassign tasks, and own every task they create. They see projects, milestones, all tasks and only the customers linked to projects, and receive no CRM records.
+- **Separation of duties:** nobody approves a marketing revision they wrote; another manager or admin must approve it (anyone may send it back). The API refuses it and a database trigger (migration 0011) rejects it. A workspace therefore needs at least two managers or admins to approve marketing content.
 - State-changing requests are refused (503) unless `BETTER_AUTH_URL` is set, and must come from that exact origin.
 
 ## Repository layout

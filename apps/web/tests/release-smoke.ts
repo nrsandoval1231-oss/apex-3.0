@@ -399,8 +399,40 @@ async function main() {
     );
     await card().getByRole("button", { name: "Submit", exact: true }).click();
     await expect(card()).toContainText("in review");
-    await card().getByRole("button", { name: "Approve", exact: true }).click();
-    await expect(card()).toContainText("approved");
+    // Separation of duties: the author's Approve is disabled and the API refuses
+    // it; the workspace administrator approves instead.
+    const reviewerContext = await browser.newContext({ baseURL: origin });
+    const reviewer = await reviewerContext.newPage();
+    await signIn(reviewer, "admin@apex.local");
+    const approveAsReviewer = async () => {
+      await expect(
+        card().getByRole("button", { name: "Approve", exact: true }),
+      ).toBeDisabled();
+      const inReview = item(await snapshot());
+      await command(
+        {
+          action: "approveContent",
+          id: inReview.id,
+          version: inReview.version,
+        },
+        403,
+      );
+      await command(
+        {
+          action: "approveContent",
+          id: inReview.id,
+          version: inReview.version,
+        },
+        200,
+        randomUUID(),
+        reviewer,
+      );
+      // Studio reopens on Overview; the content card lives on the Library tab.
+      await page.reload();
+      await page.getByRole("tab", { name: "Library", exact: true }).click();
+      await expect(card()).toContainText("approved");
+    };
+    await approveAsReviewer();
     const approved = await snapshot();
     const approval = approved.approvals.find(
       (row) => row.contentId === original.id && row.decision === "approved",
@@ -453,8 +485,8 @@ async function main() {
     );
     await card().getByRole("button", { name: "Submit", exact: true }).click();
     await expect(card()).toContainText("in review");
-    await card().getByRole("button", { name: "Approve", exact: true }).click();
-    await expect(card()).toContainText("approved");
+    await approveAsReviewer();
+    await reviewerContext.close();
     await card().getByRole("button", { name: "Schedule", exact: true }).click();
     const scheduleDialog = page.getByRole("dialog", {
       name: "Schedule content",

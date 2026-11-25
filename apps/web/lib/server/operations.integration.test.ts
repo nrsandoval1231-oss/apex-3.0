@@ -285,7 +285,11 @@ describe.skipIf(!enabled)(
     });
     it("refuses an update whose expected state is stale (409) and applies a current one", async () => {
       const id = (
-        await mutate(db, ctx, "tasks", { projectId, title: "Toggle me" })
+        await mutate(db, ctx, "tasks", {
+          projectId,
+          title: "Toggle me",
+          ownerId: memberUser,
+        })
       ).id;
       const member: Context = { tenantId, userId: memberUser, role: "member" };
       await mutate(
@@ -330,6 +334,64 @@ describe.skipIf(!enabled)(
       ).rejects.toMatchObject({ status: 400 });
       // Without a precondition the existing behavior is unchanged.
       await mutate(db, ctx, "tasks", { status: "complete" }, id);
+    });
+    it("lets members change only tasks assigned to them, never reassign them, and owns what they create", async () => {
+      const member: Context = { tenantId, userId: memberUser, role: "member" };
+      const unassigned = (
+        await mutate(db, ctx, "tasks", { projectId, title: "Unassigned work" })
+      ).id;
+      const managersOwn = (
+        await mutate(db, ctx, "tasks", {
+          projectId,
+          title: "Manager's work",
+          ownerId: userId,
+        })
+      ).id;
+      const assigned = (
+        await mutate(db, ctx, "tasks", {
+          projectId,
+          title: "Member's work",
+          ownerId: memberUser,
+        })
+      ).id;
+      for (const id of [unassigned, managersOwn])
+        await expect(
+          mutate(db, member, "tasks", { status: "complete" }, id),
+        ).rejects.toMatchObject({ status: 403 });
+      // Their own task: allowed, but handing it to someone else is not.
+      await mutate(db, member, "tasks", { status: "complete" }, assigned);
+      await expect(
+        mutate(db, member, "tasks", { ownerId: userId }, assigned),
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(
+        mutate(db, member, "tasks", { ownerId: null }, assigned),
+      ).rejects.toMatchObject({ status: 403 });
+      const [row] = await db
+        .select()
+        .from(s.tasks)
+        .where(eq(s.tasks.id, assigned));
+      expect(row).toMatchObject({ status: "complete", ownerId: memberUser });
+      // New tasks are theirs; assigning one to someone else at creation is refused.
+      const created = await mutate(db, member, "tasks", {
+        projectId,
+        title: "Self-started work",
+      });
+      const [createdRow] = await db
+        .select()
+        .from(s.tasks)
+        .where(eq(s.tasks.id, created.id));
+      expect(createdRow.ownerId).toBe(memberUser);
+      await expect(
+        mutate(db, member, "tasks", {
+          projectId,
+          title: "Delegated work",
+          ownerId: userId,
+        }),
+      ).rejects.toMatchObject({ status: 403 });
+      // Managers still assign and change any task.
+      await mutate(db, ctx, "tasks", { ownerId: memberUser }, unassigned);
+      await mutate(db, ctx, "tasks", { status: "complete" }, managersOwn);
+      await mutate(db, member, "tasks", { status: "in_progress" }, unassigned);
     });
     it("lets only one of several concurrent updates with the same expected state win", async () => {
       const id = (

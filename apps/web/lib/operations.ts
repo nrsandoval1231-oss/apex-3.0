@@ -107,6 +107,17 @@ export type Snapshot = {
   currentUser: Person;
   role: "admin" | "manager" | "member";
 };
+/**
+ * Separation of duties for tasks, mirroring the server rule: managers and
+ * administrators may change any task; members only tasks assigned to them.
+ */
+export function canChangeTask(
+  snapshot: Pick<Snapshot, "role" | "currentUser">,
+  task: Pick<Task, "ownerId">,
+) {
+  return snapshot.role !== "member" || task.ownerId === snapshot.currentUser.id;
+}
+
 export type Finding = {
   kind:
     | "overdue_task"

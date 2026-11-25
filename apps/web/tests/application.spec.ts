@@ -92,6 +92,65 @@ test("member permissions are reflected in project controls", async ({
   ).toHaveCount(0);
 });
 
+test("members see a colleague's task without controls to change it", async ({
+  page,
+  browser,
+}) => {
+  const options = { headers: { Origin: "http://127.0.0.1:3100" } };
+  // A manager creates a task assigned to themselves.
+  const manager = await browser.newPage();
+  const taskId = await (async () => {
+    try {
+      await signIn(manager, "manager@apex.local");
+      const project = await (
+        await manager.request.post("/api/projects", {
+          ...options,
+          data: { name: `Separation fixture ${Date.now()}` },
+        })
+      ).json();
+      const me = await (await manager.request.get("/api/operations")).json();
+      const task = await (
+        await manager.request.post("/api/tasks", {
+          ...options,
+          data: {
+            projectId: project.id,
+            title: "Manager-owned task",
+            ownerId: me.currentUser.id,
+          },
+        })
+      ).json();
+      return task.id as string;
+    } finally {
+      await manager.close();
+    }
+  })();
+  await signIn(page, "member@apex.local");
+  await page.goto(`/tasks/${taskId}`);
+  await expect(
+    page.getByRole("heading", { name: "Manager-owned task" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Only the assigned team member or a project manager can change this task.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Mark complete", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Edit task", exact: true }),
+  ).toHaveCount(0);
+  // The server refuses it too.
+  expect(
+    (
+      await page.request.patch(`/api/tasks/${taskId}`, {
+        ...options,
+        data: { status: "complete" },
+      })
+    ).status(),
+  ).toBe(403);
+});
+
 test("background refresh failures preserve drafts and authentication rejection clears them", async ({
   page,
 }) => {

@@ -33,6 +33,7 @@ type Content = {
   assetIds: string[];
   createdAt: string;
   creative?: CreativeArtifact | null;
+  revisionAuthorId?: string;
 };
 type Campaign = {
   id: string;
@@ -802,6 +803,7 @@ export function MarketingStudio() {
               action={action}
               onDialog={(kind, item) => setContentDialog({ kind, item })}
               busy={busy}
+              viewerId={workspace.currentUser.id}
             />
             <div className="studio-assets-library">
               <h3>Registered asset metadata</h3>
@@ -851,6 +853,7 @@ export function MarketingStudio() {
               action={action}
               onDialog={(kind, item) => setContentDialog({ kind, item })}
               busy={busy}
+              viewerId={workspace.currentUser.id}
             />
           </section>
         )}
@@ -1058,6 +1061,7 @@ function RecordList({
   action,
   onDialog,
   busy,
+  viewerId,
 }: {
   items: Content[];
   onEdit: (item: Content) => void;
@@ -1068,6 +1072,7 @@ function RecordList({
   ) => void;
   onDialog: (kind: ContentDialog["kind"], item: Content) => void;
   busy: boolean;
+  viewerId: string;
 }) {
   return items.length ? (
     <div className="studio-record-list">
@@ -1103,7 +1108,12 @@ function RecordList({
             {item.status === "in_review" && (
               <>
                 <button
-                  disabled={busy}
+                  disabled={busy || item.revisionAuthorId === viewerId}
+                  aria-describedby={
+                    item.revisionAuthorId === viewerId
+                      ? `own-revision-${item.id}`
+                      : undefined
+                  }
                   onClick={() => action("approveContent", item)}
                 >
                   Approve
@@ -1114,6 +1124,12 @@ function RecordList({
                 >
                   Request changes
                 </button>
+                {item.revisionAuthorId === viewerId && (
+                  <small id={`own-revision-${item.id}`}>
+                    You wrote this revision, so another manager or administrator
+                    must approve it.
+                  </small>
+                )}
               </>
             )}
             {item.status === "approved" && (
