@@ -6,6 +6,10 @@ import {
 } from "./proposal-document";
 
 import { logo } from "./proposal-assets";
+import {
+  isProposalDate,
+  PROPOSAL_LIMITS,
+} from "../../../packages/domain/src/proposal";
 import { documentFixture } from "./proposal-test-fixture";
 
 describe("customer-safe architectural proposal document", () => {
@@ -144,5 +148,57 @@ describe("customer-safe architectural proposal document", () => {
         },
       }),
     ).toThrow();
+  });
+  it("accepts every bound the domain accepts and shares its date and geometry rules", () => {
+    const doc = documentFixture();
+    doc.customerName = "N".repeat(PROPOSAL_LIMITS.text);
+    doc.scope.inclusions = Array.from(
+      { length: PROPOSAL_LIMITS.list },
+      (_, i) => `Inclusion ${i + 1}`,
+    );
+    doc.scope.allowances = [
+      `${"D".repeat(PROPOSAL_LIMITS.text)} — ${"Q".repeat(PROPOSAL_LIMITS.text)}`,
+    ];
+    doc.materials = Array.from({ length: 60 }, (_, i) => ({
+      name: `Finish ${i + 1} ${"x".repeat(300)}`,
+      description: "d".repeat(5000),
+    }));
+    // Depth continuity uses the domain's relative tolerance, not a stricter absolute one.
+    doc.design!.geometry!.profile = [
+      { length: 10, startDepth: 9000, endDepth: 9000 },
+      { length: 10, startDepth: 9000.0000005, endDepth: 9000 },
+    ];
+    // A date-only expiration lasts through that UTC day, even the day it was created.
+    doc.expiresAt = doc.createdAt.slice(0, 10);
+    expect(() => createProposalDocument(doc)).not.toThrow();
+    expect(
+      isProposalDate("2026-11-11T12:00:00.1234Z"),
+      "the domain allows at most millisecond precision",
+    ).toBe(false);
+    for (const invalid of [
+      { ...doc, createdAt: "2026-11-11T12:00:00.1234Z" },
+      { ...doc, customerName: "N".repeat(PROPOSAL_LIMITS.text + 1) },
+      {
+        ...doc,
+        scope: {
+          ...doc.scope,
+          inclusions: [...doc.scope.inclusions, "One too many"],
+        },
+      },
+      {
+        ...doc,
+        design: {
+          ...doc.design!,
+          geometry: {
+            ...doc.design!.geometry!,
+            profile: [
+              { length: 10, startDepth: 9000, endDepth: 9000 },
+              { length: 10, startDepth: 9000.01, endDepth: 9000 },
+            ],
+          },
+        },
+      },
+    ])
+      expect(() => createProposalDocument(invalid)).toThrow();
   });
 });

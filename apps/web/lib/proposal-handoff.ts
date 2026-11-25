@@ -1,3 +1,4 @@
+import { ProposalInputError } from "../../../packages/domain/src/proposal";
 /** Bounded future-provider contracts. This module performs no delivery, signing, ledger or project mutation. */
 export const PROPOSAL_INTEGRATIONS = Object.freeze({
   email: {
@@ -42,7 +43,7 @@ export function contractReviewPacket(input: {
     input.acknowledgment.contentHash !== input.contentHash ||
     input.acknowledgment.versionId !== input.versionId
   )
-    throw new RangeError(
+    throw new ProposalInputError(
       "Contract review requires a ready proposal and acknowledgment of this exact version and hash",
     );
   return Object.freeze({

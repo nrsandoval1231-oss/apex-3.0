@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { PDFDocument } from "pdf-lib";
+import { inflateSync } from "node:zlib";
+import { PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 import { renderProposalPdf } from "./proposal-pdf";
 import { documentFixture } from "./proposal-test-fixture";
 
@@ -43,5 +44,32 @@ describe("deterministic proposal PDF", () => {
     const pdf = await PDFDocument.load(output.bytes);
     expect(pdf.getPageCount()).toBe(7);
     expect(output.sha256).toMatch(/^[a-f0-9]{64}$/);
+  });
+  it("styles only the computed total row as the total, whatever a row's label says", async () => {
+    // Count drawing operators in the page content streams: label glyphs differ, operators do not.
+    const operators = async (label: string) => {
+      const doc = documentFixture();
+      doc.investment = {
+        currency: "USD",
+        rows: [{ label, amountMinor: 115001 }],
+        totalMinor: 115001,
+      };
+      const pdf = await PDFDocument.load((await renderProposalPdf(doc)).bytes);
+      let count = 0;
+      for (const [, object] of pdf.context.enumerateIndirectObjects()) {
+        if (!(object instanceof PDFRawStream)) continue;
+        const flate =
+          object.dict.get(PDFName.of("Filter")) === PDFName.of("FlateDecode");
+        const content = Buffer.from(
+          flate ? inflateSync(object.contents) : object.contents,
+        ).toString("latin1");
+        if (/\bBT\b/.test(content) && /\bET\b/.test(content))
+          count += content.split("\n").length;
+      }
+      return count;
+    };
+    expect(await operators("Estimated customer total")).toBe(
+      await operators("Authorized customer estimate"),
+    );
   });
 });

@@ -1,3 +1,4 @@
+import { ProposalInputError } from "../../../packages/domain/src/proposal";
 /** Exact two-decimal display shared by customer comparison, HTML and PDF. */
 export function formatProposalMoney(
   amountMinor: number,
@@ -7,7 +8,7 @@ export function formatProposalMoney(
     !Number.isSafeInteger(amountMinor) ||
     !["USD", "CAD", "EUR", "GBP"].includes(currency)
   )
-    throw new RangeError("Unsupported customer money");
+    throw new ProposalInputError("Unsupported customer money");
   const signed = BigInt(amountMinor);
   const sign = signed < BigInt(0) ? "-" : "";
   const amount = signed < BigInt(0) ? -signed : signed;

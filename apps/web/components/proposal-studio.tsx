@@ -23,6 +23,7 @@ type SourceList = {
 type Detail = {
   id: string;
   status: string;
+  shareActive: boolean;
   currentVersion: number;
   versionId: string;
   version: number;
@@ -261,6 +262,11 @@ export function ProposalStudio({
     }
   }
   const current = detail && detail.version === detail.currentVersion;
+  // A revoked or lapsed link can be replaced while customer review is still open.
+  const reshare =
+    !!detail &&
+    ["shared", "customer-review"].includes(detail.status) &&
+    !detail.shareActive;
   return (
     <div className="proposal-studio">
       <PageHeader
@@ -489,7 +495,7 @@ export function ProposalStudio({
                   Approve exact version
                 </Button>
               )}
-              {current && detail.status === "approved" && (
+              {current && (detail.status === "approved" || reshare) && (
                 <>
                   <label>
                     Private review link expires
@@ -504,7 +510,9 @@ export function ProposalStudio({
                     variant="primary"
                     onClick={() => void act("share")}
                   >
-                    Create private review link
+                    {reshare
+                      ? "Issue new private review link"
+                      : "Create private review link"}
                   </Button>
                 </>
               )}

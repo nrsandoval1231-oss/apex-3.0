@@ -2,13 +2,14 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import * as s from "../../../../packages/database/src/schema";
 import * as d from "../../../../packages/database/src/schema-design";
-import type {
-  ProposalSnapshot,
-  SourceState,
-  ProposalDesign,
-  ProposalFinancialInput,
-  ProposalMaterial,
-  ProposalScope,
+import {
+  isProposalDate,
+  type ProposalSnapshot,
+  type SourceState,
+  type ProposalDesign,
+  type ProposalFinancialInput,
+  type ProposalMaterial,
+  type ProposalScope,
 } from "../../../../packages/domain/src/proposal";
 import { PROPOSAL_ASSETS } from "../proposal-assets";
 import { OperationError, type Context } from "./operations";
@@ -32,7 +33,8 @@ export const proposalGenerationInput = z
         takeoff: z.unknown().optional(),
         bom: z.unknown().optional(),
         pricing: z.unknown().optional(),
-        expiresAt: z.string().datetime().optional(),
+        // The domain's date format; a date-only expiration lasts through that UTC day.
+        expiresAt: z.string().refine(isProposalDate).optional(),
       })
       .strict()
       .optional(),

@@ -1,3 +1,4 @@
+import { ProposalInputError } from "../../../packages/domain/src/proposal";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import {
@@ -60,7 +61,7 @@ export async function renderProposalPdf(
   for (const character of JSON.stringify(document)) {
     const point = character.codePointAt(0)!;
     if (point >= 32 && !bodyCharacters.has(point))
-      throw new RangeError(
+      throw new ProposalInputError(
         `PDF font does not support U+${point.toString(16).toUpperCase()}; supply a supported name or approved font asset`,
       );
   }
@@ -82,7 +83,7 @@ export async function renderProposalPdf(
     const characters = font === heading ? headingCharacters : bodyCharacters;
     for (const c of text)
       if (!characters.has(c.codePointAt(0)!))
-        throw new RangeError(
+        throw new ProposalInputError(
           "Pinned proposal font does not cover the supplied content",
         );
     page.drawText(text, { x, y: atY, size, font, color });
@@ -275,14 +276,16 @@ export async function renderProposalPdf(
     }
     if (section.investment) {
       const investment = section.investment;
+      // The total row is flagged explicitly; a row's label text never decides its styling.
       for (const row of [
-        ...investment.rows,
+        ...investment.rows.map((entry) => ({ ...entry, total: false })),
         {
           label: "Estimated customer total",
           amountMinor: investment.totalMinor,
+          total: true,
         },
       ]) {
-        const total = row.label === "Estimated customer total",
+        const total = row.total,
           labelLines = wrap(
             row.label,
             body,
