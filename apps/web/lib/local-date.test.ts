@@ -48,6 +48,9 @@ describe("local calendar-day keys", () => {
         "2026-02-30T10:00",
         "2026-11-24T24:00",
         "2026-11-24T10:60",
+        // Out-of-range seconds must not roll over into the next minute.
+        "2026-11-24T10:00:60",
+        "2026-11-24T10:00:99",
         // 2:30am does not exist on the spring-forward day in Chicago.
         "2026-03-08T02:30",
       ])
