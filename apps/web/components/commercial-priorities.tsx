@@ -6,10 +6,11 @@ import {
   commercialPriorityLabels,
   type CommercialPriorityKind,
 } from "../lib/commercial-priorities";
-import { localDateKey } from "../lib/local-date";
+import { useTodayKey } from "./use-local-today";
 
 export function CommercialPriorities() {
   const { data, error } = useOperations();
+  const today = useTodayKey();
   if (!data || data.role === "member") return null;
   if (!data.crm)
     return (
@@ -40,7 +41,7 @@ export function CommercialPriorities() {
     .map((inquiry) => inquiry.leadId);
   const findings = commercialPriorities(
     data.crm.leads,
-    localDateKey(),
+    today,
     unreviewedInquiryLeadIds,
   );
   return (

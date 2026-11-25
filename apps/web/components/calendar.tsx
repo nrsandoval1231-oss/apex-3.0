@@ -3,10 +3,9 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowLeft, ArrowRight, CalendarDays, Clock3, X } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState } from "react";
 import { calendarEvents } from "../lib/operations";
 import { useOperations } from "./operations-provider";
-import { localDateKey } from "../lib/local-date";
 import type { CalendarEvent } from "../lib/calendar";
 import {
   eventsForDate,
@@ -18,6 +17,7 @@ import {
   shiftCalendarDate,
   type CalendarMode,
 } from "../lib/calendar";
+import { useLocalToday } from "./use-local-today";
 import "./calendar.css";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -52,47 +52,6 @@ function timeLabel(time: string) {
 
 function eventHref(event: CalendarEvent) {
   return getRecordHref(event);
-}
-
-/**
- * Notifies just after each local midnight, so an open calendar moves its
- * "today" when the viewer's day changes. Timers can be delayed while a device
- * sleeps, so focus and visibility changes also re-check the date (React only
- * re-renders when the returned day key actually differs).
- */
-function subscribeToLocalDay(onChange: () => void) {
-  let timer: ReturnType<typeof setTimeout>;
-  const schedule = () => {
-    const now = new Date();
-    const nextMidnight = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() + 1,
-    );
-    timer = setTimeout(
-      () => {
-        onChange();
-        schedule();
-      },
-      nextMidnight.getTime() - now.getTime() + 1000,
-    );
-  };
-  schedule();
-  window.addEventListener("focus", onChange);
-  document.addEventListener("visibilitychange", onChange);
-  return () => {
-    clearTimeout(timer);
-    window.removeEventListener("focus", onChange);
-    document.removeEventListener("visibilitychange", onChange);
-  };
-}
-/**
- * The viewer's local calendar day. The server cannot know the viewer's time
- * zone, so it renders nothing date-specific (null) and the browser fills it in
- * after hydration, keeping the server and client markup identical.
- */
-function useLocalToday(): string | null {
-  return useSyncExternalStore(subscribeToLocalDay, localDateKey, () => null);
 }
 
 export function Calendar({ initialDate }: { initialDate?: string }) {

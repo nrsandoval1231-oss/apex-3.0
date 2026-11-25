@@ -6,12 +6,11 @@ import { useOperations } from "./operations-provider";
 import { OperationEditor, CustomerEditor } from "./operation-editor";
 import { Button, EmptyState, PageHeader, StatusBadge } from "./ui";
 import { scheduleFindings, type Task, type Finding } from "../lib/operations";
-import { localDateKey } from "../lib/local-date";
+import { useTodayKey } from "./use-local-today";
 import { CommercialPriorities } from "./commercial-priorities";
 import { MarketingPriorities } from "./marketing-priorities";
 
 /** The viewer's local calendar day (see lib/local-date). */
-const todayKey = () => localDateKey();
 const label = (s: string) => s.replaceAll("_", " ");
 function NoRecords({ kind }: { kind: string }) {
   return (
@@ -118,6 +117,7 @@ export function ProjectsView() {
 }
 export function TaskRows({ tasks }: { tasks: Task[] }) {
   const { data } = useOperations();
+  const today = useTodayKey();
   if (!data) return null;
   return tasks.length ? (
     <>
@@ -137,7 +137,7 @@ export function TaskRows({ tasks }: { tasks: Task[] }) {
           <StatusBadge>
             {t.status === "complete"
               ? "complete"
-              : t.dueDate && t.dueDate < todayKey()
+              : t.dueDate && t.dueDate < today
                 ? "Overdue"
                 : label(t.status)}
           </StatusBadge>
@@ -256,6 +256,7 @@ export function ActivityList({ projectId }: { projectId?: string }) {
 }
 export function ProjectView({ id }: { id: string }) {
   const { data } = useOperations();
+  const today = useTodayKey();
   if (!data) return null;
   const p = data.projects.find((p) => p.id === id);
   if (!p)
@@ -311,7 +312,7 @@ export function ProjectView({ id }: { id: string }) {
       <section className="panel operations-section">
         <h2>Needs attention</h2>
         <Findings
-          findings={scheduleFindings(data, todayKey()).filter(
+          findings={scheduleFindings(data, today).filter(
             (f) => f.projectId === id,
           )}
         />
@@ -467,8 +468,8 @@ export function TaskView({ id }: { id: string }) {
 }
 export function TodayView() {
   const { data } = useOperations();
+  const today = useTodayKey();
   if (!data) return null;
-  const today = todayKey();
   const findings = scheduleFindings(data, today);
   const activeTasks = data.tasks.filter(
     (t) =>

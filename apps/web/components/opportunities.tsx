@@ -20,14 +20,13 @@ import {
   leadInput,
   type Lead,
 } from "../lib/crm";
-import { localDateKey } from "../lib/local-date";
+import { useTodayKey } from "./use-local-today";
 import { readJsonBody } from "../lib/read-json";
 import type { CrmSnapshot } from "../lib/crm";
 import "./opportunities.css";
 
 const label = (value: string) =>
   value.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
-const today = () => localDateKey();
 const dateLabel = (value: string | null) =>
   value
     ? new Date(`${value.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", {
@@ -55,6 +54,7 @@ function AccessDenied() {
 
 export function OpportunitiesView() {
   const { data, refresh } = useOperations();
+  const today = useTodayKey();
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState({
     division: "",
@@ -132,7 +132,7 @@ export function OpportunitiesView() {
           <span>Follow-up due</span>
           <strong>
             {
-              active.filter((l) => l.nextFollowUp && l.nextFollowUp <= today())
+              active.filter((l) => l.nextFollowUp && l.nextFollowUp <= today)
                 .length
             }
           </strong>
@@ -142,7 +142,7 @@ export function OpportunitiesView() {
           <strong>
             {
               active.filter(
-                (l) => l.consultationDate && l.consultationDate >= today(),
+                (l) => l.consultationDate && l.consultationDate >= today,
               ).length
             }
           </strong>
@@ -301,7 +301,7 @@ export function OpportunitiesView() {
               <div
                 className={
                   lead.nextFollowUp &&
-                  lead.nextFollowUp < today() &&
+                  lead.nextFollowUp < today &&
                   !["won", "lost"].includes(lead.stage)
                     ? "crm-overdue"
                     : ""
@@ -628,16 +628,35 @@ export function OpportunityDetail({ id }: { id: string }) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   // The workspace snapshot carries only the latest entries per lead; the detail
-  // endpoint returns this lead's longer history. Refetch whenever the snapshot's
-  // copy of the lead changes (edits, notes, new inquiries). The loaded history is
-  // tagged with its lead, so another lead's history is never shown while (or if)
-  // this lead's request is pending or failing.
+  // endpoint returns this lead's longer history. The snapshot key changes
+  // whenever the snapshot's copy of the lead or its newest entries change (edits,
+  // notes, new inquiries), which triggers a refetch. Loaded history is tagged
+  // with the key it was fetched for and is shown only while that key is current,
+  // so a pending, failed or stale request never hides newer snapshot entries or
+  // shows another lead's history.
   const [history, setHistory] = useState<
-    (Pick<CrmSnapshot, "activities" | "inquiries"> & { leadId: string }) | null
+    (Pick<CrmSnapshot, "activities" | "inquiries"> & { key: string }) | null
   >(null);
   const snapshotLead = data?.crm?.leads.find((l) => l.id === id);
+  const snapshotActivities =
+    data?.crm?.activities.filter((a) => a.leadId === id) ?? [];
+  const snapshotInquiries =
+    data?.crm?.inquiries.filter((i) => i.leadId === id) ?? [];
+  const newestId = (entries: { id: string; createdAt: string }[]) =>
+    entries.reduce<{ id: string; createdAt: string } | null>(
+      (newest, entry) =>
+        !newest || entry.createdAt > newest.createdAt ? entry : newest,
+      null,
+    )?.id ?? "";
   const historyKey = snapshotLead
-    ? `${snapshotLead.version}:${data?.crm?.activities.filter((a) => a.leadId === id).length}:${data?.crm?.inquiries.filter((i) => i.leadId === id).length}`
+    ? [
+        id,
+        snapshotLead.version,
+        snapshotActivities.length,
+        newestId(snapshotActivities),
+        snapshotInquiries.length,
+        newestId(snapshotInquiries),
+      ].join("|")
     : null;
   useEffect(() => {
     if (!historyKey) return;
@@ -649,12 +668,12 @@ export function OpportunityDetail({ id }: { id: string }) {
         const body = await readJsonBody(response);
         if (!cancelled && response.ok && body?.activities && body?.inquiries)
           setHistory({
-            leadId: id,
+            key: historyKey,
             activities: body.activities,
             inquiries: body.inquiries,
           });
       })
-      // The snapshot history stays visible if the detail request fails.
+      // The snapshot entries stay visible if the detail request fails.
       .catch(() => undefined);
     return () => {
       cancelled = true;
@@ -671,13 +690,9 @@ export function OpportunityDetail({ id }: { id: string }) {
         action={<Link href="/opportunities">Back to opportunities</Link>}
       />
     );
-  const leadHistory = history?.leadId === id ? history : null;
-  const activities =
-    leadHistory?.activities ??
-    (data.crm?.activities.filter((a) => a.leadId === id) || []);
-  const inquiries =
-    leadHistory?.inquiries ??
-    (data.crm?.inquiries.filter((i) => i.leadId === id) || []);
+  const current = history && history.key === historyKey ? history : null;
+  const activities = current?.activities ?? snapshotActivities;
+  const inquiries = current?.inquiries ?? snapshotInquiries;
   async function addNote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!lead) return;

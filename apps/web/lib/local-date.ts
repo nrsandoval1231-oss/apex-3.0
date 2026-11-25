@@ -36,6 +36,7 @@ export function localDateTimeToIso(value: string): string | null {
     date.getMonth() === month - 1 &&
     date.getDate() === day &&
     date.getHours() === hour &&
-    date.getMinutes() === minute;
+    date.getMinutes() === minute &&
+    date.getSeconds() === second;
   return roundTrips ? date.toISOString() : null;
 }
