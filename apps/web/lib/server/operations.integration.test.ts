@@ -331,6 +331,31 @@ describe.skipIf(!enabled)(
       // Without a precondition the existing behavior is unchanged.
       await mutate(db, ctx, "tasks", { status: "complete" }, id);
     });
+    it("lets only one of several concurrent updates with the same expected state win", async () => {
+      const id = (
+        await mutate(db, ctx, "tasks", { projectId, title: "Race me" })
+      ).id;
+      // The row is read FOR UPDATE before the precondition is compared, so the
+      // concurrent requests serialize: the first commits, the rest then see the
+      // new status and are refused rather than overwriting it.
+      const outcomes = await Promise.allSettled(
+        Array.from({ length: 5 }, () =>
+          mutate(
+            db,
+            ctx,
+            "tasks",
+            { status: "complete", expected: { status: "open" } },
+            id,
+          ),
+        ),
+      );
+      expect(outcomes.filter((o) => o.status === "fulfilled")).toHaveLength(1);
+      const refused = outcomes.filter(
+        (o): o is PromiseRejectedResult => o.status === "rejected",
+      );
+      expect(refused).toHaveLength(4);
+      for (const o of refused) expect(o.reason).toMatchObject({ status: 409 });
+    });
     it("bounds the request body while streaming, even without a Content-Length", async () => {
       let pulled = 0;
       const chunk = new TextEncoder().encode(`"${"x".repeat(8190)}",`);
