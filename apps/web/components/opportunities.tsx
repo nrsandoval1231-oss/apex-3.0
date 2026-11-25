@@ -245,7 +245,7 @@ export function OpportunitiesView() {
             }
           </strong>
           {crm.truncated && (
-            <small>Among the newest {CRM_SNAPSHOT_LEAD_LIMIT}</small>
+            <small>Among the {CRM_SNAPSHOT_LEAD_LIMIT} most urgent</small>
           )}
         </div>
         <div>
@@ -258,7 +258,7 @@ export function OpportunitiesView() {
             }
           </strong>
           {crm.truncated && (
-            <small>Among the newest {CRM_SNAPSHOT_LEAD_LIMIT}</small>
+            <small>Among the {CRM_SNAPSHOT_LEAD_LIMIT} most urgent</small>
           )}
         </div>
       </div>
@@ -411,8 +411,9 @@ export function OpportunitiesView() {
         </div>
         {crm.truncated && !serverView && (
           <p className="operation-hint" role="note">
-            Only the {CRM_SNAPSHOT_LEAD_LIMIT} newest open opportunities are
-            shown here. Use All opportunities to search every lead.
+            Only the {CRM_SNAPSHOT_LEAD_LIMIT} most urgent open opportunities
+            are shown here (due follow-ups, upcoming consultations and new leads
+            first). Use All opportunities to search every lead.
           </p>
         )}
         <div className="crm-table" role="list" aria-label="Opportunities">

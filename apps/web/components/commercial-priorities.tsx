@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useOperations } from "./operations-provider";
+import { CRM_SNAPSHOT_LEAD_LIMIT } from "../lib/crm";
 import {
   commercialPriorities,
   commercialPriorityLabels,
@@ -57,6 +58,13 @@ export function CommercialPriorities() {
       {error && (
         <p role="status">
           These priorities reflect the last successful workspace refresh.
+        </p>
+      )}
+      {data.crm.truncated && (
+        <p role="note">
+          This workspace has more than {CRM_SNAPSHOT_LEAD_LIMIT} open
+          opportunities. Priorities cover the {CRM_SNAPSHOT_LEAD_LIMIT} most
+          urgent: due follow-ups, upcoming consultations and new leads first.
         </p>
       )}
       <div className="commercial-priority-grid">

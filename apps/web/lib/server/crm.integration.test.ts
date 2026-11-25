@@ -689,6 +689,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
             details: "Bulk",
             source: `bulk-source-${String(i).padStart(3, "0")}`,
             createdAt: new Date(now + i * 1000),
+            updatedAt: new Date(now + i * 1000),
+            // The oldest, least recently active lead has a follow-up due.
+            nextFollowUp: i === 0 ? "2026-01-01" : null,
           })),
         );
         const snap = (await getCrmSnapshot(db, {
@@ -697,9 +700,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
         }))!;
         expect(snap.truncated).toBe(true);
         expect(snap.leads).toHaveLength(CRM_SNAPSHOT_LEAD_LIMIT);
-        // The newest are kept; the oldest is the one omitted.
-        expect(snap.leads[0].name).toBe(`Bulk ${CRM_SNAPSHOT_LEAD_LIMIT}`);
-        expect(snap.leads.some((l) => l.name === "Bulk 0")).toBe(false);
+        // Urgency decides what is kept: the oldest lead has a due follow-up, so it
+        // comes first (Today's priorities need it); then the most recently active.
+        // The least recently active lead without an urgent action is omitted.
+        expect(snap.leads[0].name).toBe("Bulk 0");
+        expect(snap.leads[1].name).toBe(`Bulk ${CRM_SNAPSHOT_LEAD_LIMIT}`);
+        expect(snap.leads.some((l) => l.name === "Bulk 1")).toBe(false);
         // Pipeline totals stay exact even though the list is capped.
         expect(snap.counts).toEqual({
           open: CRM_SNAPSHOT_LEAD_LIMIT + 1,

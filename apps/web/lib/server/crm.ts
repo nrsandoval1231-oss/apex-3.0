@@ -112,7 +112,12 @@ export async function getCrmSnapshot(
 ): Promise<CrmSnapshot | null> {
   if (context.role === "member") return null;
   // The open pipeline only: won and lost leads are browsed through the paginated
-  // search, so this stays bounded as closed history accumulates.
+  // search, so this stays bounded as closed history accumulates. When more open
+  // leads exist than the cap, the most urgent are kept, because Today's commercial
+  // priorities are computed from this list: follow-ups due or overdue, then
+  // upcoming consultations, then new leads, then the most recently active. The
+  // date windows extend a day either side of the priorities' seven-day window so
+  // they hold for every viewer's local date.
   const open = await db
     .select()
     .from(s.leads)
@@ -122,7 +127,15 @@ export async function getCrmSnapshot(
         notInArray(s.leads.stage, [...CLOSED_STAGES]),
       ),
     )
-    .orderBy(desc(s.leads.createdAt), desc(s.leads.id))
+    .orderBy(
+      desc(sql`coalesce(${s.leads.nextFollowUp} <= current_date + 8, false)`),
+      desc(
+        sql`coalesce(${s.leads.consultationDate} between current_date - 1 and current_date + 8, false)`,
+      ),
+      desc(sql`${s.leads.stage} = 'new'`),
+      desc(s.leads.updatedAt),
+      desc(s.leads.id),
+    )
     .limit(CRM_SNAPSHOT_LEAD_LIMIT + 1);
   const leads = open.slice(0, CRM_SNAPSHOT_LEAD_LIMIT);
   const ids = leads.map((lead) => lead.id);
