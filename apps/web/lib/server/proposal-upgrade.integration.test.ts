@@ -208,7 +208,34 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const ledger = await pools.upgrade.query(
         "select count(*)::int as n from drizzle.__drizzle_proposal_migrations",
       );
-      expect(ledger.rows[0].n).toBe(2);
+      const journal = JSON.parse(
+        await readFile(
+          join(databases, "proposal-migrations/meta/_journal.json"),
+          "utf8",
+        ),
+      );
+      expect(ledger.rows[0].n).toBe(journal.entries.length);
+    });
+
+    it("enforces workflow status transitions on proposals retained from before the guard", async () => {
+      const before = (
+        await pools.upgrade.query("select * from proposals where id = $1", [
+          proposalId,
+        ])
+      ).rows[0];
+      await expect(
+        pools.upgrade.query(
+          "update proposals set status = 'accepted', lock_version = lock_version + 1 where id = $1",
+          [proposalId],
+        ),
+      ).rejects.toThrow(/Illegal proposal status transition/);
+      expect(
+        (
+          await pools.upgrade.query("select * from proposals where id = $1", [
+            proposalId,
+          ])
+        ).rows[0],
+      ).toEqual(before);
     });
 
     it("matches a fresh installation (columns, constraints, triggers, guard functions)", async () => {

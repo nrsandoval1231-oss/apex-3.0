@@ -5,6 +5,9 @@ import * as s from "../../../../packages/database/src/schema";
 import * as p from "../../../../packages/database/src/schema-proposals";
 import { closeDatabase, getDatabase, type Database } from "./db";
 
+/** Globally unique (e.g. share-token) hashes must differ per run so the suite can be re-run against the same database. */
+const randomHash = () =>
+  createHash("sha256").update(crypto.randomUUID()).digest("hex");
 /** Messages of a rejected statement, including drizzle's wrapped driver error, or null when it succeeded. */
 async function rejection(query: PromiseLike<unknown>) {
   try {
@@ -48,13 +51,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
         { id: tenantId, name: "Proposal evidence fixture" },
         { id: otherTenant, name: "Other proposal evidence fixture" },
       ]);
-      await db
-        .insert(s.user)
-        .values({
-          id: actorId,
-          name: "Proposal manager fixture",
-          email: `${actorId}@example.test`,
-        });
+      await db.insert(s.user).values({
+        id: actorId,
+        name: "Proposal manager fixture",
+        email: `${actorId}@example.test`,
+      });
       await db
         .insert(s.memberships)
         .values({ tenantId, userId: actorId, role: "manager" });
@@ -62,40 +63,34 @@ describe.skipIf(!process.env.DATABASE_URL)(
         { id: customerId, tenantId, name: "First customer fixture" },
         { id: anotherCustomerId, tenantId, name: "Second customer fixture" },
       ]);
-      await db
-        .insert(s.leads)
-        .values({
-          id: opportunityId,
-          tenantId,
-          customerId,
-          name: "Proposal opportunity fixture",
-          email: "proposal@example.test",
-          division: "designer-pools",
-          details: "Fictional schema-only evidence fixture",
-          source: "test",
-        });
-      await db
-        .insert(p.proposals)
-        .values({
-          id: proposalId,
-          tenantId,
-          opportunityId,
-          customerId,
-          createdBy: actorId,
-        });
-      await db
-        .insert(p.proposalVersions)
-        .values({
-          id: versionId,
-          tenantId,
-          proposalId,
-          version: 1,
-          snapshot: { source: "original" },
-          customerDocument: { title: "Customer-safe fixture" },
-          contentHash: hash,
-          readiness: "preliminary",
-          createdBy: actorId,
-        });
+      await db.insert(s.leads).values({
+        id: opportunityId,
+        tenantId,
+        customerId,
+        name: "Proposal opportunity fixture",
+        email: "proposal@example.test",
+        division: "designer-pools",
+        details: "Fictional schema-only evidence fixture",
+        source: "test",
+      });
+      await db.insert(p.proposals).values({
+        id: proposalId,
+        tenantId,
+        opportunityId,
+        customerId,
+        createdBy: actorId,
+      });
+      await db.insert(p.proposalVersions).values({
+        id: versionId,
+        tenantId,
+        proposalId,
+        version: 1,
+        snapshot: { source: "original" },
+        customerDocument: { title: "Customer-safe fixture" },
+        contentHash: hash,
+        readiness: "preliminary",
+        createdBy: actorId,
+      });
       await db
         .update(p.proposals)
         .set({ currentVersion: 1, lockVersion: 2 })
@@ -154,19 +149,17 @@ describe.skipIf(!process.env.DATABASE_URL)(
     });
     it("enforces tenant and exact-customer foreign keys on versions and sharing", async () => {
       await expect(
-        db
-          .insert(p.proposalVersions)
-          .values({
-            id: crypto.randomUUID(),
-            tenantId: otherTenant,
-            proposalId,
-            version: 1,
-            snapshot: {},
-            customerDocument: {},
-            contentHash: hash,
-            readiness: "preliminary",
-            createdBy: actorId,
-          }),
+        db.insert(p.proposalVersions).values({
+          id: crypto.randomUUID(),
+          tenantId: otherTenant,
+          proposalId,
+          version: 1,
+          snapshot: {},
+          customerDocument: {},
+          contentHash: hash,
+          readiness: "preliminary",
+          createdBy: actorId,
+        }),
       ).rejects.toThrow();
       const grant = {
         id: crypto.randomUUID(),
@@ -174,7 +167,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         proposalId,
         versionId,
         customerId,
-        tokenHash: "2".repeat(64),
+        tokenHash: randomHash(),
         expiresAt: new Date(Date.now() + 60_000),
         createdBy: actorId,
       };
@@ -194,14 +187,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
           .values({ ...grant, versionId: crypto.randomUUID() }),
       ).rejects.toThrow();
       await expect(
-        db
-          .insert(p.proposals)
-          .values({
-            id: crypto.randomUUID(),
-            tenantId: otherTenant,
-            opportunityId,
-            createdBy: actorId,
-          }),
+        db.insert(p.proposals).values({
+          id: crypto.randomUUID(),
+          tenantId: otherTenant,
+          opportunityId,
+          createdBy: actorId,
+        }),
       ).rejects.toThrow();
     });
     it("advances version pointers only with a retained new draft and sequential lock", async () => {
@@ -224,19 +215,17 @@ describe.skipIf(!process.env.DATABASE_URL)(
           .where(eq(p.proposals.id, proposalId)),
       ).rejects.toThrow();
       const secondId = crypto.randomUUID();
-      await db
-        .insert(p.proposalVersions)
-        .values({
-          id: secondId,
-          tenantId,
-          proposalId,
-          version: 2,
-          snapshot: { source: "new revision" },
-          customerDocument: {},
-          contentHash: hash,
-          readiness: "preliminary",
-          createdBy: actorId,
-        });
+      await db.insert(p.proposalVersions).values({
+        id: secondId,
+        tenantId,
+        proposalId,
+        version: 2,
+        snapshot: { source: "new revision" },
+        customerDocument: {},
+        contentHash: hash,
+        readiness: "preliminary",
+        createdBy: actorId,
+      });
       await expect(
         db
           .update(p.proposals)
@@ -252,6 +241,93 @@ describe.skipIf(!process.env.DATABASE_URL)(
         .from(p.proposalVersions)
         .where(eq(p.proposalVersions.id, versionId));
       expect(retained.snapshot).toEqual({ source: "original" });
+    });
+    it("permits only workflow status transitions on the same version, and regeneration back to draft", async () => {
+      const id = crypto.randomUUID();
+      await db.insert(p.proposals).values({
+        id,
+        tenantId,
+        opportunityId,
+        customerId,
+        createdBy: actorId,
+      });
+      const version = (n: number) =>
+        db.insert(p.proposalVersions).values({
+          id: crypto.randomUUID(),
+          tenantId,
+          proposalId: id,
+          version: n,
+          snapshot: {},
+          customerDocument: {},
+          contentHash: hash,
+          readiness: "preliminary",
+          createdBy: actorId,
+        });
+      let lock = 1;
+      const update = (values: { status?: string; currentVersion?: number }) =>
+        db
+          .update(p.proposals)
+          .set({ ...values, lockVersion: lock + 1 })
+          .where(eq(p.proposals.id, id));
+      const step = async (status: string) => {
+        await update({ status });
+        lock += 1;
+      };
+      const illegal = async (status: string) =>
+        expect(await rejection(update({ status })), status).toMatch(
+          /Illegal proposal status transition/,
+        );
+      await version(1);
+      await update({ currentVersion: 1 });
+      lock += 1;
+      for (const status of [
+        "approved",
+        "shared",
+        "customer-review",
+        "accepted",
+        "expired",
+      ])
+        await illegal(status);
+      await step("internal-review");
+      await step("draft");
+      await step("internal-review");
+      await illegal("shared");
+      await step("approved");
+      for (const status of ["draft", "internal-review", "accepted"])
+        await illegal(status);
+      await step("shared");
+      await illegal("approved");
+      await step("customer-review");
+      await step("customer-review"); // lock-only update keeps the status
+      for (const status of ["shared", "approved", "draft"])
+        await illegal(status);
+      await step("accepted");
+      for (const status of [
+        "declined",
+        "customer-review",
+        "shared",
+        "expired",
+        "draft",
+      ])
+        await illegal(status);
+      // Regeneration of a new draft version is still the way forward from a terminal response.
+      await version(2);
+      await update({ currentVersion: 2, status: "draft" });
+      lock += 1;
+      await step("internal-review");
+      await step("approved");
+      await step("expired");
+      for (const status of ["approved", "shared", "customer-review", "draft"])
+        await illegal(status);
+      const [row] = await db
+        .select()
+        .from(p.proposals)
+        .where(eq(p.proposals.id, id));
+      expect(row).toMatchObject({
+        status: "expired",
+        currentVersion: 2,
+        lockVersion: lock,
+      });
     });
     it("pins idempotency receipts and append-only audit to the exact immutable version", async () => {
       const key = crypto.randomUUID();
@@ -310,7 +386,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         proposalId,
         versionId,
         customerId,
-        tokenHash: "4".repeat(64),
+        tokenHash: randomHash(),
         expiresAt: new Date(Date.now() + 60_000),
         createdBy: actorId,
       };
@@ -366,13 +442,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
         "delete",
       );
       await expect(
-        db
-          .insert(p.proposalArtifacts)
-          .values({
-            ...artifact,
-            id: crypto.randomUUID(),
-            contentBase64: "not base64",
-          }),
+        db.insert(p.proposalArtifacts).values({
+          ...artifact,
+          id: crypto.randomUUID(),
+          contentBase64: "not base64",
+        }),
       ).rejects.toThrow();
       for (const change of [
         { metadata: { runtime: "edited" } },
@@ -624,14 +698,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
         ];
         for (const [label, value] of invalid)
           await expect(
-            db
-              .insert(p.proposalArtifacts)
-              .values({
-                ...stored,
-                ...value,
-                id: crypto.randomUUID(),
-                rendererVersion: `storage-only-${label}`,
-              }),
+            db.insert(p.proposalArtifacts).values({
+              ...stored,
+              ...value,
+              id: crypto.randomUUID(),
+              rendererVersion: `storage-only-${label}`,
+            }),
             label,
           ).rejects.toThrow();
         await db.insert(p.proposalArtifacts).values(stored);
