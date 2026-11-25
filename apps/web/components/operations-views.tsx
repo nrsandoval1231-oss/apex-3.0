@@ -387,6 +387,7 @@ export function TaskView({ id }: { id: string }) {
     try {
       await mutate(`/api/tasks/${task.id}`, "PATCH", {
         status: task.status === "complete" ? "open" : "complete",
+        expected: { status: task.status },
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to update task.");

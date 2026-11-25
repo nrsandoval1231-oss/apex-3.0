@@ -5,6 +5,7 @@ import { getDatabase, withDatabase, type Database } from "./db";
 import { getAuth } from "./auth";
 import { staffTwoFactorRequired } from "./auth-config";
 import { reportServerError } from "./observability";
+import { readJsonBody } from "./http";
 import {
   projectInput,
   taskInput,
@@ -109,10 +110,24 @@ export async function getSnapshot(
         .from(s.memberships)
         .innerJoin(s.user, eq(s.memberships.userId, s.user.id))
         .where(eq(s.memberships.tenantId, tenantId)),
-      db
-        .select({ id: s.customers.id, name: s.customers.name })
-        .from(s.customers)
-        .where(eq(s.customers.tenantId, tenantId)),
+      // Members receive no CRM records: only customers that one of this
+      // tenant's projects is linked to (the project view needs their names).
+      context.role === "member"
+        ? db
+            .selectDistinct({ id: s.customers.id, name: s.customers.name })
+            .from(s.customers)
+            .innerJoin(
+              s.projects,
+              and(
+                eq(s.projects.tenantId, s.customers.tenantId),
+                eq(s.projects.customerId, s.customers.id),
+              ),
+            )
+            .where(eq(s.customers.tenantId, tenantId))
+        : db
+            .select({ id: s.customers.id, name: s.customers.name })
+            .from(s.customers)
+            .where(eq(s.customers.tenantId, tenantId)),
     ]);
   const currentUser = users.find((u) => u.id === context.userId);
   if (!currentUser)
@@ -159,6 +174,21 @@ export async function mutate(
     );
   if (!body || typeof body !== "object" || Array.isArray(body))
     throw new OperationError(400, "Expected an object");
+  // Optional optimistic precondition: `expected` names fields and the values the
+  // client last saw. The update is refused with 409 if any of them has changed,
+  // so a toggle computed from a stale snapshot cannot silently undo a newer edit.
+  const { expected, ...changes } = body as Record<string, unknown>;
+  if (
+    expected !== undefined &&
+    (!id ||
+      !expected ||
+      typeof expected !== "object" ||
+      Array.isArray(expected))
+  )
+    throw new OperationError(
+      400,
+      "expected must be an object and is only accepted on updates",
+    );
   return db.transaction(async (tx) => {
     const table = s[resource];
     const existing = id
@@ -174,8 +204,8 @@ export async function mutate(
     if (
       existing &&
       "projectId" in existing &&
-      "projectId" in body &&
-      existing.projectId !== (body as { projectId: unknown }).projectId
+      "projectId" in changes &&
+      existing.projectId !== changes.projectId
     )
       throw new OperationError(400, "A record cannot move between projects");
     const previous = existing ? publicRow(existing) : {};
@@ -184,13 +214,23 @@ export async function mutate(
       completedAt: _completedAt,
       ...editable
     } = previous as Record<string, unknown>;
+    if (expected)
+      for (const [key, value] of Object.entries(expected)) {
+        if (!(key in editable))
+          throw new OperationError(400, `expected.${key} is not a field`);
+        if (JSON.stringify(editable[key]) !== JSON.stringify(value))
+          throw new OperationError(
+            409,
+            "This record changed. Refresh before saving.",
+          );
+      }
     const schema =
       resource === "projects"
         ? projectInput
         : resource === "tasks"
           ? taskInput
           : milestoneInput;
-    const parsed = schema.safeParse({ ...editable, ...body });
+    const parsed = schema.safeParse({ ...editable, ...changes });
     if (!parsed.success)
       throw new OperationError(
         400,
@@ -363,18 +403,16 @@ async function handleRequest(
       return Response.json(await getSnapshot(db, context), {
         headers: { "Cache-Control": "private, no-store" },
       });
-    const contentLength = Number(request.headers.get("content-length") ?? 0);
-    if (contentLength > 32768)
-      throw new OperationError(413, "Request is too large");
-    const raw = await request.text();
-    if (raw.length > 32768)
-      throw new OperationError(413, "Request is too large");
-    let body: unknown;
-    try {
-      body = JSON.parse(raw);
-    } catch {
-      throw new OperationError(400, "Invalid JSON");
-    }
+    // Streamed and bounded: the body is never buffered past the limit.
+    const body = await readJsonBody(request, {
+      limit: 32768,
+      checkContentLength: true,
+      requireJsonContentType: false,
+      fail: (failure) =>
+        failure === "too-large"
+          ? new OperationError(413, "Request is too large")
+          : new OperationError(400, "Invalid JSON"),
+    });
     return Response.json(
       resource === "customers"
         ? await createCustomer(db, context, body)
