@@ -15,6 +15,7 @@
     "db:seed": "tsx ../../packages/database/seed.ts",
     "db:backfill-artifacts": "tsx scripts/backfill-proposal-artifacts.ts",
     "db:purge-automation-receipts": "tsx scripts/purge-automation-receipts.ts",
+    "db:redact-crm-personal-data": "tsx scripts/redact-crm-personal-data.ts",
     "test:integration": "vitest run lib/server/*.integration.test.ts",
     "test:worker": "tsx tests/worker-smoke.ts",
     "test:proposal-worker": "tsx tests/proposal-worker-smoke.ts",
