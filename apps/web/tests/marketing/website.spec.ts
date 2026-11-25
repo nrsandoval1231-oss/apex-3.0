@@ -349,6 +349,11 @@ test("mobile menu closes on selection and inquiry submits to APEX", async ({
     .getByLabel("Service interest", { exact: true })
     .fill("Pool consultation");
   await page.getByRole("checkbox").check();
+  // Submit stays disabled until the external security check issues a token;
+  // wait for it, so the request timeout below measures only the submission.
+  await expect(page.getByText("Security check complete.")).toBeVisible({
+    timeout: 30_000,
+  });
   const [response] = await Promise.all([
     page.waitForResponse(
       (result) =>
