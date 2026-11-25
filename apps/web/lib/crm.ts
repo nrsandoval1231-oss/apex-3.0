@@ -141,11 +141,12 @@ export type LeadActivity = {
   createdAt: string;
 };
 export type CrmSnapshot = {
-  // Open leads only (not won or lost), newest first.
+  // Open leads only (not won or lost). Past the cap, the most urgent are kept:
+  // due follow-ups, upcoming consultations and new leads first.
   leads: Lead[];
   activities: LeadActivity[];
   inquiries: Inquiry[];
-  // True when more than CRM_SNAPSHOT_LEAD_LIMIT open leads exist; the oldest are omitted.
+  // True when more than CRM_SNAPSHOT_LEAD_LIMIT open leads exist; the least urgent are omitted.
   truncated: boolean;
   // Lead sources in the workspace (open and closed leads), for filtering; capped
   // at CRM_SOURCE_LIMIT, with sourcesTruncated set when more exist.
