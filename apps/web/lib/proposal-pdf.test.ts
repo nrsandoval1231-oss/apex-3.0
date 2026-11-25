@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { inflateSync } from "node:zlib";
-import { PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
-import { renderProposalPdf } from "./proposal-pdf";
+import { PDFDocument } from "pdf-lib";
+import { investmentTableRows, renderProposalPdf } from "./proposal-pdf";
 import { documentFixture } from "./proposal-test-fixture";
 
 describe("deterministic proposal PDF", () => {
@@ -45,31 +44,32 @@ describe("deterministic proposal PDF", () => {
     expect(pdf.getPageCount()).toBe(7);
     expect(output.sha256).toMatch(/^[a-f0-9]{64}$/);
   });
-  it("styles only the computed total row as the total, whatever a row's label says", async () => {
-    // Count drawing operators in the page content streams: label glyphs differ, operators do not.
-    const operators = async (label: string) => {
-      const doc = documentFixture();
-      doc.investment = {
-        currency: "USD",
-        rows: [{ label, amountMinor: 115001 }],
-        totalMinor: 115001,
-      };
-      const pdf = await PDFDocument.load((await renderProposalPdf(doc)).bytes);
-      let count = 0;
-      for (const [, object] of pdf.context.enumerateIndirectObjects()) {
-        if (!(object instanceof PDFRawStream)) continue;
-        const flate =
-          object.dict.get(PDFName.of("Filter")) === PDFName.of("FlateDecode");
-        const content = Buffer.from(
-          flate ? inflateSync(object.contents) : object.contents,
-        ).toString("latin1");
-        if (/\bBT\b/.test(content) && /\bET\b/.test(content))
-          count += content.split("\n").length;
-      }
-      return count;
-    };
-    expect(await operators("Estimated customer total")).toBe(
-      await operators("Authorized customer estimate"),
-    );
+  it("styles only the computed total row as the total, whatever a row's label says", () => {
+    const rows = investmentTableRows({
+      rows: [
+        { label: "Estimated cost", amountMinor: 100000 },
+        // A line item whose label imitates the total must still render as a line item.
+        { label: "Estimated customer total", amountMinor: 15001 },
+      ],
+      totalMinor: 115001,
+    });
+    expect(rows).toHaveLength(3);
+    const [cost, imitation, total] = rows;
+    for (const row of [cost, imitation]) {
+      expect(row).toMatchObject({
+        total: false,
+        size: 10.5,
+        labelFont: "body",
+        highlight: false,
+      });
+    }
+    expect(total).toEqual({
+      label: "Estimated customer total",
+      amountMinor: 115001,
+      total: true,
+      size: 11,
+      labelFont: "heading",
+      highlight: true,
+    });
   });
 });
