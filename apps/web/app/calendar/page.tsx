@@ -12,17 +12,16 @@ export default async function CalendarPage({
   searchParams: Promise<{ date?: string }>;
 }) {
   const { date } = await searchParams;
-  const initialDate = resolveInitialDate(
-    date,
-    new Date().toISOString().slice(0, 10),
-  );
+  // Without a valid ?date the calendar opens on the viewer's local day, which
+  // only the browser knows; the server never substitutes its own UTC date.
+  const initialDate = resolveInitialDate(date, "") || undefined;
   return (
     <div className="page calendar-page">
       <PageHeader
         title="Calendar"
         description="Project milestones and task deadlines from your workspace. Completed work leaves the active schedule."
       />
-      <Calendar key={initialDate} initialDate={initialDate} />
+      <Calendar key={initialDate ?? "today"} initialDate={initialDate} />
     </div>
   );
 }

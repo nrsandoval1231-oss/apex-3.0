@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import type { Snapshot } from "../lib/operations";
+import { localDateKey, shiftDateKey } from "../lib/local-date";
 
 async function main() {
   const origin = process.env.APEX_WORKER_ORIGIN ?? "http://127.0.0.1:3102";
@@ -59,12 +60,9 @@ async function main() {
     )) {
       await call(`/api/projects/${old.id}`, "PATCH", { status: "complete" });
     }
-    const today = new Date().toISOString().slice(0, 10);
-    const shift = (days: number) => {
-      const date = new Date(`${today}T12:00:00Z`);
-      date.setUTCDate(date.getUTCDate() + days);
-      return date.toISOString().slice(0, 10);
-    };
+    // The browser shares this process's time zone; use its local calendar day.
+    const today = localDateKey();
+    const shift = (days: number) => shiftDateKey(today, days);
     const project = await call("/api/projects", "POST", {
       name,
       customerId: start.customers[0].id,

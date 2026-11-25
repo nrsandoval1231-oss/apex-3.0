@@ -5,6 +5,7 @@ import { Button, EmptyState, PageHeader } from "./ui";
 import type { contractReviewPacket } from "../lib/proposal-handoff";
 import type { ProposalDesignOption } from "./proposal-launchpad";
 import "./proposal-studio.css";
+import { readJsonBody } from "../lib/read-json";
 
 type Summary = {
   id: string;
@@ -79,7 +80,7 @@ export function ProposalStudio({
   const attempt = useRef<{ signature: string; key: string } | null>(null);
   const loadSources = useCallback(async () => {
     const response = await fetch("/api/proposals", { cache: "no-store" });
-    const result = await response.json();
+    const result = await readJsonBody(response);
     if (!response.ok)
       throw new Error(result.error ?? "Proposal Studio is unavailable");
     setSources({
@@ -93,7 +94,7 @@ export function ProposalStudio({
       `/api/proposals/${encodeURIComponent(id)}${versionId ? `?versionId=${encodeURIComponent(versionId)}` : ""}`,
       { cache: "no-store" },
     );
-    const result = await response.json();
+    const result = await readJsonBody(response);
     if (!response.ok)
       throw new Error(result.error ?? "Proposal version unavailable");
     setDetail(result);
@@ -116,7 +117,7 @@ export function ProposalStudio({
       cache: "no-store",
     })
       .then(async (response) => {
-        const result = await response.json();
+        const result = await readJsonBody(response);
         if (!response.ok)
           throw new Error(result.error ?? "Proposal version unavailable");
         if (alive) setDetail(result);
@@ -186,7 +187,7 @@ export function ProposalStudio({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...payload, idempotencyKey: keyFor(payload) }),
       });
-      const result = await response.json();
+      const result = await readJsonBody(response);
       if (!response.ok)
         throw new Error(
           result.error ??
@@ -238,7 +239,7 @@ export function ProposalStudio({
           body: JSON.stringify({ ...payload, idempotencyKey: keyFor(payload) }),
         },
       );
-      const result = await response.json();
+      const result = await readJsonBody(response);
       if (!response.ok)
         throw new Error(
           result.error ??

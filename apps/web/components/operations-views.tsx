@@ -6,10 +6,12 @@ import { useOperations } from "./operations-provider";
 import { OperationEditor, CustomerEditor } from "./operation-editor";
 import { Button, EmptyState, PageHeader, StatusBadge } from "./ui";
 import { scheduleFindings, type Task, type Finding } from "../lib/operations";
+import { localDateKey } from "../lib/local-date";
 import { CommercialPriorities } from "./commercial-priorities";
 import { MarketingPriorities } from "./marketing-priorities";
 
-export const todayKey = () => new Date().toISOString().slice(0, 10);
+/** The viewer's local calendar day (see lib/local-date). */
+const todayKey = () => localDateKey();
 const label = (s: string) => s.replaceAll("_", " ");
 function NoRecords({ kind }: { kind: string }) {
   return (

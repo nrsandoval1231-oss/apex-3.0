@@ -20,11 +20,12 @@ import {
   leadInput,
   type Lead,
 } from "../lib/crm";
+import { localDateKey } from "../lib/local-date";
 import "./opportunities.css";
 
 const label = (value: string) =>
   value.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localDateKey();
 const dateLabel = (value: string | null) =>
   value
     ? new Date(`${value.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", {
@@ -289,7 +290,7 @@ export function OpportunitiesView() {
               </div>
               <div>
                 <StatusBadge>{label(lead.stage)}</StatusBadge>
-        <GenerateProposalAction opportunityId={lead.id}/>
+                <GenerateProposalAction opportunityId={lead.id} />
                 <small>
                   {data.users.find((u) => u.id === lead.ownerId)?.name ||
                     "Unassigned"}
@@ -668,7 +669,7 @@ export function OpportunityDetail({ id }: { id: string }) {
         description={`${divisions[lead.division]} · ${lead.serviceInterest || "Service interest not provided"}`}
       >
         <StatusBadge>{label(lead.stage)}</StatusBadge>
-        <GenerateProposalAction opportunityId={lead.id}/>
+        <GenerateProposalAction opportunityId={lead.id} />
       </PageHeader>
       <div className="crm-contact-strip">
         {lead.email && (

@@ -22,26 +22,50 @@ else
   exit 1
 fi
 
+# Documentation-like files: Markdown variants, reStructuredText, AsciiDoc and
+# plain text. Pathspecs are case-insensitive, so README.MD and NOTES.TXT match.
+doc_pathspecs=(
+  ':(icase,glob)**/*.md'
+  ':(icase,glob)**/*.mdx'
+  ':(icase,glob)**/*.markdown'
+  ':(icase,glob)**/*.rst'
+  ':(icase,glob)**/*.adoc'
+  ':(icase,glob)**/*.asciidoc'
+  ':(icase,glob)**/*.txt'
+)
+
+# A = added, C = copied, R = renamed (listed under the new name). A renamed or
+# copied document is a new documentation file too. Rename detection is forced
+# on so the result does not depend on the caller's diff.renames setting.
 # Capture exit status: process substitution masks failed git diff calls.
-if ! added_text=$(git diff --name-only --diff-filter=A "${range[@]}" -- ':(icase,glob)**/*.md' ':(icase,glob)**/*.mdx' ':(icase,glob)**/*.markdown'); then
+if ! added_text=$(git -c core.quotePath=false diff --name-only --no-ext-diff --find-renames --diff-filter=ACR "${range[@]}" -- "${doc_pathspecs[@]}"); then
   echo "Documentation guard: git diff failed" >&2
   exit 1
 fi
 
+shopt -s nocasematch
 violations=()
 while IFS= read -r file; do
   [[ -n "$file" ]] || continue
   case "$file" in
     AGENTS.md) ;;
+    # Third-party license texts that ship with bundled assets (fonts, images).
+    assets/*.txt | */assets/*.txt)
+      case "${file##*/}" in
+        *license*.txt | *licence*.txt | ofl.txt) ;;
+        *) violations+=("$file") ;;
+      esac
+      ;;
     *) violations+=("$file") ;;
   esac
 done <<< "$added_text"
+shopt -u nocasematch
 
 if (("${#violations[@]}" > 0)); then
-  printf 'Documentation guard: new documentation files are blocked:\n' >&2
+  printf 'Documentation guard: new, renamed or copied documentation files are blocked:\n' >&2
   printf '  %s\n' "${violations[@]}" >&2
   echo "Update an existing canonical document or obtain owner approval." >&2
   exit 1
 fi
 
-echo "Documentation guard: PASS (no unapproved new Markdown files)"
+echo "Documentation guard: PASS (no unapproved new, renamed or copied documentation files)"

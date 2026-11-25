@@ -40,21 +40,24 @@ fi
 #
 # Everything below runs by default: lint, formatting, migrations, typecheck,
 # unit/integration tests, build, the documentation guard, the Playwright
-# acceptance suites and the Worker smoke. A missing prerequisite FAILS the run
+# acceptance suites, the local app smokes (release and automation), and the
+# Worker smokes (application and proposal renderer). A missing prerequisite FAILS the run
 # with a specific message; nothing is skipped silently. The only opt-outs are
 # the named variables below. A skipped run prints a banner first and exits 0
 # with a closing line that says it was not a full pass.
 #   APEX_CI_SKIP_E2E=1        skip the Playwright application and marketing suites
-#   APEX_CI_SKIP_WORKER=1     skip the OpenNext build and the local Worker smoke
+#                             and the local app smokes (release, automation)
+#   APEX_CI_SKIP_WORKER=1     skip the OpenNext build and the local Worker smokes
 #   APEX_CI_PREFLIGHT_ONLY=1  run only the prerequisite checks (dependencies
 #                             must already be installed) and stop
 # ---------------------------------------------------------------------------
 CI_STAGE="startup"
 CI_SCRATCH_NAMES=()
 CI_SCRATCH_URL=""
-CI_WORKER_PID=""
-CI_WORKER_GROUP=0
-CI_WORKER_LOG=""
+CI_SERVER_PID=""
+CI_SERVER_GROUP=0
+CI_SERVER_LOG=""
+CI_ARTIFACT_DIR=""
 
 ci_flag() {
   case "${!1:-}" in
@@ -75,8 +78,8 @@ if ci_flag APEX_CI_SKIP_WORKER; then SKIP_WORKER=1; fi
 if ci_flag APEX_CI_PREFLIGHT_ONLY; then PREFLIGHT_ONLY=1; fi
 
 CI_SKIPPED=()
-if ((SKIP_E2E)); then CI_SKIPPED+=("Playwright application and marketing suites (APEX_CI_SKIP_E2E=1)"); fi
-if ((SKIP_WORKER)); then CI_SKIPPED+=("Worker build and smoke (APEX_CI_SKIP_WORKER=1)"); fi
+if ((SKIP_E2E)); then CI_SKIPPED+=("Playwright application and marketing suites and local app smokes (APEX_CI_SKIP_E2E=1)"); fi
+if ((SKIP_WORKER)); then CI_SKIPPED+=("Worker build and smokes (APEX_CI_SKIP_WORKER=1)"); fi
 
 ci_stage() {
   CI_STAGE="$1"
@@ -86,7 +89,7 @@ ci_stage() {
 
 ci_skipped_names() {
   local joined=""
-  if ((SKIP_E2E)); then joined="e2e, marketing"; fi
+  if ((SKIP_E2E)); then joined="e2e, marketing, app smokes"; fi
   if ((SKIP_WORKER)); then joined="${joined:+$joined, }worker"; fi
   printf '%s' "$joined"
 }
@@ -100,25 +103,28 @@ if ((${#CI_SKIPPED[@]} > 0)); then
   echo "################################################################" >&2
 fi
 
-# Stop the local Worker. It runs in its own process group where setsid exists,
-# so the whole group (wrangler and its workerd children) is signalled.
-ci_stop_worker() {
-  if [[ -n "$CI_WORKER_PID" ]]; then
-    if ((CI_WORKER_GROUP)); then
-      kill -TERM -- "-$CI_WORKER_PID" 2>/dev/null || true
+# Stop the local server (the app for the smokes, or the Worker). It runs in its
+# own process group where setsid exists, so the whole group (next, or wrangler
+# and its workerd children) is signalled.
+ci_stop_server() {
+  if [[ -n "$CI_SERVER_PID" ]]; then
+    if ((CI_SERVER_GROUP)); then
+      kill -TERM -- "-$CI_SERVER_PID" 2>/dev/null || true
     fi
-    kill "$CI_WORKER_PID" 2>/dev/null || true
+    kill "$CI_SERVER_PID" 2>/dev/null || true
     for _ in 1 2 3 4 5 6 7 8 9 10; do
-      kill -0 "$CI_WORKER_PID" 2>/dev/null || break
+      kill -0 "$CI_SERVER_PID" 2>/dev/null || break
       sleep 1
     done
-    if ((CI_WORKER_GROUP)); then
-      kill -KILL -- "-$CI_WORKER_PID" 2>/dev/null || true
+    if ((CI_SERVER_GROUP)); then
+      kill -KILL -- "-$CI_SERVER_PID" 2>/dev/null || true
     fi
-    kill -9 "$CI_WORKER_PID" 2>/dev/null || true
-    wait "$CI_WORKER_PID" 2>/dev/null || true
-    CI_WORKER_PID=""
+    kill -9 "$CI_SERVER_PID" 2>/dev/null || true
+    wait "$CI_SERVER_PID" 2>/dev/null || true
+    CI_SERVER_PID=""
   fi
+  if [[ -n "$CI_SERVER_LOG" ]]; then rm -f "$CI_SERVER_LOG"; fi
+  CI_SERVER_LOG=""
 }
 
 # Scratch databases are dropped by name; the connection URL is read from the
@@ -137,10 +143,11 @@ ci_cleanup() {
   local status=$?
   trap - EXIT
   set +e
-  ci_stop_worker
+  ci_stop_server
   ci_drop_scratch
   rm -rf "$CI_BIN_DIR"
-  if [[ -n "$CI_WORKER_LOG" ]]; then rm -f "$CI_WORKER_LOG"; fi
+  if [[ -n "$CI_SERVER_LOG" ]]; then rm -f "$CI_SERVER_LOG"; fi
+  if [[ -n "$CI_ARTIFACT_DIR" ]]; then rm -rf "$CI_ARTIFACT_DIR"; fi
   if ((status != 0)); then
     echo "CI FAILED in stage: $CI_STAGE (exit $status)" >&2
   fi
@@ -172,6 +179,10 @@ if [[ -z "$CI_SHARE_SECRET" ]]; then
   echo "CI: generated a disposable PROPOSAL_SHARE_SECRET for this run (not stored)"
 fi
 CI_AUTH_URL="${BETTER_AUTH_URL-http://127.0.0.1:3100}"
+# Cloudflare's published Turnstile test keys (always pass, no real challenge);
+# the same values as apps/web/tests/test-env.ts. Local acceptance only.
+CI_TURNSTILE_TEST_SITE_KEY="1x00000000000000000000AA"
+CI_TURNSTILE_TEST_SECRET_KEY="1x0000000000000000000000000000000AA"
 CI_TENANT="${APEX_INQUIRY_TENANT_ID-11111111-1111-4111-8111-111111111111}"
 unset BETTER_AUTH_SECRET PROPOSAL_SHARE_SECRET BETTER_AUTH_URL APEX_INQUIRY_TENANT_ID
 
@@ -198,7 +209,7 @@ if ! ((SKIP_E2E)); then
 fi
 if ! ((SKIP_WORKER)); then
   EARLY_CHECKS+=(symlink)
-  CI_PORTS="${CI_PORTS:+$CI_PORTS,}3102"
+  CI_PORTS="${CI_PORTS:+$CI_PORTS,}3102,3104"
 fi
 if [[ -n "$CI_PORTS" ]]; then EARLY_CHECKS+=("ports=$CI_PORTS"); fi
 # The effective acceptance values are validated through a scoped environment.
@@ -259,8 +270,18 @@ ci_plain pnpm run typecheck
 ci_stage "unit and integration tests"
 ci_plain pnpm run test
 ci_stage "build"
-ci_plain pnpm run build
+if ((SKIP_E2E)); then
+  ci_plain pnpm run build
+else
+  # The browser suites and the app smokes start this build (APEX_E2E_PREBUILT=1)
+  # instead of rebuilding it. The only build-time input they need is the public
+  # Turnstile site key, which Next.js compiles into the client: use Cloudflare's
+  # published always-pass test site key (the value in tests/test-env.ts). The
+  # Worker stage rebuilds without it before anything deployable is produced.
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY="$CI_TURNSTILE_TEST_SITE_KEY" ci_plain pnpm run build
+fi
 ci_stage "documentation guard"
+bash scripts/test-check-docs.sh
 bash scripts/check-docs.sh
 
 # Slow acceptance suites. Each runs against its own freshly created and seeded
@@ -297,20 +318,100 @@ ci_wait_http() {
   return 1
 }
 
+# Start a local server in the background with an allowlisted environment
+# (nothing else from this shell, apart from the extra variable names given as
+# the second argument). The caller's setup function exports what the server
+# needs inside the subshell, so no secret or connection string appears in a
+# process argument or a file. setsid (where available) gives the server its own
+# process group for teardown.
+ci_start_server() {
+  local setup="$1" extra_keep="$2"
+  shift 2
+  CI_SERVER_LOG="$(mktemp)"
+  CI_SETSID=""
+  if command -v setsid >/dev/null 2>&1; then CI_SETSID="setsid"; CI_SERVER_GROUP=1; fi
+  (
+    keep=" PATH HOME TMPDIR TEMP TMP USER LOGNAME LANG SYSTEMROOT USERPROFILE APPDATA LOCALAPPDATA $extra_keep "
+    for name in $(compgen -e); do
+      case "$keep" in *" $name "*) ;; *) unset "$name" 2>/dev/null || true ;; esac
+    done
+    "$setup"
+    cd apps/web
+    exec ${CI_SETSID:+$CI_SETSID} "$@"
+  ) >"$CI_SERVER_LOG" 2>&1 &
+  CI_SERVER_PID=$!
+}
+
+# Wait for the server started above, or show the error lines of its log. The
+# raw log is not dumped: it may list variable names.
+ci_wait_server() {
+  local url="$1" what="$2"
+  if ! ci_wait_http "$CI_SERVER_PID" "$url" 401 '"error"' 120; then
+    echo "CI: $what did not become ready; error lines from its log:" >&2
+    grep -iE 'error|failed|EADDRINUSE|exited' "$CI_SERVER_LOG" | tail -n 15 | cut -c1-200 >&2 || true
+    exit 1
+  fi
+}
+
+# The local production app for the release and automation smokes: the same
+# test-only settings the Playwright web servers get (tests/test-env.ts), plus a
+# disposable automation signing secret for the dedicated fictional automation
+# fixture workspace that tests/local-automation-smoke.ts provisions.
+CI_AUTOMATION_TENANT="55555555-5555-4555-8555-555555555555"
+ci_app_server_env() {
+  export NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+  export DATABASE_URL="$CI_SCRATCH_URL" BETTER_AUTH_URL="$CI_AUTH_URL"
+  export BETTER_AUTH_SECRET="$CI_AUTH_SECRET" PROPOSAL_SHARE_SECRET="$CI_SHARE_SECRET"
+  export APEX_INQUIRY_TENANT_ID="$CI_TENANT" APEX_AUTH_RATE_LIMIT_RELAXED_FOR_TESTS=1
+  export TURNSTILE_SECRET_KEY="$CI_TURNSTILE_TEST_SECRET_KEY" APEX_ARTIFACT_STORAGE_DIR="$CI_ARTIFACT_DIR"
+  export APEX_AUTOMATION_TENANT_ID="$CI_AUTOMATION_TENANT" APEX_AUTOMATION_HMAC_SECRET="$CI_AUTOMATION_SECRET"
+}
+
 if ((SKIP_E2E)); then
-  echo "CI: SKIPPED Playwright application and marketing suites (APEX_CI_SKIP_E2E=1)"
+  echo "CI: SKIPPED Playwright application and marketing suites and local app smokes (APEX_CI_SKIP_E2E=1)"
 else
   for suite in e2e marketing; do
     ci_scratch_database "$suite"
     ci_stage "playwright $suite suite"
     node scripts/ci-support.mjs check ports=3100
-    DATABASE_URL="$CI_SCRATCH_URL" ci_acceptance pnpm --filter @apex/web "test:$suite"
+    DATABASE_URL="$CI_SCRATCH_URL" APEX_E2E_PREBUILT=1 ci_acceptance pnpm --filter @apex/web "test:$suite"
     ci_drop_scratch
   done
+
+  ci_scratch_database smoke
+  ci_stage "local app smokes (automation, release)"
+  node scripts/ci-support.mjs check ports=3100
+  CI_AUTOMATION_SECRET="$(ci_generate_secret)"
+  CI_ARTIFACT_DIR="$(mktemp -d)"
+  # The app verifies Turnstile tokens with Cloudflare's siteverify endpoint (the
+  # published test secret always passes), so it keeps the proxy and CA settings.
+  ci_start_server ci_app_server_env "HTTPS_PROXY HTTP_PROXY NO_PROXY https_proxy http_proxy no_proxy NODE_EXTRA_CA_CERTS SSL_CERT_FILE NODE_OPTIONS" \
+    node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3100
+  ci_wait_server http://127.0.0.1:3100/api/operations "local app server"
+  (
+    export APEX_ALLOW_DEV_FIXTURES=1 DATABASE_URL="$CI_SCRATCH_URL" APEX_AUTOMATION_ORIGIN=http://127.0.0.1:3100
+    export APEX_AUTOMATION_TENANT_ID="$CI_AUTOMATION_TENANT" APEX_AUTOMATION_HMAC_SECRET="$CI_AUTOMATION_SECRET"
+    pnpm --filter @apex/web test:automation-smoke
+  )
+  (
+    export APEX_ALLOW_DEV_FIXTURES=1 APEX_RELEASE_ORIGIN=http://127.0.0.1:3100
+    export APEX_AUTOMATION_HMAC_SECRET="$CI_AUTOMATION_SECRET"
+    export APEX_RELEASE_SCREENSHOTS="$CI_ARTIFACT_DIR/release-screenshots"
+    pnpm --filter @apex/web test:release
+  )
+  ci_stop_server
+  ci_drop_scratch
 fi
 
+ci_worker_env() {
+  export CLOUDFLARE_INCLUDE_PROCESS_ENV=true WRANGLER_SEND_METRICS=false
+  export BETTER_AUTH_URL=http://127.0.0.1:3102 BETTER_AUTH_SECRET="$CI_AUTH_SECRET"
+  export PROPOSAL_SHARE_SECRET="$CI_SHARE_SECRET" APEX_INQUIRY_TENANT_ID="$CI_TENANT"
+  export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="$CI_SCRATCH_URL"
+}
+
 if ((SKIP_WORKER)); then
-  echo "CI: SKIPPED Worker build and smoke (APEX_CI_SKIP_WORKER=1)"
+  echo "CI: SKIPPED Worker build and smokes (APEX_CI_SKIP_WORKER=1)"
 else
   ci_stage "worker build (OpenNext Cloudflare)"
   # The build needs no database; DATABASE_URL is kept out of its environment.
@@ -318,37 +419,18 @@ else
   ci_scratch_database worker
   ci_stage "worker smoke (wrangler dev --local)"
   node scripts/ci-support.mjs check ports=3102
-  CI_WORKER_LOG="$(mktemp)"
-  # The local Worker gets an allowlisted environment (nothing else from this
-  # shell), set by export inside the subshell so no secret or connection string
-  # appears in a process argument or a file. It reaches the scratch database
-  # through the local Hyperdrive connection string; DATABASE_URL is not set.
-  # setsid (where available) gives it its own process group for teardown.
-  CI_SETSID=""
-  if command -v setsid >/dev/null 2>&1; then CI_SETSID="setsid"; CI_WORKER_GROUP=1; fi
-  (
-    keep=" PATH HOME TMPDIR TEMP TMP USER LOGNAME LANG SYSTEMROOT USERPROFILE APPDATA LOCALAPPDATA "
-    for name in $(compgen -e); do
-      case "$keep" in *" $name "*) ;; *) unset "$name" 2>/dev/null || true ;; esac
-    done
-    export CLOUDFLARE_INCLUDE_PROCESS_ENV=true WRANGLER_SEND_METRICS=false
-    export BETTER_AUTH_URL=http://127.0.0.1:3102 BETTER_AUTH_SECRET="$CI_AUTH_SECRET"
-    export PROPOSAL_SHARE_SECRET="$CI_SHARE_SECRET" APEX_INQUIRY_TENANT_ID="$CI_TENANT"
-    export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="$CI_SCRATCH_URL"
-    cd apps/web
-    exec ${CI_SETSID:+$CI_SETSID} node node_modules/wrangler/bin/wrangler.js dev --local --ip 127.0.0.1 --port 3102
-  ) >"$CI_WORKER_LOG" 2>&1 &
-  CI_WORKER_PID=$!
-  if ! ci_wait_http "$CI_WORKER_PID" http://127.0.0.1:3102/api/operations 401 '"error"' 120; then
-    # Wrangler hides variable values (verified) but lists their names, so the raw
-    # log is not dumped; show only lines that look like errors.
-    echo "CI: local Worker did not become ready; error lines from its log:" >&2
-    grep -iE 'error|failed|EADDRINUSE|exited' "$CI_WORKER_LOG" | tail -n 15 | cut -c1-200 >&2 || true
-    exit 1
-  fi
+  # The local Worker reaches the scratch database through the local Hyperdrive
+  # connection string; DATABASE_URL is not set.
+  ci_start_server ci_worker_env "" node node_modules/wrangler/bin/wrangler.js dev --local --ip 127.0.0.1 --port 3102
+  ci_wait_server http://127.0.0.1:3102/api/operations "local Worker"
   APEX_ALLOW_DEV_FIXTURES=1 ci_plain pnpm --filter @apex/web test:worker
-  ci_stop_worker
+  ci_stop_server
   ci_drop_scratch
+  # The proposal renderer fixture Worker (no database): actual workerd renders,
+  # stores and verifies a PDF in a local simulated R2 bucket.
+  ci_stage "proposal renderer worker smoke (wrangler dev --local)"
+  node scripts/ci-support.mjs check ports=3104
+  APEX_ALLOW_DEV_FIXTURES=1 ci_plain pnpm --filter @apex/web test:proposal-worker
 fi
 
 ci_finish "CI" "all stages ran" "all other stages ran"

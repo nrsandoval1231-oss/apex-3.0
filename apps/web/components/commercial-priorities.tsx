@@ -6,6 +6,7 @@ import {
   commercialPriorityLabels,
   type CommercialPriorityKind,
 } from "../lib/commercial-priorities";
+import { localDateKey } from "../lib/local-date";
 
 export function CommercialPriorities() {
   const { data, error } = useOperations();
@@ -39,7 +40,7 @@ export function CommercialPriorities() {
     .map((inquiry) => inquiry.leadId);
   const findings = commercialPriorities(
     data.crm.leads,
-    new Date().toISOString().slice(0, 10),
+    localDateKey(),
     unreviewedInquiryLeadIds,
   );
   return (
@@ -74,7 +75,10 @@ export function CommercialPriorities() {
                 <ul className="finding-list">
                   {items.map((f) => (
                     <li key={f.leadId}>
-                      <Link prefetch={false} href={`/opportunities/${f.leadId}`}>
+                      <Link
+                        prefetch={false}
+                        href={`/opportunities/${f.leadId}`}
+                      >
                         {f.summary}
                       </Link>
                     </li>
