@@ -14,6 +14,7 @@ import {
   submitInquiry,
   mutateLead,
   getCrmSnapshot,
+  searchOpportunities,
   handleInquiry,
   handleCrm,
   getOpportunity,
@@ -28,6 +29,7 @@ import type { Context } from "./operations";
 import {
   CRM_ACTIVITIES_PER_LEAD,
   CRM_DETAIL_HISTORY_LIMIT,
+  CRM_SNAPSHOT_LEAD_LIMIT,
   CRM_INQUIRIES_PER_LEAD,
 } from "../crm";
 describe.skipIf(!process.env.DATABASE_URL)(
@@ -210,12 +212,23 @@ describe.skipIf(!process.env.DATABASE_URL)(
     it("creates fresh demand after a terminal lead", async () => {
       await mutateLead(db, ctx, { version: 2, stage: "lost" }, leadId);
       await submitInquiry(db, tenantId, input());
+      // The lost lead leaves the open-pipeline snapshot; search sees both.
+      const matches = (
+        await searchOpportunities(
+          db,
+          ctx,
+          new URLSearchParams({ q: "CRM Test", limit: "100" }),
+        )
+      ).leads.filter(
+        (l) => l.name === "CRM Test" && l.serviceInterest === "Pool",
+      );
+      expect(matches.map((l) => l.stage).sort()).toEqual(["lost", "new"]);
       const snap = (await getCrmSnapshot(db, ctx))!;
       expect(
         snap.leads.filter(
           (l) => l.name === "CRM Test" && l.serviceInterest === "Pool",
         ),
-      ).toHaveLength(2);
+      ).toHaveLength(1);
     });
     it("keeps fresh demand active when staff closes the matching lead concurrently", async () => {
       const details = "Concurrent closure request";
@@ -262,9 +275,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
         await intake;
       }
       const snapshot = (await getCrmSnapshot(db, ctx))!;
-      const matching = snapshot.leads.filter(
-        (lead) => lead.details === details,
-      );
+      // The won lead is closed, so only search returns both.
+      const matching = (
+        await searchOpportunities(
+          db,
+          ctx,
+          new URLSearchParams({ q: details, limit: "100" }),
+        )
+      ).leads.filter((lead) => lead.details === details);
       expect(matching).toHaveLength(2);
       expect(matching.find((lead) => lead.id === original.id)?.stage).toBe(
         "won",
@@ -507,6 +525,122 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await expect(
         getOpportunity(db, { ...ctx, role: "member" }, lead),
       ).rejects.toMatchObject({ status: 403 });
+    });
+    it("keeps closed leads out of the snapshot and pages every lead through search", async () => {
+      const token = `Paging${crypto.randomUUID().slice(0, 8)}`;
+      const ids: string[] = [];
+      for (const [i, stage] of [
+        "new",
+        "won",
+        "contacted",
+        "lost",
+        "proposal",
+      ].entries()) {
+        const id = crypto.randomUUID();
+        ids.push(id);
+        await db.insert(s.leads).values({
+          id,
+          tenantId,
+          name: `${token} lead ${i}`,
+          email: `${token.toLowerCase()}-${i}@example.test`,
+          division: "designer-pools",
+          details: `${token} details ${i}`,
+          source: "manual",
+          stage,
+          createdAt: new Date(Date.now() + 60_000 + i * 1000),
+        });
+      }
+      // Won and lost leads are not in the open-pipeline snapshot.
+      const snap = (await getCrmSnapshot(db, ctx))!;
+      const inSnapshot = snap.leads
+        .filter((l) => l.name.startsWith(token))
+        .map((l) => l.stage)
+        .sort();
+      expect(inSnapshot).toEqual(["contacted", "new", "proposal"]);
+      expect(snap.truncated).toBe(false);
+      // Search pages through every lead, newest first, without duplicates.
+      const search = (params: Record<string, string>) =>
+        searchOpportunities(db, ctx, new URLSearchParams(params));
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: Awaited<ReturnType<typeof search>> = await search({
+          q: token,
+          limit: "2",
+          ...(cursor ? { cursor } : {}),
+        });
+        expect(page.leads.length).toBeLessThanOrEqual(2);
+        seen.push(...page.leads.map((l) => l.id));
+        cursor = page.nextCursor;
+      } while (cursor);
+      expect(seen).toEqual([...ids].reverse());
+      // View and field filters are applied on the server.
+      const names = async (params: Record<string, string>) =>
+        (await search({ q: token, ...params })).leads
+          .map((l) => l.stage)
+          .sort();
+      expect(await names({ view: "closed" })).toEqual(["lost", "won"]);
+      expect(await names({ view: "active" })).toEqual([
+        "contacted",
+        "new",
+        "proposal",
+      ]);
+      expect(await names({ view: "new" })).toEqual(["new"]);
+      expect(await names({ stage: "won" })).toEqual(["won"]);
+      expect(await names({ owner: "unassigned" })).toHaveLength(5);
+      // LIKE wildcards in the query are literal.
+      expect(await names({ q: `${token}%` })).toEqual([]);
+      expect(await names({ q: `${token}_` })).toEqual([]);
+      // Bad input is refused, and members cannot search.
+      await expect(search({ cursor: "not-a-cursor" })).rejects.toMatchObject({
+        status: 400,
+      });
+      await expect(search({ view: "everything" })).rejects.toMatchObject({
+        status: 400,
+      });
+      await expect(search({ limit: "1000" })).rejects.toMatchObject({
+        status: 400,
+      });
+      await expect(
+        searchOpportunities(
+          db,
+          { ...ctx, role: "member" },
+          new URLSearchParams(),
+        ),
+      ).rejects.toMatchObject({ status: 403 });
+      // A closed lead still opens directly.
+      expect((await getOpportunity(db, ctx, ids[1])).lead.stage).toBe("won");
+    });
+    it("caps the open-pipeline snapshot and reports that it was truncated", async () => {
+      const bulkTenant = crypto.randomUUID();
+      await db.insert(s.tenants).values({ id: bulkTenant, name: "Bulk CRM" });
+      try {
+        const now = Date.now();
+        await db.insert(s.leads).values(
+          Array.from({ length: CRM_SNAPSHOT_LEAD_LIMIT + 1 }, (_, i) => ({
+            id: crypto.randomUUID(),
+            tenantId: bulkTenant,
+            name: `Bulk ${i}`,
+            email: `bulk-${i}@example.test`,
+            division: "designer-pools",
+            details: "Bulk",
+            source: "manual",
+            createdAt: new Date(now + i * 1000),
+          })),
+        );
+        const snap = (await getCrmSnapshot(db, {
+          ...ctx,
+          tenantId: bulkTenant,
+        }))!;
+        expect(snap.truncated).toBe(true);
+        expect(snap.leads).toHaveLength(CRM_SNAPSHOT_LEAD_LIMIT);
+        // The newest are kept; the oldest is the one omitted.
+        expect(snap.leads[0].name).toBe(`Bulk ${CRM_SNAPSHOT_LEAD_LIMIT}`);
+        expect(snap.leads.some((l) => l.name === "Bulk 0")).toBe(false);
+      } finally {
+        await db.delete(s.leads).where(eq(s.leads.tenantId, bulkTenant));
+        await db.delete(s.tenants).where(eq(s.tenants.id, bulkTenant));
+      }
     });
     it("bounds anonymous submissions persistently while allowing idempotent retries", async () => {
       const caller = "rate-test";
