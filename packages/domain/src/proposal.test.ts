@@ -6,6 +6,10 @@ import {
   customerProposalView,
   canonicalProposalJson,
   assertProposalTransition,
+  assertProposalShareReissue,
+  isProposalDate,
+  proposalExpiryTime,
+  ProposalInputError,
   type ProposalFinancialInput,
   type ProposalSnapshot,
   type ProposalSourceReference,
@@ -630,5 +634,113 @@ describe("proposal exact-version approval boundaries", () => {
         now: "2027-01-01",
       }),
     ).toThrow();
+  });
+});
+describe("proposal audit corrections", () => {
+  const context = {
+    role: "manager" as const,
+    currentVersionId: "version-2",
+    expectedVersionId: "version-2",
+    customerAuthorized: false,
+    readiness: "Preliminary" as const,
+    expiresAt: "2026-12-01",
+    now: "2026-06-01",
+  };
+  it("throws the dedicated customer-safe error class for intentional validation failures", () => {
+    const f = finance();
+    f.lines[0].amount = usd(-1);
+    expect(() => calculateProposalFinancials(f)).toThrow(ProposalInputError);
+    expect(() => calculateProposalFinancials(f)).toThrow(RangeError);
+    expect(() =>
+      assertProposalTransition("draft", "approved", context),
+    ).toThrow(ProposalInputError);
+  });
+  it("caps the percentage fee at 10000 basis points (100%), like commercial.ts", () => {
+    const f = finance();
+    f.terms.fee = {
+      kind: "percentage",
+      basisCategories: ["direct"],
+      rateBps: 10000,
+    };
+    expect(calculateProposalFinancials(f).builderFee.amountMinor).toBe(100000);
+    f.terms.fee.rateBps = 10001;
+    expect(() => calculateProposalFinancials(f)).toThrow(/0 through 10000/);
+  });
+  it("blocks a zero customer estimate and warns when tax is excluded from it, without changing the math", () => {
+    const zero = snapshot();
+    if (zero.financial.status !== "available") throw new Error("fixture");
+    for (const line of zero.financial.value.lines) line.reimbursable = false;
+    const blocked = assessProposalReadiness(zero, "preliminary", true);
+    expect(blocked.state).toBe("Blocked");
+    expect(blocked.issues).toContainEqual(
+      expect.objectContaining({ code: "financial-zero-total", critical: true }),
+    );
+    const untaxed = snapshot();
+    if (untaxed.financial.status !== "available") throw new Error("fixture");
+    untaxed.financial.value.lines[2].reimbursable = false;
+    expect(
+      calculateProposalFinancials(untaxed.financial.value)
+        .estimatedCustomerTotal.amountMinor,
+    ).toBe(135000);
+    const preliminary = assessProposalReadiness(untaxed, "preliminary", true);
+    expect(preliminary.state).toBe("Preliminary");
+    expect(preliminary.issues).toEqual([
+      expect.objectContaining({
+        code: "tax-not-reimbursable",
+        critical: false,
+      }),
+    ]);
+    expect(assessProposalReadiness(untaxed, "contract-ready", true).state).toBe(
+      "Blocked",
+    );
+    expect(
+      assessProposalReadiness(snapshot(), "contract-ready", true).state,
+    ).toBe("Ready");
+  });
+  it("treats a date-only expiration as lasting through that UTC day", () => {
+    expect(proposalExpiryTime("2026-12-01")).toBe(
+      Date.parse("2026-12-01T23:59:59.999Z"),
+    );
+    expect(proposalExpiryTime("2026-12-01T10:00:00.000Z")).toBe(
+      Date.parse("2026-12-01T10:00:00.000Z"),
+    );
+    expect(isProposalDate("2026-12-01")).toBe(true);
+    expect(isProposalDate("2026-12-01T10:00:00.1234Z")).toBe(false);
+    expect(isProposalDate("2026-02-30")).toBe(false);
+    const sameDay = snapshot();
+    sameDay.expiresAt = sameDay.createdAt.slice(0, 10);
+    expect(assessProposalReadiness(sameDay, "contract-ready", true).state).toBe(
+      "Ready",
+    );
+  });
+  it("lets staff replace a revoked link only for the current version during open customer review", () => {
+    for (const state of ["shared", "customer-review"] as const)
+      expect(() => assertProposalShareReissue(state, context)).not.toThrow();
+    for (const state of [
+      "draft",
+      "approved",
+      "accepted",
+      "declined",
+      "revision-requested",
+      "expired",
+      "superseded",
+    ] as const)
+      expect(() => assertProposalShareReissue(state, context)).toThrow(
+        ProposalInputError,
+      );
+    for (const denied of [
+      { ...context, role: "member" as const },
+      { ...context, role: "customer" as const, customerAuthorized: true },
+      { ...context, expectedVersionId: "version-1" },
+      { ...context, readiness: "Blocked" as const },
+      { ...context, now: "2026-12-02" },
+    ])
+      expect(() => assertProposalShareReissue("shared", denied)).toThrow();
+    expect(() =>
+      assertProposalShareReissue("shared", {
+        ...context,
+        now: "2026-12-01T23:59:59.000Z",
+      }),
+    ).not.toThrow();
   });
 });

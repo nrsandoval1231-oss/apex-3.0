@@ -1,4 +1,22 @@
 // Proposal Studio domain implementation follows independently verified tests.
+import { MAX_FEE_RATE_BPS } from "./commercial";
+/**
+ * An intentional, customer-safe validation failure. Only this class (never a generic
+ * RangeError/TypeError) may have its message returned to a client.
+ */
+export class ProposalInputError extends RangeError {
+  constructor(message: string) {
+    super(message);
+    this.name = "ProposalInputError";
+  }
+}
+/** One source of truth for proposal text/list bounds shared by validation and rendering. */
+export const PROPOSAL_LIMITS = Object.freeze({
+  text: 10000,
+  list: 500,
+  geometryDimension: 10000,
+  geometrySegments: 256,
+});
 export type Currency = "USD" | "CAD" | "EUR" | "GBP";
 export interface Money {
   currency: Currency;
@@ -21,11 +39,7 @@ export type SourceState<T> =
     }
   | { status: "unavailable"; reason: string };
 export type ProposalCostKind =
-  | "direct"
-  | "allowance"
-  | "tax"
-  | "change-order"
-  | "excluded";
+  "direct" | "allowance" | "tax" | "change-order" | "excluded";
 export interface ProposalCostLine {
   id: string;
   scopeId: string;
@@ -230,19 +244,19 @@ function object(
   label: string,
 ): asserts value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
-    throw new RangeError(`${label} must be an object.`);
+    throw new ProposalInputError(`${label} must be an object.`);
 }
 function text(
   value: unknown,
   label: string,
-  max = 10000,
+  max: number = PROPOSAL_LIMITS.text,
 ): asserts value is string {
   if (typeof value !== "string" || !value.trim() || value.length > max)
-    throw new RangeError(`${label} must contain documented text.`);
+    throw new ProposalInputError(`${label} must contain documented text.`);
 }
 function currency(value: unknown): asserts value is Currency {
   if (typeof value !== "string" || !currencies.includes(value))
-    throw new RangeError(
+    throw new ProposalInputError(
       "Use a supported two-decimal currency: USD, CAD, EUR or GBP.",
     );
 }
@@ -258,7 +272,7 @@ function moneyValue(
     !Number.isSafeInteger(value.amountMinor) ||
     (!signed && value.amountMinor < 0)
   )
-    throw new RangeError(
+    throw new ProposalInputError(
       `${label} requires safe integer minor units in ${expected}.`,
     );
   return BigInt(value.amountMinor);
@@ -269,7 +283,7 @@ function resultMoney(value: bigint, unit: Currency, signed = false): Money {
     value > BigInt(Number.MAX_SAFE_INTEGER) ||
     value < BigInt(Number.MIN_SAFE_INTEGER)
   )
-    throw new RangeError(
+    throw new ProposalInputError(
       "Financial result is outside the supported safe minor-unit range.",
     );
   return { currency: unit, amountMinor: Number(value) };
@@ -288,7 +302,7 @@ function sourceReference(value: ProposalSourceReference): void {
     dateValue(value.effectiveTo, "Effective-to date", true) <
       dateValue(value.effectiveFrom, "Effective-from date")
   )
-    throw new RangeError("Source effective-date interval is inverted.");
+    throw new ProposalInputError("Source effective-date interval is inverted.");
 }
 function dateValue(
   value: unknown,
@@ -300,11 +314,28 @@ function dateValue(
     !/^\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\d(?:\.\d{1,3})?Z)?$/.test(value) ||
     !Number.isFinite(Date.parse(value))
   )
-    throw new RangeError(`${label} must be an ISO UTC date.`);
+    throw new ProposalInputError(`${label} must be an ISO UTC date.`);
   const parsed = Date.parse(value);
   if (new Date(parsed).toISOString().slice(0, 10) !== value.slice(0, 10))
-    throw new RangeError(`${label} is not a calendar date.`);
+    throw new ProposalInputError(`${label} is not a calendar date.`);
   return parsed + (inclusiveEnd && value.length === 10 ? 86399999 : 0);
+}
+
+/** True when the value is a date the proposal domain accepts (ISO UTC date or millisecond timestamp). */
+export function isProposalDate(value: unknown): value is string {
+  try {
+    dateValue(value, "Date");
+    return true;
+  } catch {
+    return false;
+  }
+}
+/**
+ * The instant (epoch ms) at which a proposal expiration takes effect. A date-only
+ * expiration lasts through the end of that UTC day, matching assertProposalTransition.
+ */
+export function proposalExpiryTime(expiresAt: string): number {
+  return dateValue(expiresAt, "Proposal expiration", true);
 }
 
 /** Contract-specific estimated economics. Operational actual/committed/forecast costs never enter this total. */
@@ -318,13 +349,15 @@ export function calculateProposalFinancials(
     !input.lines.length ||
     input.lines.length > 1000
   )
-    throw new RangeError("Provide 1–1000 documented cost lines.");
+    throw new ProposalInputError("Provide 1–1000 documented cost lines.");
   object(input.terms, "Contractual terms");
   text(input.terms.id, "Terms identity");
   text(input.terms.revision, "Terms revision");
   text(input.terms.sourceReference, "Contractual source");
   if (!["total-only", "summary"].includes(input.terms.disclosure))
-    throw new RangeError("Specify the contractual customer disclosure rule.");
+    throw new ProposalInputError(
+      "Specify the contractual customer disclosure rule.",
+    );
   const ids = new Set<string>(),
     scopes = new Set<string>();
   const totals: Record<ProposalCostKind, bigint> = {
@@ -350,11 +383,11 @@ export function calculateProposalFinancials(
       !costKinds.includes(line.kind) ||
       typeof line.reimbursable !== "boolean"
     )
-      throw new RangeError(
+      throw new ProposalInputError(
         "Specify cost category and reimbursement eligibility.",
       );
     if (ids.has(line.id) || scopes.has(line.scopeId))
-      throw new RangeError(
+      throw new ProposalInputError(
         "Duplicate cost/scope identity would double-count a scope or allowance.",
       );
     ids.add(line.id);
@@ -367,7 +400,7 @@ export function calculateProposalFinancials(
       line.kind === "change-order",
     );
     if (line.kind === "excluded" && line.reimbursable)
-      throw new RangeError("Excluded scope cannot be reimbursable.");
+      throw new ProposalInputError("Excluded scope cannot be reimbursable.");
     totals[line.kind] += amount;
     if (line.reimbursable) reimbursable[line.kind] += amount;
   }
@@ -387,10 +420,10 @@ export function calculateProposalFinancials(
     if (
       !Number.isSafeInteger(fee.rateBps) ||
       fee.rateBps < 0 ||
-      fee.rateBps > 100000
+      fee.rateBps > MAX_FEE_RATE_BPS
     )
-      throw new RangeError(
-        "Fee rate must be integer basis points from 0 through 100000.",
+      throw new ProposalInputError(
+        `Fee rate must be integer basis points from 0 through ${MAX_FEE_RATE_BPS}.`,
       );
     if (
       !Array.isArray(fee.basisCategories) ||
@@ -400,16 +433,18 @@ export function calculateProposalFinancials(
         (kind) => !["direct", "allowance", "change-order"].includes(kind),
       )
     )
-      throw new RangeError("Specify unique contractual fee-base categories.");
+      throw new ProposalInputError(
+        "Specify unique contractual fee-base categories.",
+      );
     const basis = fee.basisCategories.reduce(
       (sum, kind) => sum + reimbursable[kind],
       BigInt(0),
     );
     if (basis < BigInt(0))
-      throw new RangeError("Contractual fee base cannot be negative.");
+      throw new ProposalInputError("Contractual fee base cannot be negative.");
     builderFee = (basis * BigInt(fee.rateBps) + BigInt(5000)) / BigInt(10000);
   } else
-    throw new RangeError(
+    throw new ProposalInputError(
       "Specify a contractual fixed or percentage builder fee.",
     );
   const customerReimbursables =
@@ -438,23 +473,23 @@ export function canonicalProposalJson(value: unknown): string {
   let nodes = 0;
   const serialize = (item: unknown, depth: number): string => {
     if (++nodes > 100000 || depth > 50)
-      throw new RangeError("Proposal snapshot is too complex.");
+      throw new ProposalInputError("Proposal snapshot is too complex.");
     if (item === null || typeof item === "boolean" || typeof item === "string")
       return JSON.stringify(item);
     if (typeof item === "number") {
       if (!Number.isFinite(item))
-        throw new RangeError("Snapshot numbers must be finite.");
+        throw new ProposalInputError("Snapshot numbers must be finite.");
       return JSON.stringify(item);
     }
     if (typeof item !== "object" || seen.has(item))
-      throw new RangeError(
+      throw new ProposalInputError(
         "Snapshot requires finite plain JSON data without cycles or undefined values.",
       );
     seen.add(item);
     let serialized: string;
     if (Array.isArray(item)) {
       if (Object.keys(item).length !== item.length)
-        throw new RangeError(
+        throw new ProposalInputError(
           "Snapshot arrays cannot contain holes or custom properties.",
         );
       serialized = `[${item.map((entry) => serialize(entry, depth + 1)).join(",")}]`;
@@ -463,7 +498,9 @@ export function canonicalProposalJson(value: unknown): string {
         Object.getPrototypeOf(item) !== Object.prototype &&
         Object.getPrototypeOf(item) !== null
       )
-        throw new RangeError("Snapshot objects must be plain JSON records.");
+        throw new ProposalInputError(
+          "Snapshot objects must be plain JSON records.",
+        );
       serialized = `{${Object.keys(item)
         .sort()
         .map(
@@ -477,13 +514,15 @@ export function canonicalProposalJson(value: unknown): string {
   };
   const serialized = serialize(value, 0);
   if (serialized.length > 1000000)
-    throw new RangeError("Proposal snapshot exceeds the supported size.");
+    throw new ProposalInputError(
+      "Proposal snapshot exceeds the supported size.",
+    );
   return serialized;
 }
 function validateSnapshotShape(snapshot: ProposalSnapshot): void {
   object(snapshot, "Proposal snapshot");
   if (snapshot.schemaVersion !== 1)
-    throw new RangeError("Unsupported proposal schema version.");
+    throw new ProposalInputError("Unsupported proposal schema version.");
   dateValue(snapshot.createdAt, "Snapshot timestamp");
   object(snapshot.customer, "Customer");
   text(snapshot.customer.id, "Customer identity");
@@ -496,15 +535,15 @@ function validateSnapshotShape(snapshot: ProposalSnapshot): void {
     ["Inclusions", snapshot.scope.inclusions],
     ["Exclusions", snapshot.scope.exclusions],
   ] as const) {
-    if (!Array.isArray(values) || values.length > 500)
-      throw new RangeError(`${label} must be a bounded list.`);
+    if (!Array.isArray(values) || values.length > PROPOSAL_LIMITS.list)
+      throw new ProposalInputError(`${label} must be a bounded list.`);
     for (const value of values) text(value, label);
   }
   if (
     !Array.isArray(snapshot.scope.allowances) ||
-    snapshot.scope.allowances.length > 500
+    snapshot.scope.allowances.length > PROPOSAL_LIMITS.list
   )
-    throw new RangeError("Provide a bounded allowance list.");
+    throw new ProposalInputError("Provide a bounded allowance list.");
   const allowanceIds = new Set<string>();
   for (const allowance of snapshot.scope.allowances) {
     object(allowance, "Scope allowance");
@@ -512,7 +551,7 @@ function validateSnapshotShape(snapshot: ProposalSnapshot): void {
     text(allowance.description, "Allowance description");
     text(allowance.qualification, "Allowance qualification");
     if (allowanceIds.has(allowance.id))
-      throw new RangeError("Duplicate scope allowance.");
+      throw new ProposalInputError("Duplicate scope allowance.");
     allowanceIds.add(allowance.id);
     if (allowance.financialLineId !== null)
       text(allowance.financialLineId, "Allowance financial-line reference");
@@ -523,21 +562,21 @@ function validateSnapshotShape(snapshot: ProposalSnapshot): void {
     object(value, "Pinned rendering asset");
     text(value.path, "Rendering asset path");
     if (!/^[a-f0-9]{64}$/.test(value.sha256))
-      throw new RangeError("Rendering assets require SHA-256 hashes.");
+      throw new ProposalInputError("Rendering assets require SHA-256 hashes.");
   };
   asset(snapshot.assets.logo);
   if (
     !Array.isArray(snapshot.assets.fonts) ||
     snapshot.assets.fonts.length > 20
   )
-    throw new RangeError("Provide a bounded pinned font list.");
+    throw new ProposalInputError("Provide a bounded pinned font list.");
   snapshot.assets.fonts.forEach(asset);
   if (
     snapshot.expiresAt !== null &&
-    dateValue(snapshot.expiresAt, "Proposal expiration") <=
+    dateValue(snapshot.expiresAt, "Proposal expiration", true) <=
       dateValue(snapshot.createdAt, "Snapshot timestamp")
   )
-    throw new RangeError(
+    throw new ProposalInputError(
       "Proposal expiration must follow its snapshot timestamp.",
     );
   for (const key of [
@@ -558,10 +597,10 @@ function validateSnapshotShape(snapshot: ProposalSnapshot): void {
         typeof source.verified !== "boolean" ||
         !Object.hasOwn(source, "value")
       )
-        throw new RangeError(
+        throw new ProposalInputError(
           `${key} source requires explicit verification and embedded data.`,
         );
-    } else throw new RangeError(`Unknown ${key} source status.`);
+    } else throw new ProposalInputError(`Unknown ${key} source status.`);
   }
   if (snapshot.design.status === "available") {
     const design = snapshot.design.value;
@@ -575,15 +614,17 @@ function validateSnapshotShape(snapshot: ProposalSnapshot): void {
     ] as const)
       text(design[key], `Design ${key}`);
     if (typeof design.measurementsVerified !== "boolean")
-      throw new RangeError("Design measurement verification must be explicit.");
+      throw new ProposalInputError(
+        "Design measurement verification must be explicit.",
+      );
     if (design.geometry !== null) validateProposalGeometry(design.geometry);
   }
   if (snapshot.materials.status === "available") {
     if (
       !Array.isArray(snapshot.materials.value) ||
-      snapshot.materials.value.length > 500
+      snapshot.materials.value.length > PROPOSAL_LIMITS.list
     )
-      throw new RangeError("Materials must be a bounded list.");
+      throw new ProposalInputError("Materials must be a bounded list.");
     const materialIds = new Set<string>();
     for (const material of snapshot.materials.value) {
       object(material, "Material selection");
@@ -597,7 +638,7 @@ function validateSnapshotShape(snapshot: ProposalSnapshot): void {
       ] as const)
         text(material[key], `Material ${key}`);
       if (materialIds.has(material.id))
-        throw new RangeError("Duplicate material selection.");
+        throw new ProposalInputError("Duplicate material selection.");
       materialIds.add(material.id);
       if (material.assemblyReference !== null)
         text(material.assemblyReference, "Material assembly reference");
@@ -606,7 +647,9 @@ function validateSnapshotShape(snapshot: ProposalSnapshot): void {
         text(material.image.url, "Material image URL");
         text(material.image.provenance, "Material image provenance");
         if (!/^[a-f0-9]{64}$/.test(material.image.sha256))
-          throw new RangeError("Material images require a content hash.");
+          throw new ProposalInputError(
+            "Material images require a content hash.",
+          );
       }
     }
   }
@@ -725,7 +768,7 @@ export function assessProposalReadiness(
       snapshot.design.status === "available" &&
       snapshot.design.reference.revision !== snapshot.design.value.revision
     )
-      throw new RangeError(
+      throw new ProposalInputError(
         "The selected design revision does not match its pinned source reference.",
       );
     if (snapshot.takeoff.status === "available") {
@@ -756,7 +799,7 @@ export function assessProposalReadiness(
             !Number.isFinite(item.quantity) ||
             item.quantity < 0
           )
-            throw new RangeError(
+            throw new ProposalInputError(
               "Takeoff quantities must be finite and non-negative.",
             );
           // Quantity sourceRevision names the selected design revision, not the takeoff run.
@@ -764,7 +807,7 @@ export function assessProposalReadiness(
             snapshot.design.status === "available" &&
             item.sourceRevision !== snapshot.design.value.revision
           )
-            throw new RangeError(
+            throw new ProposalInputError(
               "Takeoff quantity evidence does not match the selected design revision.",
             );
           if (item.validationStatus !== "validated")
@@ -804,7 +847,7 @@ export function assessProposalReadiness(
             !Number.isFinite(item.quantity) ||
             item.quantity < 0
           )
-            throw new RangeError(
+            throw new ProposalInputError(
               "BOM quantities must be finite and non-negative.",
             );
           // BOM sourceRevision names the takeoff revision whose quantities produced the line.
@@ -814,7 +857,7 @@ export function assessProposalReadiness(
             snapshot.takeoff.value.revision.trim() &&
             item.sourceRevision !== snapshot.takeoff.value.revision
           )
-            throw new RangeError(
+            throw new ProposalInputError(
               "BOM quantity evidence does not match the selected takeoff revision.",
             );
         }
@@ -852,7 +895,7 @@ export function assessProposalReadiness(
             (source.effectiveTo &&
               asOf > dateValue(source.effectiveTo, "Price effective-to", true))
           )
-            throw new RangeError(
+            throw new ProposalInputError(
               "A supplier price record is outside its effective dates.",
             );
         }
@@ -866,7 +909,24 @@ export function assessProposalReadiness(
   }
   if (snapshot.financial.status === "available") {
     try {
-      calculateProposalFinancials(snapshot.financial.value);
+      const amounts = calculateProposalFinancials(snapshot.financial.value);
+      // Cost-plus math is unchanged; these checks keep a misleading estimate from issuing.
+      if (amounts.estimatedCustomerTotal.amountMinor === 0)
+        add(
+          "financial-zero-total",
+          "The customer estimate totals zero. Mark the contractually reimbursable cost lines before generating a proposal.",
+          true,
+        );
+      if (
+        snapshot.financial.value.lines.some(
+          (line) => line.kind === "tax" && !line.reimbursable,
+        )
+      )
+        add(
+          "tax-not-reimbursable",
+          "Some tax lines are not included in the customer estimate. Confirm the contractual tax treatment before contract-ready generation.",
+          false,
+        );
       const allowanceLines = snapshot.financial.value.lines.filter(
         (line) => line.kind === "allowance",
       );
@@ -880,7 +940,7 @@ export function assessProposalReadiness(
         new Set(references).size !== references.length ||
         allowanceLines.some((line) => !references.includes(line.id))
       )
-        throw new RangeError(
+        throw new ProposalInputError(
           "Scope allowances must map one-to-one to financial allowance lines; never add an allowance twice.",
         );
       for (const line of snapshot.financial.value.lines) {
@@ -899,7 +959,7 @@ export function assessProposalReadiness(
                 true,
               ))
         )
-          throw new RangeError(
+          throw new ProposalInputError(
             "A cost-line price is outside its effective dates.",
           );
       }
@@ -942,7 +1002,7 @@ export async function createProposalSnapshot(
     options.authorized,
   );
   if (validation.state === "Blocked")
-    throw new RangeError(
+    throw new ProposalInputError(
       validation.issues.map((issue) => issue.message).join(" "),
     );
   const canonical = canonicalProposalJson(input);
@@ -973,25 +1033,27 @@ export async function createProposalSnapshot(
   };
 }
 
-function validateProposalGeometry(
+export function validateProposalGeometry(
   value: unknown,
 ): asserts value is Record<string, unknown> {
   object(value, "Design geometry");
   if (value.schemaVersion !== 1 || !["ft", "m"].includes(value.unit as string))
-    throw new RangeError("Unsupported measured geometry schema or unit.");
+    throw new ProposalInputError(
+      "Unsupported measured geometry schema or unit.",
+    );
   const dimension = (value: unknown, positive: boolean) =>
     typeof value === "number" &&
     Number.isFinite(value) &&
     (positive ? value > 0 : value >= 0) &&
-    value <= 10000;
+    value <= PROPOSAL_LIMITS.geometryDimension;
   if (
     !dimension(value.length, true) ||
     !dimension(value.width, true) ||
     !Array.isArray(value.profile) ||
     !value.profile.length ||
-    value.profile.length > 256
+    value.profile.length > PROPOSAL_LIMITS.geometrySegments
   )
-    throw new RangeError(
+    throw new ProposalInputError(
       "Measured geometry requires finite dimensions and a bounded depth profile.",
     );
   let length = 0,
@@ -1003,14 +1065,14 @@ function validateProposalGeometry(
       !dimension(part.startDepth, false) ||
       !dimension(part.endDepth, false)
     )
-      throw new RangeError("Depth profile dimensions are invalid.");
+      throw new ProposalInputError("Depth profile dimensions are invalid.");
     const start = part.startDepth as number,
       end = part.endDepth as number;
     if (
       previousEnd !== null &&
       Math.abs(start - previousEnd) > Math.max(1, start, previousEnd) * 1e-10
     )
-      throw new RangeError("Depth profile must be continuous.");
+      throw new ProposalInputError("Depth profile must be continuous.");
     previousEnd = end;
     length += part.length as number;
   }
@@ -1018,7 +1080,9 @@ function validateProposalGeometry(
     Math.abs(length - (value.length as number)) >
     Math.max(1, value.length as number) * 1e-10
   )
-    throw new RangeError("Depth profile lengths must equal the design length.");
+    throw new ProposalInputError(
+      "Depth profile lengths must equal the design length.",
+    );
 }
 function customerGeometry(
   input: Record<string, unknown> | null,
@@ -1057,7 +1121,9 @@ export function customerProposalView(
 ): CustomerProposalDocument {
   const readiness = assessProposalReadiness(snapshot, "preliminary", true);
   if (readiness.state === "Blocked")
-    throw new RangeError("Cannot project an invalid proposal snapshot.");
+    throw new ProposalInputError(
+      "Cannot project an invalid proposal snapshot.",
+    );
   const design: CustomerProposalDocument["design"] =
     snapshot.design.status === "unavailable"
       ? { status: "unavailable", reason: snapshot.design.reason }
@@ -1163,44 +1229,80 @@ export function customerProposalView(
   );
 }
 
-export function assertProposalTransition(
-  from: ProposalWorkflowState,
-  to: ProposalWorkflowState,
-  context: {
-    role: "admin" | "manager" | "member" | "customer";
-    currentVersionId: string;
-    expectedVersionId: string;
-    customerAuthorized: boolean;
-    readiness: "Ready" | "Preliminary" | "Blocked";
-    expiresAt: string | null;
-    now: string;
-  },
+export interface ProposalTransitionContext {
+  role: "admin" | "manager" | "member" | "customer";
+  currentVersionId: string;
+  expectedVersionId: string;
+  customerAuthorized: boolean;
+  readiness: "Ready" | "Preliminary" | "Blocked";
+  expiresAt: string | null;
+  now: string;
+}
+/**
+ * Staff may replace a revoked or lapsed private review link for the same exact current
+ * version while customer review is still open. The workflow state does not change; the
+ * caller must also prove that no other link is active.
+ */
+export function assertProposalShareReissue(
+  state: ProposalWorkflowState,
+  context: ProposalTransitionContext,
 ): void {
   if (
     !context.currentVersionId ||
     context.currentVersionId !== context.expectedVersionId
   )
-    throw new RangeError("The exact current proposal version is required.");
+    throw new ProposalInputError(
+      "The exact current proposal version is required.",
+    );
+  const now = dateValue(context.now, "Transition timestamp");
+  if (context.readiness === "Blocked")
+    throw new ProposalInputError("Blocked proposals cannot advance.");
+  if (state !== "shared" && state !== "customer-review")
+    throw new ProposalInputError(
+      "A new private review link can only replace one for a proposal still in customer review.",
+    );
+  if (context.role !== "admin" && context.role !== "manager")
+    throw new ProposalInputError(
+      "A manager or administrator must perform this proposal action.",
+    );
+  if (
+    context.expiresAt !== null &&
+    now >= dateValue(context.expiresAt, "Proposal expiration", true)
+  )
+    throw new ProposalInputError("Proposal has expired.");
+}
+export function assertProposalTransition(
+  from: ProposalWorkflowState,
+  to: ProposalWorkflowState,
+  context: ProposalTransitionContext,
+): void {
+  if (
+    !context.currentVersionId ||
+    context.currentVersionId !== context.expectedVersionId
+  )
+    throw new ProposalInputError(
+      "The exact current proposal version is required.",
+    );
   const now = dateValue(context.now, "Transition timestamp");
   const expired =
     context.expiresAt !== null &&
     now >= dateValue(context.expiresAt, "Proposal expiration", true);
   if (context.readiness === "Blocked")
-    throw new RangeError("Blocked proposals cannot advance.");
+    throw new ProposalInputError("Blocked proposals cannot advance.");
   if (from === "expired" || from === "superseded")
-    throw new RangeError(
+    throw new ProposalInputError(
       "Expired or superseded proposal versions are read-only.",
     );
   const staff = context.role === "admin" || context.role === "manager";
   // Explicit staff expiration revokes customer access, even without a preset expiry.
   if (to === "expired") {
     if (!staff || !["approved", "shared", "customer-review"].includes(from))
-      throw new RangeError(
+      throw new ProposalInputError(
         "Only a manager or administrator can expire an approved or shared proposal.",
       );
     return;
   }
-  if (expired) throw new RangeError("Proposal has expired.");
+  if (expired) throw new ProposalInputError("Proposal has expired.");
   const permitted: Partial<
     Record<ProposalWorkflowState, ProposalWorkflowState[]>
   > = {
@@ -1219,7 +1321,7 @@ export function assertProposalTransition(
     declined: ["superseded"],
   };
   if (!permitted[from]?.includes(to))
-    throw new RangeError(
+    throw new ProposalInputError(
       "Proposal transition requires the preceding explicit review step.",
     );
   const customerAction =
@@ -1228,11 +1330,11 @@ export function assertProposalTransition(
       ["accepted", "revision-requested", "declined"].includes(to));
   if (customerAction) {
     if (context.role !== "customer" || !context.customerAuthorized)
-      throw new RangeError(
+      throw new ProposalInputError(
         "Authorized customer access is required for this response.",
       );
   } else if (!staff)
-    throw new RangeError(
+    throw new ProposalInputError(
       "A manager or administrator must perform this proposal action.",
     );
 }

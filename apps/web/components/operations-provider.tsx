@@ -12,6 +12,7 @@ import {
 import type { Snapshot } from "../lib/operations";
 import { Button, EmptyState } from "./ui";
 import "./operations.css";
+import { readJsonBody } from "../lib/read-json";
 
 type OperationsContext = {
   data: Snapshot | null;
@@ -65,7 +66,7 @@ export function OperationsProvider({ children }: { children: ReactNode }) {
         );
         return;
       }
-      const result = await response.json();
+      const result = await readJsonBody(response);
       if (request !== generation.current) return;
       if (!response.ok) {
         setError(result?.error || "Workspace unavailable.");
@@ -105,7 +106,7 @@ export function OperationsProvider({ children }: { children: ReactNode }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(value),
     });
-    const result = await response.json();
+    const result = await readJsonBody(response);
     if (!response.ok)
       throw new Error(result.error || "Unable to save. Please retry.");
     await refresh();
@@ -173,7 +174,7 @@ function Login({
           ),
         },
       );
-      const result = await response.json().catch(() => ({}));
+      const result = await readJsonBody(response).catch(() => ({}));
       if (!response.ok) {
         // The challenge is gone (expired, used up or rate limited): only a fresh
         // password sign-in can start a new one, so do not leave the user stuck here.

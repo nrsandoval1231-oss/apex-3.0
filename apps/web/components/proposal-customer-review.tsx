@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "./ui";
 import "./proposal-studio.css";
 import { formatProposalMoney as money } from "../lib/proposal-money";
+import { readJsonBody } from "../lib/read-json";
 
 type CustomerDocument = {
   id: string;
@@ -50,7 +51,7 @@ export function ProposalCustomerReview({ token }: { token: string }) {
   const base = `/api/proposal-review/${encodeURIComponent(token)}`;
   async function load() {
     const response = await fetch(base, { cache: "no-store" });
-    const result = await response.json();
+    const result = await readJsonBody(response);
     if (!response.ok)
       throw new Error(
         result.error ??
@@ -62,7 +63,7 @@ export function ProposalCustomerReview({ token }: { token: string }) {
     let active = true;
     void fetch(base, { cache: "no-store" })
       .then(async (response) => {
-        const result = await response.json();
+        const result = await readJsonBody(response);
         if (!response.ok)
           throw new Error(
             result.error ??
@@ -134,7 +135,7 @@ export function ProposalCustomerReview({ token }: { token: string }) {
           idempotencyKey: attempt.current.key,
         }),
       });
-      const result = await response.json();
+      const result = await readJsonBody(response);
       if (!response.ok)
         throw new Error(
           result.error ?? "Your response could not be recorded. Please retry.",

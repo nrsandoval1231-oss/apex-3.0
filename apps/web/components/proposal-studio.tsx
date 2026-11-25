@@ -5,6 +5,7 @@ import { Button, EmptyState, PageHeader } from "./ui";
 import type { contractReviewPacket } from "../lib/proposal-handoff";
 import type { ProposalDesignOption } from "./proposal-launchpad";
 import "./proposal-studio.css";
+import { readJsonBody } from "../lib/read-json";
 
 type Summary = {
   id: string;
@@ -23,6 +24,7 @@ type SourceList = {
 type Detail = {
   id: string;
   status: string;
+  shareActive: boolean;
   currentVersion: number;
   versionId: string;
   version: number;
@@ -78,7 +80,7 @@ export function ProposalStudio({
   const attempt = useRef<{ signature: string; key: string } | null>(null);
   const loadSources = useCallback(async () => {
     const response = await fetch("/api/proposals", { cache: "no-store" });
-    const result = await response.json();
+    const result = await readJsonBody(response);
     if (!response.ok)
       throw new Error(result.error ?? "Proposal Studio is unavailable");
     setSources({
@@ -92,7 +94,7 @@ export function ProposalStudio({
       `/api/proposals/${encodeURIComponent(id)}${versionId ? `?versionId=${encodeURIComponent(versionId)}` : ""}`,
       { cache: "no-store" },
     );
-    const result = await response.json();
+    const result = await readJsonBody(response);
     if (!response.ok)
       throw new Error(result.error ?? "Proposal version unavailable");
     setDetail(result);
@@ -115,7 +117,7 @@ export function ProposalStudio({
       cache: "no-store",
     })
       .then(async (response) => {
-        const result = await response.json();
+        const result = await readJsonBody(response);
         if (!response.ok)
           throw new Error(result.error ?? "Proposal version unavailable");
         if (alive) setDetail(result);
@@ -185,7 +187,7 @@ export function ProposalStudio({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...payload, idempotencyKey: keyFor(payload) }),
       });
-      const result = await response.json();
+      const result = await readJsonBody(response);
       if (!response.ok)
         throw new Error(
           result.error ??
@@ -237,7 +239,7 @@ export function ProposalStudio({
           body: JSON.stringify({ ...payload, idempotencyKey: keyFor(payload) }),
         },
       );
-      const result = await response.json();
+      const result = await readJsonBody(response);
       if (!response.ok)
         throw new Error(
           result.error ??
@@ -261,6 +263,11 @@ export function ProposalStudio({
     }
   }
   const current = detail && detail.version === detail.currentVersion;
+  // A revoked or lapsed link can be replaced while customer review is still open.
+  const reshare =
+    !!detail &&
+    ["shared", "customer-review"].includes(detail.status) &&
+    !detail.shareActive;
   return (
     <div className="proposal-studio">
       <PageHeader
@@ -489,7 +496,7 @@ export function ProposalStudio({
                   Approve exact version
                 </Button>
               )}
-              {current && detail.status === "approved" && (
+              {current && (detail.status === "approved" || reshare) && (
                 <>
                   <label>
                     Private review link expires
@@ -504,7 +511,9 @@ export function ProposalStudio({
                     variant="primary"
                     onClick={() => void act("share")}
                   >
-                    Create private review link
+                    {reshare
+                      ? "Issue new private review link"
+                      : "Create private review link"}
                   </Button>
                 </>
               )}

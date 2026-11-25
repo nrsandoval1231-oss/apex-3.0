@@ -1,3 +1,4 @@
+import { ProposalInputError } from "../../../packages/domain/src/proposal";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import {
@@ -22,6 +23,30 @@ const ink = rgb(43 / 255, 43 / 255, 43 / 255),
   aqua = rgb(166 / 255, 208 / 255, 208 / 255),
   ivory = rgb(250 / 255, 247 / 255, 239 / 255),
   stone = rgb(0.42, 0.42, 0.42);
+/**
+ * Rows of the customer investment table with their styling. Only the appended,
+ * computed total is styled as the total; a row's label text never decides it.
+ */
+export function investmentTableRows(investment: {
+  rows: { label: string; amountMinor: number }[];
+  totalMinor: number;
+}) {
+  const row = (label: string, amountMinor: number, total: boolean) => ({
+    label,
+    amountMinor,
+    total,
+    size: total ? 11 : 10.5,
+    labelFont: total ? ("heading" as const) : ("body" as const),
+    highlight: total,
+  });
+  return [
+    ...investment.rows.map((entry) =>
+      row(entry.label, entry.amountMinor, false),
+    ),
+    row("Estimated customer total", investment.totalMinor, true),
+  ];
+}
+
 export type ProposalPdfArtifact = {
   bytes: Uint8Array;
   sha256: string;
@@ -60,7 +85,7 @@ export async function renderProposalPdf(
   for (const character of JSON.stringify(document)) {
     const point = character.codePointAt(0)!;
     if (point >= 32 && !bodyCharacters.has(point))
-      throw new RangeError(
+      throw new ProposalInputError(
         `PDF font does not support U+${point.toString(16).toUpperCase()}; supply a supported name or approved font asset`,
       );
   }
@@ -82,7 +107,7 @@ export async function renderProposalPdf(
     const characters = font === heading ? headingCharacters : bodyCharacters;
     for (const c of text)
       if (!characters.has(c.codePointAt(0)!))
-        throw new RangeError(
+        throw new ProposalInputError(
           "Pinned proposal font does not cover the supplied content",
         );
     page.drawText(text, { x, y: atY, size, font, color });
@@ -275,23 +300,11 @@ export async function renderProposalPdf(
     }
     if (section.investment) {
       const investment = section.investment;
-      for (const row of [
-        ...investment.rows,
-        {
-          label: "Estimated customer total",
-          amountMinor: investment.totalMinor,
-        },
-      ]) {
-        const total = row.label === "Estimated customer total",
-          labelLines = wrap(
-            row.label,
-            body,
-            total ? 11 : 10.5,
-            contentWidth - 155,
-          ),
+      for (const row of investmentTableRows(investment)) {
+        const labelLines = wrap(row.label, body, row.size, contentWidth - 155),
           height = Math.max(1, labelLines.length) * 19 + 18;
         ensure(height + 12);
-        if (total)
+        if (row.highlight)
           page.drawRectangle({
             x: margin - 8,
             y: y - height + 12,
@@ -305,20 +318,20 @@ export async function renderProposalPdf(
             line,
             margin,
             y - i * 19,
-            total ? 11 : 10.5,
-            total ? heading : body,
+            row.size,
+            row.labelFont === "heading" ? heading : body,
           ),
         );
         const amount = formatProposalMoney(
             row.amountMinor,
             investment.currency,
           ),
-          amountWidth = heading.widthOfTextAtSize(amount, total ? 11 : 10.5);
+          amountWidth = heading.widthOfTextAtSize(amount, row.size);
         drawText(
           amount,
           pageWidth - margin - amountWidth,
           y,
-          total ? 11 : 10.5,
+          row.size,
           heading,
         );
         y -= height;

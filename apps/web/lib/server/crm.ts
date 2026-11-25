@@ -1,4 +1,4 @@
-import { and, eq, desc, sql } from "drizzle-orm";
+import { and, eq, desc, getTableColumns, sql } from "drizzle-orm";
 import * as s from "../../../../packages/database/src/schema";
 import { withDatabase, getDatabase, type Database } from "./db";
 import {
@@ -11,23 +11,75 @@ import { readJsonBody } from "./http";
 import { reportServerError } from "./observability";
 import { verifyTurnstile } from "./turnstile";
 import {
+  CRM_ACTIVITIES_PER_LEAD,
+  CRM_DETAIL_HISTORY_LIMIT,
+  CRM_INQUIRIES_PER_LEAD,
   inquiryInput,
   leadInput,
   leadUpdateInput,
   type CrmSnapshot,
+  type Inquiry,
   type Lead,
+  type LeadActivity,
 } from "../crm";
 function allowed(context: Context) {
   if (context.role === "member")
     throw new OperationError(403, "A manager is required to access CRM");
 }
 function publicLead(row: typeof s.leads.$inferSelect): Lead {
-  const { tenantId: _, duplicateKey: __, ...rest } = row;
+  const { tenantId: _, duplicateKey: __, redactedAt, ...rest } = row;
   return {
     ...rest,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    // Only present once an operator has redacted the lead's personal data.
+    ...(redactedAt ? { redactedAt: redactedAt.toISOString() } : {}),
   } as Lead;
+}
+function publicActivity(
+  row: typeof s.leadActivities.$inferSelect,
+): LeadActivity {
+  const { tenantId: _, redactedAt: __, ...rest } = row;
+  return { ...rest, createdAt: row.createdAt.toISOString() };
+}
+function publicInquiry(row: typeof s.inquiries.$inferSelect): Inquiry {
+  const {
+    tenantId: _,
+    payloadHash: __,
+    fingerprint: ___,
+    redactedAt: ____,
+    ...rest
+  } = row;
+  return { ...rest, createdAt: row.createdAt.toISOString() };
+}
+// The latest `limit` rows of `table` for every lead in the tenant, newest first. Each
+// lateral lookup is bounded and served by the (tenant_id, lead_id, created_at) index,
+// so the snapshot no longer reads a tenant's entire CRM history on every load.
+async function latestPerLead<
+  T extends typeof s.leadActivities | typeof s.inquiries,
+>(db: Database, table: T, tenantId: string, limit: number) {
+  const recent = db
+    .select()
+    .from(table as typeof s.leadActivities)
+    .where(
+      and(eq(table.tenantId, s.leads.tenantId), eq(table.leadId, s.leads.id)),
+    )
+    .orderBy(desc(table.createdAt))
+    .limit(limit)
+    .as("recent");
+  const fields = Object.fromEntries(
+    Object.keys(getTableColumns(table)).map((key) => [
+      key,
+      recent[key as keyof typeof recent],
+    ]),
+  ) as unknown as typeof recent._.selectedFields;
+  const rows = await db
+    .select(fields)
+    .from(s.leads)
+    .innerJoinLateral(recent, sql`true`)
+    .where(eq(s.leads.tenantId, tenantId))
+    .orderBy(desc(recent.createdAt));
+  return rows as unknown as T["$inferSelect"][];
 }
 export async function getCrmSnapshot(
   db: Database,
@@ -40,29 +92,60 @@ export async function getCrmSnapshot(
       .from(s.leads)
       .where(eq(s.leads.tenantId, context.tenantId))
       .orderBy(desc(s.leads.createdAt)),
-    db
-      .select()
-      .from(s.leadActivities)
-      .where(eq(s.leadActivities.tenantId, context.tenantId))
-      .orderBy(desc(s.leadActivities.createdAt)),
-    db
-      .select()
-      .from(s.inquiries)
-      .where(eq(s.inquiries.tenantId, context.tenantId))
-      .orderBy(desc(s.inquiries.createdAt)),
+    latestPerLead(
+      db,
+      s.leadActivities,
+      context.tenantId,
+      CRM_ACTIVITIES_PER_LEAD,
+    ),
+    latestPerLead(db, s.inquiries, context.tenantId, CRM_INQUIRIES_PER_LEAD),
   ]);
   return {
     leads: leads.map(publicLead),
-    activities: activities.map(({ tenantId: _, ...r }) => ({
-      ...r,
-      createdAt: r.createdAt.toISOString(),
-    })),
-    inquiries: inquiries.map(
-      ({ tenantId: _, payloadHash: __, fingerprint: ___, ...r }) => ({
-        ...r,
-        createdAt: r.createdAt.toISOString(),
-      }),
-    ),
+    activities: activities.map(publicActivity),
+    inquiries: inquiries.map(publicInquiry),
+  };
+}
+// One opportunity and its latest history, without loading the tenant snapshot.
+export async function getOpportunity(
+  db: Database,
+  context: Context,
+  id: string,
+) {
+  allowed(context);
+  const [lead] = await db
+    .select()
+    .from(s.leads)
+    .where(and(eq(s.leads.tenantId, context.tenantId), eq(s.leads.id, id)));
+  if (!lead) throw new OperationError(404, "Opportunity not found");
+  const [activities, inquiries] = await Promise.all([
+    db
+      .select()
+      .from(s.leadActivities)
+      .where(
+        and(
+          eq(s.leadActivities.tenantId, context.tenantId),
+          eq(s.leadActivities.leadId, id),
+        ),
+      )
+      .orderBy(desc(s.leadActivities.createdAt))
+      .limit(CRM_DETAIL_HISTORY_LIMIT),
+    db
+      .select()
+      .from(s.inquiries)
+      .where(
+        and(
+          eq(s.inquiries.tenantId, context.tenantId),
+          eq(s.inquiries.leadId, id),
+        ),
+      )
+      .orderBy(desc(s.inquiries.createdAt))
+      .limit(CRM_DETAIL_HISTORY_LIMIT),
+  ]);
+  return {
+    lead: publicLead(lead),
+    activities: activities.map(publicActivity),
+    inquiries: inquiries.map(publicInquiry),
   };
 }
 function body(request: Request) {
@@ -110,106 +193,161 @@ export async function mutateLead(
     !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(id)
   )
     throw new OperationError(404, "Opportunity not found");
-  return db.transaction(async (tx) => {
-    const existing = id
-      ? (
-          await tx
-            .select()
-            .from(s.leads)
-            .where(
-              and(eq(s.leads.tenantId, context.tenantId), eq(s.leads.id, id)),
-            )
-            .for("update")
-        )[0]
-      : undefined;
-    if (id && !existing) throw new OperationError(404, "Opportunity not found");
-    let values: ReturnType<typeof leadInput.parse>;
-    let note: string | undefined;
-    if (existing) {
-      const patch = parsed(leadUpdateInput.safeParse(input));
-      if (patch.version !== existing.version)
+  return db
+    .transaction(async (tx) => {
+      const existing = id
+        ? (
+            await tx
+              .select()
+              .from(s.leads)
+              .where(
+                and(eq(s.leads.tenantId, context.tenantId), eq(s.leads.id, id)),
+              )
+              .for("update")
+          )[0]
+        : undefined;
+      if (id && !existing)
+        throw new OperationError(404, "Opportunity not found");
+      if (existing?.redactedAt)
         throw new OperationError(
           409,
-          "This opportunity changed. Refresh before saving.",
+          "This opportunity's personal data was redacted. It can no longer be edited.",
         );
-      const { version: _, note: submittedNote, ...changes } = patch;
-      note = submittedNote;
-      const {
-        id: __,
-        createdAt: ___,
-        updatedAt: ____,
-        version: _____,
-        ...editable
-      } = publicLead(existing);
-      values = parsed(leadInput.safeParse({ ...editable, ...changes }));
-    } else values = parsed(leadInput.safeParse(input));
-    if (values.ownerId) {
-      const owner = (
-        await tx
-          .select()
-          .from(s.memberships)
-          .where(
-            and(
-              eq(s.memberships.tenantId, context.tenantId),
-              eq(s.memberships.userId, values.ownerId),
-            ),
-          )
-      )[0];
-      if (!owner || !["admin", "manager"].includes(owner.role))
-        throw new OperationError(
-          400,
-          "Owner must be a workspace administrator or manager",
-        );
-    }
-    if (
-      values.customerId &&
-      !(
-        await tx
-          .select()
-          .from(s.customers)
-          .where(
-            and(
-              eq(s.customers.tenantId, context.tenantId),
-              eq(s.customers.id, values.customerId),
-            ),
-          )
-      )[0]
-    )
-      throw new OperationError(400, "Customer must belong to this workspace");
-    const recordId = id ?? crypto.randomUUID(),
-      version = (existing?.version ?? 0) + 1;
-    const [updated] = existing
-      ? await tx
-          .update(s.leads)
-          .set({ ...values, updatedAt: new Date(), version })
+      let values: ReturnType<typeof leadInput.parse>;
+      let note: string | undefined;
+      if (existing) {
+        const patch = parsed(leadUpdateInput.safeParse(input));
+        if (patch.version !== existing.version)
+          throw new OperationError(
+            409,
+            "This opportunity changed. Refresh before saving.",
+          );
+        const { version: _, note: submittedNote, ...changes } = patch;
+        note = submittedNote;
+        const {
+          id: __,
+          createdAt: ___,
+          updatedAt: ____,
+          version: _____,
+          redactedAt: ______,
+          ...editable
+        } = publicLead(existing);
+        values = parsed(leadInput.safeParse({ ...editable, ...changes }));
+      } else values = parsed(leadInput.safeParse(input));
+      if (values.ownerId) {
+        const owner = (
+          await tx
+            .select()
+            .from(s.memberships)
+            .where(
+              and(
+                eq(s.memberships.tenantId, context.tenantId),
+                eq(s.memberships.userId, values.ownerId),
+              ),
+            )
+        )[0];
+        if (!owner || !["admin", "manager"].includes(owner.role))
+          throw new OperationError(
+            400,
+            "Owner must be a workspace administrator or manager",
+          );
+      }
+      if (
+        values.customerId &&
+        !(
+          await tx
+            .select()
+            .from(s.customers)
+            .where(
+              and(
+                eq(s.customers.tenantId, context.tenantId),
+                eq(s.customers.id, values.customerId),
+              ),
+            )
+        )[0]
+      )
+        throw new OperationError(400, "Customer must belong to this workspace");
+      const recordId = id ?? crypto.randomUUID(),
+        version = (existing?.version ?? 0) + 1;
+      // A lead created from a website inquiry is matched to later inquiries by a key
+      // derived from its contact details. Recompute it when staff edit those details,
+      // so a later inquiry with the old details no longer attaches to the edited lead.
+      // Manually created leads (no key) never take part in intake matching.
+      const duplicateKey = existing?.duplicateKey
+        ? await duplicateKeyFor(values)
+        : (existing?.duplicateKey ?? null);
+      if (duplicateKey && duplicateKey !== existing?.duplicateKey) {
+        const [clash] = await tx
+          .select({ id: s.leads.id })
+          .from(s.leads)
           .where(
             and(
               eq(s.leads.tenantId, context.tenantId),
-              eq(s.leads.id, recordId),
+              eq(s.leads.duplicateKey, duplicateKey),
             ),
-          )
-          .returning()
-      : await tx
-          .insert(s.leads)
-          .values({ ...values, id: recordId, tenantId: context.tenantId })
-          .returning();
-    await tx.insert(s.leadActivities).values({
-      id: crypto.randomUUID(),
-      tenantId: context.tenantId,
-      leadId: recordId,
-      actorId: context.userId,
-      eventType: note
-        ? "lead.note_added"
-        : existing
-          ? "lead.updated"
-          : "lead.created",
-      summary:
-        note ?? (existing ? "Opportunity updated" : "Opportunity created"),
-      before: existing ? publicLead(existing) : null,
-      after: publicLead(updated),
+          );
+        if (clash) throw duplicateContactConflict();
+      }
+      const [updated] = existing
+        ? await tx
+            .update(s.leads)
+            .set({ ...values, duplicateKey, updatedAt: new Date(), version })
+            .where(
+              and(
+                eq(s.leads.tenantId, context.tenantId),
+                eq(s.leads.id, recordId),
+              ),
+            )
+            .returning()
+        : await tx
+            .insert(s.leads)
+            .values({ ...values, id: recordId, tenantId: context.tenantId })
+            .returning();
+      await tx.insert(s.leadActivities).values({
+        id: crypto.randomUUID(),
+        tenantId: context.tenantId,
+        leadId: recordId,
+        actorId: context.userId,
+        eventType: note
+          ? "lead.note_added"
+          : existing
+            ? "lead.updated"
+            : "lead.created",
+        summary:
+          note ?? (existing ? "Opportunity updated" : "Opportunity created"),
+        before: existing ? publicLead(existing) : null,
+        after: publicLead(updated),
+      });
+      return { id: recordId, version };
+    })
+    .catch((error: unknown) => {
+      // A concurrent intake or edit claimed the same contact details first.
+      if (isUniqueViolation(error, "leads_tenant_id_duplicate_key_unique"))
+        throw duplicateContactConflict();
+      throw error;
     });
-    return { id: recordId, version };
-  });
+}
+function duplicateContactConflict() {
+  return new OperationError(
+    409,
+    "Another open opportunity already has these contact details and request. Update that opportunity instead.",
+  );
+}
+function isUniqueViolation(error: unknown, constraint: string) {
+  for (let e: unknown = error; e && typeof e === "object";) {
+    const {
+      code,
+      constraint: name,
+      cause,
+    } = e as {
+      code?: unknown;
+      constraint?: unknown;
+      cause?: unknown;
+    };
+    if (code === "23505" && name === constraint) return true;
+    e = cause;
+  }
+  return false;
 }
 export function handleCrm(request: Request, id?: string) {
   return withDatabase(() =>
@@ -222,23 +360,13 @@ export function handleCrm(request: Request, id?: string) {
         !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(id)
       )
         throw new OperationError(404, "Opportunity not found");
-      if (request.method === "GET") {
-        const data = (await getCrmSnapshot(db, context))!;
-        if (!id)
-          return Response.json(data, {
-            headers: { "Cache-Control": "private, no-store" },
-          });
-        const lead = data.leads.find((l) => l.id === id);
-        if (!lead) throw new OperationError(404, "Opportunity not found");
+      if (request.method === "GET")
         return Response.json(
-          {
-            lead,
-            activities: data.activities.filter((a) => a.leadId === id),
-            inquiries: data.inquiries.filter((i) => i.leadId === id),
-          },
+          id
+            ? await getOpportunity(db, context, id)
+            : (await getCrmSnapshot(db, context))!,
           { headers: { "Cache-Control": "private, no-store" } },
         );
-      }
       return Response.json(
         await mutateLead(db, context, await body(request), id),
         {
@@ -249,19 +377,127 @@ export function handleCrm(request: Request, id?: string) {
     }),
   );
 }
-async function hash(value: string) {
-  return Array.from(
-    new Uint8Array(
-      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)),
-    ),
-    (v) => v.toString(16).padStart(2, "0"),
+const hex = (bytes: ArrayBuffer) =>
+  Array.from(new Uint8Array(bytes), (v) =>
+    v.toString(16).padStart(2, "0"),
   ).join("");
+async function hash(value: string) {
+  return hex(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)),
+  );
+}
+// Intake de-duplication key: website inquiries with identical contact details and
+// request attach to the same open lead.
+function duplicateKeyFor(data: {
+  email: string;
+  division: string;
+  details: string;
+  name: string;
+  phone: string;
+  serviceInterest: string;
+}) {
+  return hash(
+    JSON.stringify([
+      data.email,
+      data.division,
+      data.details,
+      data.name.toLowerCase(),
+      data.phone,
+      data.serviceInterest,
+    ]),
+  );
+}
+// ---- Caller fingerprints for the intake rate limit ----
+// A fingerprint is HMAC-SHA-256 over the caller's network address, keyed by a key
+// derived from BETTER_AUTH_SECRET under a fixed context label. Unlike a bare hash it
+// cannot be reversed by enumerating the IPv4 space without the server secret.
+export const INQUIRY_FINGERPRINT_CONTEXT = "apex/inquiry-caller-fingerprint/v1";
+const encoder = new TextEncoder();
+let fingerprintKey: { secret: string; key: Promise<CryptoKey> } | undefined;
+async function hmac(key: CryptoKey, value: string) {
+  return crypto.subtle.sign("HMAC", key, encoder.encode(value));
+}
+function importHmacKey(raw: BufferSource) {
+  return crypto.subtle.importKey(
+    "raw",
+    raw,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+}
+function fingerprintKeyFor(secret: string) {
+  if (fingerprintKey?.secret !== secret)
+    fingerprintKey = {
+      secret,
+      key: importHmacKey(encoder.encode(secret)).then(async (root) =>
+        importHmacKey(await hmac(root, INQUIRY_FINGERPRINT_CONTEXT)),
+      ),
+    };
+  return fingerprintKey.key;
+}
+function parseIpv4(value: string): number[] | null {
+  const parts = value.split(".");
+  if (parts.length !== 4) return null;
+  const octets = parts.map((p) => (/^\d{1,3}$/.test(p) ? Number(p) : NaN));
+  return octets.every((o) => o >= 0 && o <= 255) ? octets : null;
+}
+function parseIpv6(value: string): number[] | null {
+  let text = value;
+  const dotted = text.lastIndexOf(":");
+  if (dotted !== -1 && text.slice(dotted + 1).includes(".")) {
+    const v4 = parseIpv4(text.slice(dotted + 1));
+    if (!v4) return null;
+    text = `${text.slice(0, dotted + 1)}${((v4[0] << 8) | v4[1]).toString(16)}:${((v4[2] << 8) | v4[3]).toString(16)}`;
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const groups = [...head, ...Array<string>(missing).fill("0"), ...tail];
+  if (!groups.every((g) => /^[\da-f]{1,4}$/.test(g))) return null;
+  return groups.map((g) => parseInt(g, 16));
+}
+// The rate-limit identity of a caller address. IPv6 callers are bucketed by their
+// /64 prefix: a single subscriber is usually delegated a whole /64 (or more), so
+// per-address buckets could be rotated trivially. IPv4-mapped IPv6 is treated as IPv4.
+export function callerBucket(address: string): string {
+  let value = address.trim().toLowerCase();
+  if (value.startsWith("[") && value.endsWith("]")) value = value.slice(1, -1);
+  const zone = value.indexOf("%");
+  if (zone !== -1) value = value.slice(0, zone);
+  const v4 = parseIpv4(value);
+  if (v4) return `v4:${v4.join(".")}`;
+  const v6 = parseIpv6(value);
+  if (!v6) return `other:${value}`;
+  if (v6.slice(0, 5).every((g) => g === 0) && v6[5] === 0xffff)
+    return `v4:${[v6[6] >> 8, v6[6] & 255, v6[7] >> 8, v6[7] & 255].join(".")}`;
+  return `v6:${v6
+    .slice(0, 4)
+    .map((g) => g.toString(16))
+    .join(":")}::/64`;
+}
+export async function callerFingerprint(
+  address: string,
+  secret = process.env.BETTER_AUTH_SECRET,
+) {
+  // Fail closed: without the server secret no fingerprint can be computed safely.
+  if (!secret || secret.length < 32)
+    throw new OperationError(
+      503,
+      "Inquiry intake is not configured. Please call APEX.",
+    );
+  return hex(
+    await hmac(await fingerprintKeyFor(secret), callerBucket(address)),
+  );
 }
 // Public intake rate limits, counted over a rolling hour from accepted
 // inquiries (replays of an already-recorded submission are never counted).
 // Turnstile is the first gate; these are the second.
-//  - The per-caller limit is the PRIMARY control. A caller is the SHA-256 of its
-//    cf-connecting-ip.
+//  - The per-caller limit is the PRIMARY control. A caller is the keyed HMAC of its
+//    cf-connecting-ip, with IPv6 bucketed by /64 (see callerFingerprint).
 //  - Requests with no cf-connecting-ip share ONE isolated bucket. That bucket is
 //    capped on its own, is excluded from the backstop below, and is not affected
 //    by identified callers, so exhausting it cannot block anyone who has an
@@ -273,11 +509,16 @@ async function hash(value: string) {
 //    can never block a caller who is under its own limit. Even once it is
 //    reached it only turns away identified callers that already have at least
 //    one accepted inquiry this hour; a brand-new caller's first submission is
-//    always allowed, so a flood cannot lock out a legitimate first-time lead.
+//    allowed, so a flood cannot lock out a legitimate first-time lead...
+//  - ...up to a hard ceiling (twice the backstop). A flood that rotates addresses
+//    gets each new address admitted once, so the first-time exemption itself is
+//    bounded: at the ceiling every identified caller, new or not, is refused until
+//    the hour rolls over. The no-IP bucket keeps its own cap and is unaffected.
 export const UNIDENTIFIED_CALLER = "global";
 export const INQUIRY_CALLER_LIMIT_PER_HOUR = 10;
 export const INQUIRY_UNIDENTIFIED_LIMIT_PER_HOUR = 30;
 export const INQUIRY_BACKSTOP_PER_HOUR = 600;
+export const INQUIRY_HARD_CEILING_PER_HOUR = 2 * INQUIRY_BACKSTOP_PER_HOUR;
 export async function submitInquiry(
   db: Database,
   tenantId: string,
@@ -292,16 +533,7 @@ export async function submitInquiry(
     ),
   };
   const payloadHash = await hash(JSON.stringify(payload));
-  const duplicateKey = await hash(
-    JSON.stringify([
-      data.email,
-      data.division,
-      data.details,
-      data.name.toLowerCase(),
-      data.phone,
-      data.serviceInterest,
-    ]),
-  );
+  const duplicateKey = await duplicateKeyFor(data);
   return db.transaction(async (tx) => {
     // Serialize identity and idempotency across Workers without an in-memory limiter.
     await tx.execute(
@@ -342,8 +574,8 @@ export async function submitInquiry(
           ? INQUIRY_CALLER_LIMIT_PER_HOUR
           : INQUIRY_UNIDENTIFIED_LIMIT_PER_HOUR) ||
       (identifiedCaller &&
-        rate.caller >= 1 &&
-        rate.identified >= INQUIRY_BACKSTOP_PER_HOUR)
+        ((rate.caller >= 1 && rate.identified >= INQUIRY_BACKSTOP_PER_HOUR) ||
+          rate.identified >= INQUIRY_HARD_CEILING_PER_HOUR))
     )
       throw new OperationError(
         429,
@@ -501,6 +733,10 @@ export function handleInquiry(request: Request) {
       const { turnstileToken, ...fields } = raw as Record<string, unknown>;
       const data = parsed(inquiryInput.safeParse(fields));
       const clientIp = request.headers.get("cf-connecting-ip");
+      // Computed before any external call so a missing secret fails closed early.
+      const fingerprint = clientIp
+        ? await callerFingerprint(clientIp)
+        : UNIDENTIFIED_CALLER;
       // Verified before any database work. The submission id doubles as the
       // Turnstile idempotency key so a client retry of the same submission can
       // present the same token.
@@ -527,7 +763,7 @@ export function handleInquiry(request: Request) {
         await getDatabase(),
         tenantId,
         data,
-        clientIp ? await hash(clientIp) : UNIDENTIFIED_CALLER,
+        fingerprint,
       );
       return Response.json(
         { received: true },

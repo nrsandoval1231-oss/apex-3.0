@@ -1,3 +1,5 @@
+import { localDateKey, shiftDateKey } from "./local-date";
+
 type CommercialLead = {
   id: string;
   name: string;
@@ -23,18 +25,18 @@ export type CommercialFinding = {
   summary: string;
 };
 
-/** UTC calendar days, shared across divisions. Won/lost leads have no open actions. */
+/**
+ * `today` is the viewer's local calendar day (lib/local-date), so "due today"
+ * matches the calendar after the UTC date rolls over in the evening. Shared
+ * across divisions. Won/lost leads have no open actions.
+ */
 export function commercialPriorities(
   leads: CommercialLead[],
   today: string,
   unreviewedInquiryLeadIds: string[] = [],
 ): CommercialFinding[] {
-  const horizon = new Date(`${today}T00:00:00Z`);
-  horizon.setUTCDate(horizon.getUTCDate() + 7);
-  const end = horizon.toISOString().slice(0, 10);
-  const stale = new Date(`${today}T00:00:00Z`);
-  stale.setUTCDate(stale.getUTCDate() - 14);
-  const staleDay = stale.toISOString().slice(0, 10);
+  const end = shiftDateKey(today, 7);
+  const staleDay = shiftDateKey(today, -14);
   const findings: CommercialFinding[] = [];
   for (const lead of leads) {
     if (["won", "lost"].includes(lead.stage)) continue;
@@ -59,7 +61,7 @@ export function commercialPriorities(
       lead.consultationDate <= end
     )
       add("consultation", `Consultation ${lead.consultationDate}`);
-    if (lead.updatedAt.slice(0, 10) <= staleDay)
+    if (localDateKey(new Date(lead.updatedAt)) <= staleDay)
       add("stalled", "Review lead inactive for 14+ days");
   }
   return findings;

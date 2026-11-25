@@ -1,38 +1,74 @@
 # APEX 3.0
 
-The unified operating system for Apex Designer Pools.
+The unified operating system for Apex Designer Pools: one Next.js modular monolith that serves the public website and the private staff workspace, backed by PostgreSQL and packaged for Cloudflare Workers.
 
-## Principles
-- One integrated product and one deployable application initially.
-- Business domains are isolated from presentation and infrastructure.
-- Preserve legacy systems as references, not dependencies.
-- Deliver complete end-to-end workflows before expanding scope.
-- Protect customer data, audit financial changes, and test critical calculations.
+Project rules for contributors and agents are in [AGENTS.md](AGENTS.md). Architecture is in [docs/architecture/README.md](docs/architecture/README.md); product direction is in [docs/product/APEX-3.0-MASTER-BLUEPRINT.md](docs/product/APEX-3.0-MASTER-BLUEPRINT.md).
 
 ## Status
-Persisted commercial and project operations foundation: public website inquiries create tenant-scoped Leads in Opportunities, with contact details, attribution, explicit consent, owner, qualification, stage, follow-up, consultation date, notes, and retained activity. Today includes commercial priorities alongside projects, tasks, and milestones. Intake never creates a construction Project. PostgreSQL is required; application routes never load demonstration fixtures. Production Cloudflare deployment and live Hyperdrive validation remain outstanding.
 
-Marketing Studio at `/marketing-studio` adds persistent campaigns, provenance/rights/consent metadata, drafts, immutable revisions and exact-artwork approvals, internal scheduling and workflow reporting. Local creative tools render labeled SVG concepts/carousels and produce reel storyboards; they do not fabricate completed project photography or publish content. `/design-studio` retains source-backed precontract design revisions and supplied unverified measurements. Today includes marketing review priorities with explicit unavailable states.
+Locally verified with PostgreSQL, Better Auth sessions and an OpenNext Worker build. **Not yet deployed:** live Cloudflare Hyperdrive and R2, secure production cookies and Sentry must be proven before production use, and `apps/web/wrangler.jsonc` still holds placeholder Hyperdrive and R2 IDs.
 
-The signed local automation contract provides durable jobs, replay-safe leases and receipts. Its local worker executes planning, creative rendering and quality checks; unavailable provider jobs fail explicitly. The seven inactive n8n exports are **unavailable contract templates**, not completed live workflows. External publishing/performance, media-byte verification/uploads, financial proposal/contract acceptance, procurement, billing, closeout and warranty remain incomplete. Existing lead stages do not establish signed-contract revenue.
+### What works
 
-The public APEX website is served at `/`, with division pages at `/designer-pools`, `/concrete-coating`, and `/design-renovation`. Team members enter the private operations workspace at `/today`. The website uses locally hosted, commercially licensed stock photography; `apps/web/assets/image-manifest.json` centralizes image variants, sources, licenses, and replacement keys. Retained license evidence and original logo provenance are alongside it. The inspiration gallery explicitly identifies stock imagery.
+| Area | Route | Behavior |
+|---|---|---|
+| Public website | `/`, `/designer-pools`, `/concrete-coating`, `/design-renovation`, `/inspiration`, `/company`, `/contact`, `/image-credits` | Locally hosted, licensed stock photography (`apps/web/assets/image-manifest.json` records variants, sources, licenses and replacement keys). The inspiration gallery labels stock imagery. |
+| Inquiry intake | `POST /api/inquiries` | Turnstile-protected form creates a tenant-scoped lead with attribution (first-touch landing page, campaign parameters, referrer), consent and an immutable inquiry record. Retries return the same receipt. Never creates a construction project. The public receipt exposes no identifiers. |
+| Today | `/today` | Daily priorities across projects, tasks, milestones, commercial follow-ups and marketing review, using the viewer's local calendar date. |
+| Projects, Tasks, Calendar | `/projects`, `/tasks`, `/calendar` | Persisted projects, tasks and milestones with assignment, date-only deadlines, activity history and Calendar deep links. Task status changes are rejected (409) when made from a stale view. |
+| Opportunities (CRM) | `/opportunities` | Leads with owner, qualification, stage, follow-up, consultation date, notes and retained activity. Admins and managers only. |
+| Proposal Studio | `/proposal-studio`, `/proposal-review/[token]` | Generates versioned proposals from authorized opportunities, renders a seven-section PDF/HTML stored in private object storage, and runs a draft → internal review → approved → shared workflow. Customers review the exact version through an expiring, revocable private link and can accept, request revisions or decline. Staff can issue a new link for the same version after revoking one. The database enforces immutable versions and artifacts, and legal status transitions. |
+| Marketing Studio | `/marketing-studio` | Campaigns, drafts, immutable revisions, exact-artwork approvals, scheduling and workflow reporting, with provenance, rights and consent metadata. Local tools render labeled SVG concepts and reel storyboards; nothing is published. |
+| Design Studio | `/design-studio` | Source-backed pre-contract design revisions and supplied, unverified measurements. |
+| Automation contract | `POST /api/automation/jobs` | Signed (HMAC) enqueue, claim, heartbeat and complete with durable jobs, leases and receipts. See [scripts/README.md](scripts/README.md). |
 
-See `docs/architecture/README.md` and `docs/product/APEX-3.0-MASTER-BLUEPRINT.md` for architectural and product direction. Recovered evidence and reuse decisions are indexed in `docs/audits/legacy-repository-inventory.md`.
+### Not built yet
 
+- External publishing and performance metrics, media uploads and remote delivery, live n8n workflows (the seven exports in `automation/n8n/` are inactive contract templates).
+- Contract execution, procurement, billing, closeout and warranty. A customer's proposal acknowledgment is a review receipt, not a signed construction contract, and lead stages do not establish revenue.
+- Account administration UI (provisioning is a CLI operation; public signup is disabled), 2FA enrollment screen, multi-user realtime updates, Sentry, and a scheduler for maintenance jobs.
+
+### Access rules
+
+- Tenant (workspace) is always derived from the signed-in user's single membership; callers can never choose it.
+- **Admins and managers** manage CRM, proposals, marketing, design, customers, projects and milestones.
+- **Members** create and edit tasks and see projects, milestones and only the customers linked to projects. They receive no CRM records.
+- State-changing requests are refused (503) unless `BETTER_AUTH_URL` is set, and must come from that exact origin.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `apps/web` | Next.js App Router app: pages, route handlers (`app/api`), server modules (`lib/server`), components, tests |
+| `packages/domain` | Framework-independent business rules (proposal money and workflow, commercial, geometry, lifecycle) |
+| `packages/database` | Drizzle schema, two migration ledgers (`migrations/`, `proposal-migrations/`), migrate, seed and provisioning scripts |
+| `scripts` | Local CI (`ci.sh`) and its support/self-tests, docs guard, staging preparation, local automation runner |
+| `automation/n8n` | Inactive n8n workflow exports |
+| `docs` | Historical audits, blueprints and decisions (baseline reference, not a task list) |
 
 ## Local development
 
-Use Node 22+ (required by the Cloudflare Wrangler tooling) and the pinned pnpm 9.15.4 through Corepack. Validation used Node 24.22.1. Start disposable PostgreSQL with `docker compose up -d`, then:
+### Prerequisites
+
+- Node 22+ and pnpm 9.15.4 via Corepack.
+- PostgreSQL. `docker compose up -d` starts a disposable PostgreSQL 17 (`compose.yaml`); PostgreSQL 16 also works.
+- **Database privileges.** The compose image connects as a superuser, which satisfies everything below. With your own server:
+  - Migrations create three `NOLOGIN` operator roles (`apex_automation_receipt_purger`, `apex_artifact_offloader`, `apex_crm_redactor`), so the migrating principal needs `CREATEROLE`, or an administrator must create those roles first.
+  - Vitest integration tests need a **superuser**: their cleanup deliberately bypasses the immutable-evidence triggers and they exercise role membership checks. Only ever run them against a disposable database.
+  - `scripts/ci.sh` also needs `CREATEDB` to create and drop its `apex_ci_*` scratch databases.
+
+### Run the app
 
 ```sh
+docker compose up -d
 corepack pnpm install --frozen-lockfile
 export DATABASE_URL='postgres://apex:apex_local_only@127.0.0.1:5432/apex_dev'
 export BETTER_AUTH_URL='http://127.0.0.1:3100'
 export APEX_INQUIRY_TENANT_ID='11111111-1111-4111-8111-111111111111'
 export BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
 export PROPOSAL_SHARE_SECRET="$(openssl rand -hex 32)"
-# Cloudflare's published always-pass Turnstile test keys: local development only.
+# Cloudflare's published always-pass Turnstile test keys. They are refused unless
+# BETTER_AUTH_URL is a plain-http loopback origin.
 export NEXT_PUBLIC_TURNSTILE_SITE_KEY='1x00000000000000000000AA'
 export TURNSTILE_SECRET_KEY='1x0000000000000000000000000000000AA'
 corepack pnpm --filter @apex/web db:migrate
@@ -40,34 +76,88 @@ APEX_ALLOW_DEV_FIXTURES=1 corepack pnpm --filter @apex/web db:seed
 corepack pnpm --filter @apex/web dev --hostname 127.0.0.1 --port 3100
 ```
 
-The seed is opt-in and loopback-only. Local fixture sign-in: `manager@apex.local` / `Apex-local-2026!`. It creates two isolated workspaces for authorization testing; no projects/tasks are preloaded. Production account/workspace provisioning is an administrator operation; public signup is disabled. See [database instructions](packages/database/README.md) for schema and role policy.
+Sign in at `/today` with `manager@apex.local` / `Apex-local-2026!` (also `admin@`, `member@` and `outsider@apex.local`). The seed is opt-in and loopback-only; it creates two isolated workspaces for authorization testing and preloads no projects or tasks.
 
-Public intake fails closed without a valid, existing `APEX_INQUIRY_TENANT_ID` and a `TURNSTILE_SECRET_KEY`; configure them server-side for the intended development workspace (including Worker variables). The inquiry form also needs the public `NEXT_PUBLIC_TURNSTILE_SITE_KEY` at build time and shows a phone fallback without it. Generated proposal artifacts are written to private object storage. Outside the Worker (`next dev`, `next start`, tests) the directory in `APEX_ARTIFACT_STORAGE_DIR` is used whenever it is set; `next dev` without it falls back to the local simulated `ARTIFACTS` R2 bucket from `wrangler.jsonc`, and `next start` without it fails closed (503). Inside the Worker only the `ARTIFACTS` binding is used and the variable is ignored. Sharing a proposal fails closed without a distinct `PROPOSAL_SHARE_SECRET` of at least 32 characters, and state-changing requests are refused (503) unless `BETTER_AUTH_URL` is set. Callers cannot choose a workspace. Admins/managers manage CRM; members receive no CRM records. The public receipt exposes no customer or lead identifiers. Website forms retain first-touch landing page, campaign parameters and referrer within the browser session. Submission retries retain the same receipt; original inquiry evidence remains separate from editable lead details. No SMS, email, advertising, or accounting action is performed.
+`next dev` reads env files from `apps/web`: copy the root [.env.example](.env.example) (the only template) to `apps/web/.env.local` if you prefer a file. Migrations, seeding and tests read only the process environment.
 
-Authentication is hardened (migration 0008, details in `scripts/README.md`): Better Auth rate limiting is enabled and stored in PostgreSQL (five sign-ins per minute per Cloudflare client address, and five attempts per minute per address for each second-factor endpoint), sessions are database-backed with an explicit 7-day sliding lifetime and no cookie cache, and TOTP/backup-code two-factor is available at sign-in. `APEX_REQUIRE_2FA_FOR_STAFF=on` makes the workspace APIs refuse admin/manager sessions without a verified second factor; it is off by default and must stay off until every staff member has enrolled under supervision (see `scripts/README.md`). Expired automation claim receipts are purged with `db:purge-automation-receipts` (dry run by default). Sentry is not integrated; `lib/server/observability.ts` is only the seam.
+### Configuration
 
-## Validation and Cloudflare
+| Variable | Required for | Notes |
+|---|---|---|
+| `DATABASE_URL` | Local runs, migrations, tests | Never set on the Worker; the Worker always uses the `HYPERDRIVE` binding. |
+| `BETTER_AUTH_URL` | Everything that changes state | Exact public origin; origin checks fail closed (503) without it. |
+| `BETTER_AUTH_SECRET` | Sessions, inquiry intake | At least 32 random characters. Also keys the inquiry rate-limit fingerprints (keyed HMAC of the client IP, IPv6 bucketed per /64); rotating it resets those buckets. Intake returns 503 without it. |
+| `PROPOSAL_SHARE_SECRET` | Sharing proposals | At least 32 characters, distinct from `BETTER_AUTH_SECRET`; sharing fails closed without it. |
+| `APEX_INQUIRY_TENANT_ID` | Public intake | UUID of a provisioned workspace. |
+| `TURNSTILE_SECRET_KEY` / `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Public intake | The site key is compiled in at build time; without it the form shows a phone fallback. Intake fails closed without the secret, and test secrets are refused outside loopback. |
+| `APEX_ARTIFACT_STORAGE_DIR` | Proposal artifacts outside the Worker | Directory standing in for R2. Without it, `next dev` uses the simulated `ARTIFACTS` bucket and `next start` fails closed (503). The Worker uses only its `ARTIFACTS` binding. |
+| `APEX_AUTOMATION_HMAC_SECRET` / `APEX_AUTOMATION_TENANT_ID` | Automation endpoint | See [scripts/README.md](scripts/README.md). |
+| `APEX_REQUIRE_2FA_FOR_STAFF` | Optional | `on` refuses admin/manager sessions without a verified TOTP. Keep off until every staff member has enrolled under supervision. |
+| `APEX_ALLOW_DEV_FIXTURES` | Seed only | Set on the seed command line only; never in a deployment. |
+| `APEX_SKIP_DB_TESTS` | Tests only | `1` explicitly skips integration tests (see below). |
+| `APEX_AUTH_RATE_LIMIT_RELAXED_FOR_TESTS` | Tests only | Refused unless `BETTER_AUTH_URL` is loopback. |
 
-With a disposable local `DATABASE_URL` exported (`docker compose up -d` provides one), run `bash scripts/ci.sh`, the single local gate. In order it installs the locked dependencies, runs ESLint (`pnpm run lint`) and the Prettier check (`pnpm run format:check`), applies migrations, runs typecheck, Vitest and the build, runs the documentation guard, then runs the Playwright application and marketing suites and the OpenNext Worker build with the local `wrangler dev` smoke. The browser suites and the Worker smoke each run on a freshly created, seeded `apex_ci_*` database on the same server (the database role needs `CREATEDB`; the databases are dropped afterwards), and ci.sh generates disposable `BETTER_AUTH_SECRET` and `PROPOSAL_SHARE_SECRET` values for the run when you have not exported them (they are never written to disk, printed or passed as a process argument, and only the browser suites and the Worker receive them). A missing prerequisite fails the run with a specific message and remedy, for example Playwright browsers that are not installed (`corepack pnpm --filter @apex/web exec playwright install chromium firefox`; ci.sh never downloads them) or a host that cannot create symbolic links, which the Worker build needs (use Linux, macOS or WSL, or Windows Developer Mode). Local `.env*` files (other than `.env.example`) and `apps/web/.dev.vars*` make the preflight fail, because they override what ci.sh passes (wrangler gives `.dev.vars` precedence over the process environment); move them away for the run. The only opt-outs are `APEX_CI_SKIP_E2E=1` and `APEX_CI_SKIP_WORKER=1`: they print a banner, the run still exits 0, and it ends with `CI PASSED WITH EXPLICIT SKIPS: ...`, never the plain `CI PASSED (all stages ran)`. `APEX_CI_PREFLIGHT_ONLY=1` runs only the prerequisite checks and says that no stage ran. The format check inspects only files changed since the merge base with the base ref (`FORMAT_BASE_REF`, then `DOCS_BASE_REF`, then `origin/main`; on a branch stacked on an unmerged parent point it at the parent branch, and after a squash-merge of the parents rebase the child onto `main` first); `corepack pnpm run format:write` rewrites those files, and untouched legacy files are never reformatted. Run `corepack pnpm --filter @apex/web test:e2e` after installing Playwright Chromium. To use a system Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium`. Browser acceptance builds and starts the app on port 3100; stop other servers there first. Browser fixtures must be explicitly seeded before this command.
+### Security behavior
 
-Public website acceptance runs with `corepack pnpm --filter @apex/web test:marketing` after installing Playwright Chromium and Firefox. The system Chromium variable above is supported. Set `PLAYWRIGHT_WEBKIT=1` to include WebKit when its runtime is installed. The suite builds and starts the production app, or reuses an existing server with `PLAYWRIGHT_REUSE_SERVER=1`. With a production server running on port 3100, `corepack pnpm --filter @apex/web test:performance` audits the parent and three division pages on mobile and desktop and records results in `apps/web/tests/verification/lighthouse.json`.
+- Better Auth rate limiting is stored in PostgreSQL: five sign-ins per minute per Cloudflare client address, and five attempts per minute per address for each second-factor endpoint. Sessions are database-backed with a 7-day sliding lifetime and no cookie cache. TOTP and backup codes are available at sign-in.
+- Inquiry intake is limited per caller per hour, with a workspace-wide backstop and a hard ceiling.
+- Inquiry and lead-activity evidence is append-only. The only permitted change is an operator-run personal-data redaction (see Operator scripts).
+- API errors never expose internal error text: validation failures return 422 with a safe message, conflicts 409, and unexpected failures a generic 503.
 
-`corepack pnpm --filter @apex/web build:worker` generates the OpenNext Cloudflare Worker. `preview:worker` runs it locally. To reproduce the Worker acceptance and screenshots, set local `BETTER_AUTH_URL=http://127.0.0.1:3102` and a generated secret in ignored `apps/web/.dev.vars`, start `wrangler dev --local --port 3102` from `apps/web` with `DATABASE_URL` unset, then run `APEX_ALLOW_DEV_FIXTURES=1 corepack pnpm --filter @apex/web test:worker` (set the system Chromium variable if needed). This opt-in test uses the seeded outsider workspace and archives only its previous named smoke fixture. Before a controlled deployment, replace the placeholder Hyperdrive ID in `apps/web/wrangler.jsonc`, configure `BETTER_AUTH_URL` to the HTTPS deployment origin and set `BETTER_AUTH_SECRET` using Wrangler secrets. The production Worker uses `HYPERDRIVE`; do not configure a direct `DATABASE_URL` there. No deployment runs automatically. Live Hyperdrive, secure session cookies, and Sentry must be verified before production use.
+## Testing and CI
 
-This slice supports one workspace membership per user, UTC daily-priority boundaries, date-only deadlines, and the latest 100 activity entries. It does not include an account administration interface, multi-user realtime subscriptions, automated publishing/dispatch, or live external integrations. Project/CRM changes synchronize across their views and browser tabs in the same session; other users refresh or refocus to load operations changes. Marketing Studio and Design Studio load fresh data when reopened or explicitly refreshed; they do not broadcast updates across tabs.
+`bash scripts/ci.sh` is the single local gate (GitHub Actions is prohibited). Export a disposable local `DATABASE_URL` first. In order it:
+
+1. Installs locked dependencies, runs ESLint and the Prettier check (changed files only), applies migrations, typechecks, runs Vitest, builds Next.js once and runs the documentation guard and its self-test.
+2. Runs the Playwright application and marketing suites and the local automation and release app smokes.
+3. Builds the OpenNext Worker and runs the `wrangler dev --local` smoke and the proposal renderer Worker smoke.
+
+Each browser and Worker stage uses its own freshly created, seeded `apex_ci_*` database (dropped afterwards). Ports 3100, 3102 and 3104 must be free. ci.sh generates disposable auth and share secrets when you have not exported them, and never writes, prints or passes them as arguments.
+
+- A missing prerequisite fails the run with a specific remedy. For example, missing Playwright browsers: `corepack pnpm --filter @apex/web exec playwright install chromium firefox` (ci.sh never downloads them). Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to use a system Chromium.
+- Local `.env*` files (other than `.env.example`) and `apps/web/.dev.vars*` make the preflight fail, because they would override what ci.sh passes.
+- The only opt-outs are `APEX_CI_SKIP_E2E=1` (browser suites and app smokes) and `APEX_CI_SKIP_WORKER=1` (Worker build and smokes). A run with skips ends `CI PASSED WITH EXPLICIT SKIPS: ...`, never `CI PASSED (all stages ran)`. `APEX_CI_PREFLIGHT_ONLY=1` checks prerequisites only.
+- The format check compares against `FORMAT_BASE_REF`, then `DOCS_BASE_REF`, then `origin/main`. `corepack pnpm run format:write` rewrites only those changed files.
+
+Individual commands (from the repo root unless noted):
+
+| Command | What it runs |
+|---|---|
+| `corepack pnpm -r test` | Vitest unit and integration tests. **Fails** if integration files are collected without `DATABASE_URL`; `APEX_SKIP_DB_TESTS=1` runs unit tests only and prints that it is not a full pass. |
+| `corepack pnpm --filter @apex/web test:e2e` | Playwright application suite at 375, 390, 768 and 1440 px (seed fixtures first). |
+| `corepack pnpm --filter @apex/web test:marketing` | Public website suite on Chromium and Firefox (`PLAYWRIGHT_WEBKIT=1` adds WebKit). |
+| `corepack pnpm --filter @apex/web test:proposals` | Proposal Studio browser suite. |
+| `test:automation-smoke`, `test:release`, `test:worker`, `test:proposal-worker` (`@apex/web`) | The smokes ci.sh runs, for use on their own. |
+| `corepack pnpm --filter @apex/web test:performance` | Manual Lighthouse audit against a production server on port 3100; writes `apps/web/tests/verification/lighthouse.json`. |
+| `APEX_ALLOW_DEV_FIXTURES=1 corepack pnpm --filter @apex/web exec tsx tests/migrations.mts` | Fresh install, upgrade, rerun and schema parity for core migrations. |
+
+Playwright web servers build the app first unless `APEX_E2E_PREBUILT=1` (ci.sh sets it after its single build). `PLAYWRIGHT_REUSE_SERVER=1` reuses a running server. See [tests/README.md](tests/README.md) for what the suites cover.
+
+## Operator scripts
+
+All scripts take the database from `DATABASE_URL` in a private environment and never print it. Run them from the repo root with `corepack pnpm --filter @apex/web <script>`.
+
+| Script | Purpose |
+|---|---|
+| `db:migrate` | Applies the core and proposal migration ledgers. Additive and journaled. |
+| `db:seed` | Local fixtures only (opt-in, loopback-only, non-production). |
+| `db:backfill-artifacts` | Moves legacy proposal artifact bytes from PostgreSQL to R2. Dry run by default; `--apply` must run as a member of `apex_artifact_offloader`. |
+| `db:purge-automation-receipts` | Deletes expired automation claim receipts. Dry run by default; `--apply` needs `apex_automation_receipt_purger`. No scheduler exists, so an operator must run it. |
+| `db:redact-crm-personal-data` | Answers an erasure request: `--tenant <uuid> (--email <address> \| --lead <uuid>) --reference <ticket> [--apply]`. Replaces personal fields in inquiries, the lead and its activity with a redaction marker, deletes the person's customer contacts and records a `lead.redacted` activity. It lists customers with dependent records for manual review instead of changing them. `--apply` needs `apex_crm_redactor`. |
+
+Grant each operator role only to the principal that runs that script, never to the application or Hyperdrive role, and revoke it afterwards. PostgreSQL 16+ gives a role's creator an implicit non-inheriting membership, which deliberately does not count. Exact privileges and procedures are in [scripts/README.md](scripts/README.md). Workspace and account provisioning is a separate gated CLI documented in [packages/database/README.md](packages/database/README.md).
 
 ## Controlled staging deployment and rollback
 
-No remote deployment, provider connection, customer messaging, publication or spend is performed by the build mission. The commands below are for a separately authorized staging operator. Use the exact independently reviewed release commit from the handoff; a later merge requires a fresh review of its resulting commit.
+No deployment, provider connection, customer messaging, publication or spend happens automatically. These steps are for a separately authorized staging operator, using the exact independently reviewed release commit; a later merge needs a fresh review.
 
-1. Check out the reviewed SHA in a clean checkout. Install with `corepack pnpm install --frozen-lockfile`. Run the local checks above against disposable PostgreSQL, including `APEX_ALLOW_DEV_FIXTURES=1 corepack pnpm --filter @apex/web exec tsx tests/migrations.mts` (fresh installation, upgrade from merged CRM, rerun and schema parity). Run browser acceptance and local Worker smoke. `node scripts/prepare-staging.mjs --reviewed-commit <40-character-sha>` rebuilds the Worker and creates an external source archive and `release.json`; it never deploys. It checks HEAD/cleanliness again after the build and records the source-archive checksum plus every generated Worker/server/asset file in `worker-files.json`. This is a source handoff and build integrity manifest, not a standalone deployable Worker archive. The source archive excludes ignored secrets, build caches and `.git`; use a full Git checkout of the reviewed SHA for verification and packaging scripts, then rebuild before deployment.
-2. Provision a dedicated staging PostgreSQL database with TLS, backup/restore access, and restricted runtime credentials. Take a verified database snapshot before migration. Use a migration role to run `DATABASE_URL=<staging-connection-in-your-secret-environment> corepack pnpm --filter @apex/web db:migrate`; never echo the URL. Migrations are additive and journaled. Do not seed fixtures into staging. Provision the intended tenant, Better Auth account and membership using the explicit CLI documented in `packages/database/README.md`; public signup remains disabled. The CLI requires a separate operator opt-in and secret environment, never resets an existing password or changes privileges on retry, and does not claim email ownership.
-3. Authenticate Wrangler through the operator's existing secure session. From `apps/web`, create a dedicated Hyperdrive configuration using `corepack pnpm exec wrangler hyperdrive create apex-3-0-staging-db --connection-string "$STAGING_DATABASE_URL" --caching-disabled --sslmode verify-full` in an authorized private terminal (the credential is passed as a process argument; prefer the Cloudflare dashboard if process-argument visibility is unacceptable). Do not save a database credential in shell history or source files. Hyperdrive must point only to staging with SQL response caching disabled so authorization and workflow reads remain current; verify the saved caching setting, upstream certificate/hostname verification and least-privilege access. Preserve the returned configuration ID without copying connection credentials into the handoff.
-4. Copy `wrangler.jsonc` to ignored `wrangler.staging.jsonc`; change `name` to `apex-3-0-staging`, replace the placeholder Hyperdrive ID and the placeholder `ARTIFACTS` R2 bucket name, and add `vars` containing `BETTER_AUTH_URL` with the exact HTTPS staging origin and `APEX_INQUIRY_TENANT_ID` with the provisioned tenant UUID. Do not set `DATABASE_URL` on the Worker. `BETTER_AUTH_SECRET` must be unique and at least 32 random characters: enter it through `corepack pnpm exec wrangler secret put BETTER_AUTH_SECRET --config wrangler.staging.jsonc`. Keep optional automation signing secrets unset until explicitly authorizing a dedicated staging automation principal. Never reuse development credentials.
-5. Proposal Studio artifacts (PDF/HTML) require a private R2 bucket bound as `ARTIFACTS` (see `scripts/README.md`); generation and download return 503 without it. R2 is otherwise reserved for private original/approved/generated media; this release uses local rendering and persistent asset metadata and does not require a bucket for those paths. Before enabling uploads or remote media delivery, provision a separate private staging bucket and `MEDIA` binding, enforce tenant-scoped object keys, MIME/size limits and expiring authenticated delivery, and verify consent/provenance. Those upload/delivery adapters remain incomplete; do not imply that creating a bucket enables them.
-6. Only after separate deployment authorization: run `corepack pnpm --filter @apex/web build:worker`, then from `apps/web` run `corepack pnpm exec wrangler deploy --config wrangler.staging.jsonc`. Record the deployed version ID and exact reviewed SHA. No GitHub Actions deployment exists.
-7. Smoke test HTTPS: public landing/division routes and unknown-route 404; unauthenticated protected API 401; real manager login/session cookie Secure+HttpOnly; inquiry submission/retry and receipt; opportunity and Today persistence after refresh; member marketing/design denial; another tenant cannot read or mutate records; draft/review/approve/revise/schedule behavior; design revision history. Confirm Worker logs contain no secrets or customer payloads. Verify persistence through deployed Hyperdrive, not a local `DATABASE_URL`. External Meta/creative connectivity remains unverified until explicitly configured and tested. Do not submit real customer messages or publish content.
+1. **Verify the release.** In a clean checkout of the reviewed SHA, install with `--frozen-lockfile` and run `bash scripts/ci.sh` and the migration check against disposable PostgreSQL. Then run `node scripts/prepare-staging.mjs --reviewed-commit <40-character-sha>`. It rebuilds the Worker, re-checks HEAD and cleanliness, and writes an external source archive, `release.json` and `worker-files.json` (checksums of every generated file). It is a source handoff and integrity manifest, not a deployable archive, and it never deploys.
+2. **Database.** Provision a dedicated staging PostgreSQL with TLS, backups and restricted runtime credentials. Take a verified snapshot, then run `db:migrate` as a migration role (with `CREATEROLE`, or with the three operator roles pre-created). Never seed fixtures into staging. Provision the tenant, account and membership with the CLI in `packages/database/README.md`.
+3. **Hyperdrive.** From `apps/web`, in an authorized private terminal: `corepack pnpm exec wrangler hyperdrive create apex-3-0-staging-db --connection-string "$STAGING_DATABASE_URL" --caching-disabled --sslmode verify-full`. The credential is passed as a process argument, so prefer the Cloudflare dashboard if that is unacceptable. Keep SQL response caching disabled so authorization and workflow reads stay current, and verify certificate checking and least-privilege access.
+4. **Worker config.** Copy `wrangler.jsonc` to the ignored `wrangler.staging.jsonc`. Set `name` to `apex-3-0-staging`, replace the placeholder Hyperdrive ID and the `ARTIFACTS` R2 bucket name (a private bucket), and add `vars` for `BETTER_AUTH_URL` (exact HTTPS origin) and `APEX_INQUIRY_TENANT_ID`. Never set `DATABASE_URL` on the Worker. Enter `BETTER_AUTH_SECRET`, `PROPOSAL_SHARE_SECRET` and `TURNSTILE_SECRET_KEY` with `corepack pnpm exec wrangler secret put <NAME> --config wrangler.staging.jsonc`. Build with a real `NEXT_PUBLIC_TURNSTILE_SITE_KEY` for the staging hostname. Keep automation secrets unset until a dedicated staging automation principal is authorized. Never reuse development credentials.
+5. **Deploy**, only after separate authorization: `corepack pnpm --filter @apex/web build:worker`, then from `apps/web` `corepack pnpm exec wrangler deploy --config wrangler.staging.jsonc`. Record the deployed version ID and the reviewed SHA.
+6. **Smoke test over HTTPS:** public routes and unknown-route 404; unauthenticated API 401; manager login with a `Secure`+`HttpOnly` cookie; inquiry submission, retry and receipt; opportunity and Today persistence after refresh; member denial for CRM, marketing and design; cross-tenant read and write denial; proposal generate, review, share, revoke and re-share; marketing and design workflows. Confirm persistence goes through Hyperdrive, and that Worker logs hold no secrets or customer payloads. Do not submit real customer messages or publish content.
 
-For rollback, retain the previous known-good Worker version before deployment. Use `corepack pnpm exec wrangler deployments list --config wrangler.staging.jsonc`, then `corepack pnpm exec wrangler rollback <previous-version-id> --config wrangler.staging.jsonc` after identifying the correct prior version. Keep additive tables and evidence in place: do not run destructive down-migrations to roll back application code. If data recovery is necessary, stop staging writes, preserve the failed database for analysis, restore the pre-migration snapshot into a separate database, point staging Hyperdrive at the restored origin, redeploy the matching prior application and rerun tenant/session/persistence checks. Backup restoration must be rehearsed by the database operator; this local build does not establish a live recovery time.
+**Rollback.** Before deploying, note the previous known-good version (`wrangler deployments list --config wrangler.staging.jsonc`); roll back with `wrangler rollback <version-id> --config wrangler.staging.jsonc`. Never run destructive down-migrations: the schema is additive. If data recovery is needed, stop writes, preserve the failed database, restore the pre-migration snapshot into a separate database, point Hyperdrive at it, redeploy the matching application and rerun the tenant, session and persistence checks. Restore must be rehearsed by the database operator; no live recovery time has been established.
 
-For n8n, import the version-controlled workflow JSONs as disabled workflows into an authorized staging instance only. Follow the bounded contract and validation instructions in `scripts/README.md`. Meta requires a verified professional Instagram/Facebook identity, correctly scoped official Graph API permissions, protected provider tokens and tested publication receipts; no configured publishing connection or advertising budget is included. Performance views show only recorded facts; no likes, reach or revenue are synthesized.
+Media uploads and remote media delivery need a separate private `MEDIA` bucket with tenant-scoped keys, MIME/size limits, expiring authenticated delivery and consent checks. Those adapters are not built, so creating a bucket does not enable them. For n8n imports and the Meta publishing requirements, see [scripts/README.md](scripts/README.md).
