@@ -585,6 +585,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         tenant: process.env.APEX_INQUIRY_TENANT_ID,
         secret: process.env.TURNSTILE_SECRET_KEY,
         url: process.env.BETTER_AUTH_URL,
+        authSecret: process.env.BETTER_AUTH_SECRET,
       };
       const verifier = vi.fn();
       // The test secret is not a Cloudflare dummy secret, so the hostname
@@ -598,12 +599,19 @@ describe.skipIf(!process.env.DATABASE_URL)(
         process.env.APEX_INQUIRY_TENANT_ID = rateTenant;
         process.env.TURNSTILE_SECRET_KEY = "test-turnstile-secret";
         process.env.BETTER_AUTH_URL = "http://localhost:3100";
+        // Caller fingerprints fail closed without a server secret. Use a
+        // test-only one: scripts/ci.sh withholds the real secret from this stage.
+        process.env.BETTER_AUTH_SECRET = "test-only-fingerprint-secret-".padEnd(
+          48,
+          "x",
+        );
       });
       afterAll(() => {
         for (const [name, value] of [
           ["APEX_INQUIRY_TENANT_ID", savedEnv.tenant],
           ["TURNSTILE_SECRET_KEY", savedEnv.secret],
           ["BETTER_AUTH_URL", savedEnv.url],
+          ["BETTER_AUTH_SECRET", savedEnv.authSecret],
         ] as const) {
           if (value === undefined) delete process.env[name];
           else process.env[name] = value;
