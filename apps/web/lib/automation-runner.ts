@@ -87,20 +87,21 @@ export async function runOneAutomationJob(
   try {
     result = await execute(job);
   } catch (error) {
-    failure = (
-      error instanceof Error
-        ? error.message
-        : "Local automation execution failed"
-    ).slice(0, 1000);
+    // Any throw is a failure, even one without a message: an empty message must
+    // never be read as success.
+    failure =
+      (error instanceof Error ? error.message : "").slice(0, 1000) ||
+      "Local automation execution failed";
   } finally {
     clearInterval(heartbeat);
   }
 
   // Completion is idempotent on the contract (a byte-identical receipt is acknowledged as a
   // duplicate), so a receipt whose response was lost is safely retried with backoff.
-  const receipt: AutomationCommand = failure
-    ? { action: "complete", ...lease, outcome: "failed", error: failure }
-    : { action: "complete", ...lease, outcome: "succeeded", result: result! };
+  const receipt: AutomationCommand =
+    failure !== undefined
+      ? { action: "complete", ...lease, outcome: "failed", error: failure }
+      : { action: "complete", ...lease, outcome: "succeeded", result: result! };
   for (let attempt = 1; ; attempt++) {
     try {
       await post(receipt);

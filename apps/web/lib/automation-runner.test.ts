@@ -77,6 +77,27 @@ describe("local runner contract", () => {
     payload: {},
   };
 
+  it("records a throw as failed even when the error has no message", async () => {
+    for (const thrown of [new Error(""), "not an Error"]) {
+      const post = vi.fn(async (command: AutomationCommand) =>
+        command.action === "claim" ? { job: lease } : { job: null },
+      );
+      const receipt = await runOneAutomationJob(post, "worker", {
+        execute: async () => {
+          throw thrown;
+        },
+      });
+      expect(receipt).toMatchObject({ status: "failed" });
+      expect(post.mock.calls.at(-1)?.[0]).toEqual({
+        action: "complete",
+        jobId: lease.id,
+        leaseToken: lease.lease_token,
+        outcome: "failed",
+        error: "Local automation execution failed",
+      });
+    }
+  });
+
   it("renews the lease while a long job runs and stops once it finishes", async () => {
     const post = vi.fn(async (command: AutomationCommand) =>
       command.action === "claim" ? { job: lease } : { job: null },
