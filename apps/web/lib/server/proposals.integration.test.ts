@@ -16,9 +16,12 @@ import {
   listProposals,
   proposalAction,
   proposalArtifact,
+  proposalErrorResponse,
   getCustomerProposal,
   customerProposalAction,
 } from "./proposals";
+import { z } from "zod";
+import { ProposalInputError } from "../../../../packages/domain/src/proposal";
 import {
   memoryArtifactStorage,
   readArtifactBytes,
@@ -26,7 +29,7 @@ import {
   type ArtifactStorage,
 } from "./artifact-storage";
 import { setArtifactStorageForTests } from "./artifact-storage-runtime";
-import type { Context } from "./operations";
+import { OperationError, type Context } from "./operations";
 
 import { verifiedManual } from "../../tests/proposal-fixtures";
 
@@ -1135,5 +1138,362 @@ describe.skipIf(!process.env.DATABASE_URL)(
         ),
       ).toBe(true);
     });
+    it("issues a fresh private link for the same version after revocation, only when no link is active", async () => {
+      const created = await approvedProposal();
+      const first = await proposalAction(
+        db,
+        manager,
+        created.id,
+        shareInput(created.versionId, crypto.randomUUID()),
+      );
+      const firstToken = tokenOf(first.reviewUrl);
+      // An active link must be revoked before another is issued.
+      await expect(
+        proposalAction(
+          db,
+          manager,
+          created.id,
+          shareInput(created.versionId, crypto.randomUUID()),
+        ),
+      ).rejects.toMatchObject({ status: 409 });
+      await customerProposalAction(db, firstToken, {
+        action: "view",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      expect((await getProposal(db, manager, created.id)).shareActive).toBe(
+        true,
+      );
+      await proposalAction(db, manager, created.id, {
+        action: "revoke",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      expect((await getProposal(db, manager, created.id)).shareActive).toBe(
+        false,
+      );
+      await expect(getCustomerProposal(db, firstToken)).rejects.toMatchObject({
+        status: 410,
+      });
+      await expect(
+        proposalAction(
+          db,
+          { ...manager, userId: memberId, role: "member" },
+          created.id,
+          shareInput(created.versionId, crypto.randomUUID()),
+        ),
+      ).rejects.toMatchObject({ status: 403 });
+      const tooLong = {
+        ...shareInput(created.versionId, crypto.randomUUID()),
+        expiresAt: new Date(Date.now() + 31 * 86400000).toISOString(),
+      };
+      await expect(
+        proposalAction(db, manager, created.id, tooLong),
+      ).rejects.toMatchObject({ status: 422 });
+      const reissueInput = shareInput(created.versionId, crypto.randomUUID());
+      const second = await proposalAction(
+        db,
+        manager,
+        created.id,
+        reissueInput,
+      );
+      expect(second.status).toBe("customer-review");
+      const secondToken = tokenOf(second.reviewUrl);
+      expect(secondToken).not.toBe(firstToken);
+      expect((await getCustomerProposal(db, secondToken)).versionId).toBe(
+        created.versionId,
+      );
+      await expect(getCustomerProposal(db, firstToken)).rejects.toMatchObject({
+        status: 410,
+      });
+      expect(
+        await proposalAction(db, manager, created.id, reissueInput),
+      ).toEqual(second);
+      const detail = await getProposal(db, manager, created.id);
+      expect(detail).toMatchObject({
+        status: "customer-review",
+        shareActive: true,
+      });
+      expect(
+        detail.events.filter((event) => event.eventType === "shared"),
+      ).toHaveLength(2);
+      const [receipt] = await db
+        .select()
+        .from(p.proposalEvents)
+        .where(
+          and(
+            eq(p.proposalEvents.tenantId, tenantId),
+            eq(p.proposalEvents.idempotencyKey, reissueInput.idempotencyKey),
+          ),
+        );
+      expect(receipt).toMatchObject({
+        fromState: "customer-review",
+        toState: "customer-review",
+        versionId: created.versionId,
+      });
+      expect(receipt.payload).toMatchObject({
+        reissued: true,
+        contentHash: detail.contentHash,
+      });
+      // Once the customer has responded the review is closed: no replacement link.
+      await customerProposalAction(db, secondToken, {
+        action: "acknowledge",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      await proposalAction(db, manager, created.id, {
+        action: "revoke",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      await expect(
+        proposalAction(
+          db,
+          manager,
+          created.id,
+          shareInput(created.versionId, crypto.randomUUID()),
+        ),
+      ).rejects.toMatchObject({ status: 409 });
+    });
+    it("returns 409, not a database failure, when one idempotency key is used on two proposals at once", async () => {
+      const [a, b] = await Promise.all([
+        approvedProposal(),
+        approvedProposal(),
+      ]);
+      const key = crypto.randomUUID();
+      const results = await Promise.allSettled(
+        [a, b].map((proposal) =>
+          proposalAction(
+            db,
+            manager,
+            proposal.id,
+            shareInput(proposal.versionId, key),
+          ),
+        ),
+      );
+      expect(
+        results.filter((result) => result.status === "fulfilled"),
+      ).toHaveLength(1);
+      const [rejected] = results.filter(
+        (result): result is PromiseRejectedResult =>
+          result.status === "rejected",
+      );
+      expect(rejected.reason).toMatchObject({ status: 409 });
+      const receipts = await db
+        .select()
+        .from(p.proposalEvents)
+        .where(
+          and(
+            eq(p.proposalEvents.tenantId, tenantId),
+            eq(p.proposalEvents.idempotencyKey, key),
+          ),
+        );
+      expect(receipts).toHaveLength(1);
+    });
+    it("blocks a zero customer total and flags tax excluded from the customer estimate", async () => {
+      const zero = verifiedManual();
+      for (const line of zero.financial.lines) line.reimbursable = false;
+      for (const requestedType of ["preliminary", "contract-ready"] as const)
+        await expect(
+          generateProposal(db, manager, {
+            opportunityId,
+            requestedType,
+            idempotencyKey: crypto.randomUUID(),
+            manual: zero,
+          }),
+        ).rejects.toMatchObject({
+          status: 422,
+          message: expect.stringMatching(/totals zero/),
+        });
+      const untaxed = verifiedManual();
+      untaxed.financial.lines[2].reimbursable = false;
+      await expect(
+        generateProposal(db, manager, {
+          opportunityId,
+          requestedType: "contract-ready",
+          idempotencyKey: crypto.randomUUID(),
+          manual: untaxed,
+        }),
+      ).rejects.toMatchObject({ status: 422 });
+      const preliminary = await generateProposal(db, manager, {
+        opportunityId,
+        requestedType: "preliminary",
+        idempotencyKey: crypto.randomUUID(),
+        manual: untaxed,
+      });
+      expect(preliminary.readiness).toBe("Preliminary");
+      const detail = await getProposal(db, manager, preliminary.id);
+      expect(detail.validation.issues.map((issue) => issue.code)).toContain(
+        "tax-not-reimbursable",
+      );
+      // Cost-plus math is unchanged: 100000 direct + 20000 allowance + 18000 fee, tax excluded.
+      expect(detail.document.investment?.totalMinor).toBe(138000);
+    });
+    it("renders every snapshot the domain accepts, beyond the former document-only caps", async () => {
+      const manual = verifiedManual();
+      manual.scope.inclusions = [
+        ...Array.from(
+          { length: 150 },
+          (_, i) => `Fictional inclusion ${i + 1}`,
+        ),
+        "Long inclusion ".repeat(200).trim(),
+      ];
+      manual.scope.allowances[0].qualification =
+        "Subject to verified selection ".repeat(80).trim();
+      manual.materials[0].name = "Fictional extended finish name "
+        .repeat(10)
+        .trim();
+      // Continuity within the domain's relative tolerance at depth, though not within 1e-9 absolute.
+      manual.design.geometry.profile = [
+        { length: 10, startDepth: 9000, endDepth: 9000 },
+        { length: 10, startDepth: 9000.0000005, endDepth: 9000 },
+      ];
+      const created = await generateProposal(db, manager, {
+        opportunityId,
+        requestedType: "contract-ready",
+        idempotencyKey: crypto.randomUUID(),
+        manual,
+      });
+      expect(created.readiness).toBe("Ready");
+      const detail = await getProposal(db, manager, created.id);
+      expect(detail.document.scope.inclusions).toHaveLength(151);
+      expect(detail.document.materials[0].name).toBe(manual.materials[0].name);
+      expect(detail.document.design?.geometry?.profile).toHaveLength(2);
+      const rows = await db
+        .select()
+        .from(p.proposalArtifacts)
+        .where(eq(p.proposalArtifacts.versionId, created.versionId));
+      expect(rows.map((row) => row.kind).sort()).toEqual(["html", "pdf"]);
+    });
+    it("keeps a date-only proposal expiration valid through the end of that UTC day", async () => {
+      const today = new Date().toISOString().slice(0, 10);
+      const manual = verifiedManual();
+      manual.expiresAt = today;
+      const created = await generateProposal(db, manager, {
+        opportunityId,
+        requestedType: "contract-ready",
+        idempotencyKey: crypto.randomUUID(),
+        manual,
+      });
+      expect(created.readiness).toBe("Ready");
+      await proposalAction(db, manager, created.id, {
+        action: "submit",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      await proposalAction(db, manager, created.id, {
+        action: "approve",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      await expect(
+        proposalAction(db, manager, created.id, {
+          ...shareInput(created.versionId, crypto.randomUUID()),
+          expiresAt: new Date(
+            Date.parse(`${today}T23:59:59.999Z`) + 60_000,
+          ).toISOString(),
+        }),
+      ).rejects.toMatchObject({ status: 422 });
+      const shared = await proposalAction(db, manager, created.id, {
+        action: "share",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      expect(
+        (await getCustomerProposal(db, tokenOf(shared.reviewUrl))).versionId,
+      ).toBe(created.versionId);
+      const [grant] = await db
+        .select()
+        .from(p.proposalShareGrants)
+        .where(eq(p.proposalShareGrants.versionId, created.versionId));
+      expect(grant.expiresAt.toISOString()).toBe(`${today}T23:59:59.999Z`);
+    });
   },
 );
+describe("Proposal API error responses", () => {
+  const read = async (response: Response) => ({
+    status: response.status,
+    body: (await response.json()) as { error: string },
+  });
+  it("exposes only deliberate validation messages and answers anything unexpected generically", async () => {
+    expect(
+      await read(
+        proposalErrorResponse(
+          new OperationError(409, "Select the current exact proposal version"),
+        ),
+      ),
+    ).toEqual({
+      status: 409,
+      body: { error: "Select the current exact proposal version" },
+    });
+    expect(
+      await read(
+        proposalErrorResponse(
+          new ProposalInputError(
+            "Fee rate must be integer basis points from 0 through 10000.",
+          ),
+        ),
+      ),
+    ).toEqual({
+      status: 422,
+      body: {
+        error: "Fee rate must be integer basis points from 0 through 10000.",
+      },
+    });
+    for (const unexpected of [
+      new TypeError(
+        "Cannot read properties of undefined (reading 'secret_column')",
+      ),
+      new RangeError("Invalid time value at internal/path"),
+      new Error("connection refused 10.0.0.5"),
+    ]) {
+      const response = await read(proposalErrorResponse(unexpected));
+      expect(response).toEqual({
+        status: 503,
+        body: { error: "Proposal Studio is unavailable. Please retry." },
+      });
+    }
+    const zod = z.object({ name: z.string() }).safeParse({ name: 1 });
+    expect(zod.success).toBe(false);
+    expect(await read(proposalErrorResponse(zod.error))).toEqual({
+      status: 422,
+      body: { error: "Provide valid proposal details" },
+    });
+  });
+  it("maps a unique violation on an idempotency receipt to 409 and any other constraint to 503", async () => {
+    const violation = (constraint: string) =>
+      new Error("Failed query", {
+        cause: Object.assign(new Error("duplicate key value"), {
+          code: "23505",
+          constraint,
+        }),
+      });
+    expect(
+      (
+        await read(
+          proposalErrorResponse(
+            violation("proposal_events_tenant_id_idempotency_key_unique"),
+          ),
+        )
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await read(
+          proposalErrorResponse(
+            violation(
+              "proposal_generation_requests_tenant_id_idempotency_key_unique",
+            ),
+          ),
+        )
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await read(
+          proposalErrorResponse(
+            violation("proposal_share_grants_token_hash_unique"),
+          ),
+        )
+      ).status,
+    ).toBe(503);
+  });
+});
