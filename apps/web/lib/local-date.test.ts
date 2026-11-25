@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { localDateKey, shiftDateKey } from "./local-date";
+import { localDateKey, localDateTimeToIso, shiftDateKey } from "./local-date";
 
 describe("local calendar-day keys", () => {
   afterEach(() => vi.useRealTimers());
@@ -29,6 +29,33 @@ describe("local calendar-day keys", () => {
 
   it("pads single-digit months and days", () => {
     expect(localDateKey(new Date(2026, 0, 5, 0, 0))).toBe("2026-01-05");
+  });
+
+  it("converts datetime-local values to ISO instants and rejects invalid ones", () => {
+    const previous = process.env.TZ;
+    process.env.TZ = "America/Chicago";
+    try {
+      expect(localDateTimeToIso("2026-11-24T19:30")).toBe(
+        "2026-11-25T01:30:00.000Z",
+      );
+      expect(localDateTimeToIso("2026-07-04T09:15:30")).toBe(
+        "2026-07-04T14:15:30.000Z",
+      );
+      for (const invalid of [
+        "",
+        "tomorrow",
+        "2026-11-24",
+        "2026-02-30T10:00",
+        "2026-11-24T24:00",
+        "2026-11-24T10:60",
+        // 2:30am does not exist on the spring-forward day in Chicago.
+        "2026-03-08T02:30",
+      ])
+        expect(localDateTimeToIso(invalid)).toBeNull();
+    } finally {
+      if (previous === undefined) delete process.env.TZ;
+      else process.env.TZ = previous;
+    }
   });
 
   it("shifts keys across month and year boundaries", () => {
