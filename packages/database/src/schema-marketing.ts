@@ -187,6 +187,9 @@ export const marketingApprovals = pgTable(
     actorId: text("actor_id").notNull(),
     decision: text("decision").notNull(),
     reason: text("reason"),
+    // An administrator approving their own revision as an explicit, recorded
+    // exception to separation of duties (migration 0011 enforces when it is allowed).
+    selfApproved: boolean("self_approved").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

@@ -176,3 +176,41 @@ test("marketing studio persists campaign creative through review and schedule", 
     });
   }
 });
+
+test("an administrator approves their own revision only as a recorded owner exception", async ({
+  page,
+}, info) => {
+  const title = `Owner exception ${info.project.name} ${Date.now()}`;
+  await signIn(page, "admin@apex.local");
+  await page.goto("/marketing-studio");
+  await page.getByRole("button", { name: /Create content/ }).click();
+  await page.getByLabel("Content title").fill(title);
+  await page.getByLabel("Headline").fill("A place the family returns to");
+  await page.getByLabel("Caption").fill("An original architectural concept.");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  const row = page.locator(".studio-record").filter({ hasText: title });
+  await row.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(row.getByText("in review", { exact: true })).toBeVisible();
+  // No plain Approve for the author: only the explicit, described exception.
+  await expect(
+    row.getByRole("button", { name: "Approve", exact: true }),
+  ).toHaveCount(0);
+  const exception = row.getByRole("button", {
+    name: "Approve as owner exception",
+    exact: true,
+  });
+  await expect(exception).toHaveAccessibleDescription(
+    "You wrote this revision. Approving it yourself is recorded as an owner exception to separation of duties.",
+  );
+  const [request] = await Promise.all([
+    page.waitForRequest(
+      (r) =>
+        r.url().endsWith("/api/marketing") &&
+        r.method() === "POST" &&
+        r.postDataJSON()?.action === "approveContent",
+    ),
+    exception.click(),
+  ]);
+  expect(request.postDataJSON()).toMatchObject({ selfApproval: true });
+  await expect(row.getByText("approved", { exact: true })).toBeVisible();
+});

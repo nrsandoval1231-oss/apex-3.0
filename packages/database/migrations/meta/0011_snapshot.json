@@ -1,5 +1,5 @@
 {
-  "id": "b6eb4d15-44de-4fb8-a145-107c918b075a",
+  "id": "5122fb30-15bf-4eb4-81df-215270a24701",
   "prevId": "57afb1f7-474d-4a52-b0f1-a9d9b1f5afef",
   "version": "7",
   "dialect": "postgresql",
@@ -94,15 +94,15 @@
         "account_user_id_user_id_fk": {
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
+          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -177,41 +177,41 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "activity_tenant_id_project_id_projects_tenant_id_id_fk": {
           "name": "activity_tenant_id_project_id_projects_tenant_id_id_fk",
           "tableFrom": "activity",
+          "tableTo": "projects",
           "columnsFrom": [
             "tenant_id",
             "project_id"
           ],
-          "tableTo": "projects",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "activity_tenant_id_actor_id_memberships_tenant_id_user_id_fk": {
           "name": "activity_tenant_id_actor_id_memberships_tenant_id_user_id_fk",
           "tableFrom": "activity",
+          "tableTo": "memberships",
           "columnsFrom": [
             "tenant_id",
             "actor_id"
           ],
-          "tableTo": "memberships",
           "columnsTo": [
             "tenant_id",
             "user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -254,28 +254,28 @@
         "customer_contacts_tenant_id_customer_id_customers_tenant_id_id_fk": {
           "name": "customer_contacts_tenant_id_customer_id_customers_tenant_id_id_fk",
           "tableFrom": "customer_contacts",
+          "tableTo": "customers",
           "columnsFrom": [
             "tenant_id",
             "customer_id"
           ],
-          "tableTo": "customers",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "customer_contacts_tenant_id_normalized_email_unique": {
           "name": "customer_contacts_tenant_id_normalized_email_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "normalized_email"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -310,26 +310,26 @@
         "customers_tenant_id_tenants_id_fk": {
           "name": "customers_tenant_id_tenants_id_fk",
           "tableFrom": "customers",
+          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
-          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "customers_tenant_id_id_unique": {
           "name": "customers_tenant_id_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -415,9 +415,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "inquiry_lead_timeline": {
           "name": "inquiry_lead_timeline",
@@ -442,37 +442,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "inquiries_tenant_id_lead_id_leads_tenant_id_id_fk": {
           "name": "inquiries_tenant_id_lead_id_leads_tenant_id_id_fk",
           "tableFrom": "inquiries",
+          "tableTo": "leads",
           "columnsFrom": [
             "tenant_id",
             "lead_id"
           ],
-          "tableTo": "leads",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "inquiries_tenant_id_id_unique": {
           "name": "inquiries_tenant_id_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -569,41 +569,41 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "lead_activities_tenant_id_lead_id_leads_tenant_id_id_fk": {
           "name": "lead_activities_tenant_id_lead_id_leads_tenant_id_id_fk",
           "tableFrom": "lead_activities",
+          "tableTo": "leads",
           "columnsFrom": [
             "tenant_id",
             "lead_id"
           ],
-          "tableTo": "leads",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "lead_activities_tenant_id_actor_id_memberships_tenant_id_user_id_fk": {
           "name": "lead_activities_tenant_id_actor_id_memberships_tenant_id_user_id_fk",
           "tableFrom": "lead_activities",
+          "tableTo": "memberships",
           "columnsFrom": [
             "tenant_id",
             "actor_id"
           ],
-          "tableTo": "memberships",
           "columnsTo": [
             "tenant_id",
             "user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -762,9 +762,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "lead_recent": {
           "name": "lead_recent",
@@ -783,73 +783,73 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "leads_tenant_id_tenants_id_fk": {
           "name": "leads_tenant_id_tenants_id_fk",
           "tableFrom": "leads",
+          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
-          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "leads_tenant_id_customer_id_customers_tenant_id_id_fk": {
           "name": "leads_tenant_id_customer_id_customers_tenant_id_id_fk",
           "tableFrom": "leads",
+          "tableTo": "customers",
           "columnsFrom": [
             "tenant_id",
             "customer_id"
           ],
-          "tableTo": "customers",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "leads_tenant_id_owner_id_memberships_tenant_id_user_id_fk": {
           "name": "leads_tenant_id_owner_id_memberships_tenant_id_user_id_fk",
           "tableFrom": "leads",
+          "tableTo": "memberships",
           "columnsFrom": [
             "tenant_id",
             "owner_id"
           ],
-          "tableTo": "memberships",
           "columnsTo": [
             "tenant_id",
             "user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "leads_tenant_id_id_unique": {
           "name": "leads_tenant_id_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "leads_tenant_id_duplicate_key_unique": {
           "name": "leads_tenant_id_duplicate_key_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "duplicate_key"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -897,46 +897,46 @@
         "memberships_tenant_id_tenants_id_fk": {
           "name": "memberships_tenant_id_tenants_id_fk",
           "tableFrom": "memberships",
+          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
-          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "memberships_user_id_user_id_fk": {
           "name": "memberships_user_id_user_id_fk",
           "tableFrom": "memberships",
+          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "memberships_user_id_unique": {
           "name": "memberships_user_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "user_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "memberships_tenant_id_user_id_unique": {
           "name": "memberships_tenant_id_user_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "user_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1020,53 +1020,53 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "milestones_tenant_id_project_id_projects_tenant_id_id_fk": {
           "name": "milestones_tenant_id_project_id_projects_tenant_id_id_fk",
           "tableFrom": "milestones",
+          "tableTo": "projects",
           "columnsFrom": [
             "tenant_id",
             "project_id"
           ],
-          "tableTo": "projects",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "milestones_tenant_id_owner_id_memberships_tenant_id_user_id_fk": {
           "name": "milestones_tenant_id_owner_id_memberships_tenant_id_user_id_fk",
           "tableFrom": "milestones",
+          "tableTo": "memberships",
           "columnsFrom": [
             "tenant_id",
             "owner_id"
           ],
-          "tableTo": "memberships",
           "columnsTo": [
             "tenant_id",
             "user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "milestones_tenant_id_project_id_id_unique": {
           "name": "milestones_tenant_id_project_id_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "project_id",
             "id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1188,56 +1188,56 @@
         "projects_tenant_id_tenants_id_fk": {
           "name": "projects_tenant_id_tenants_id_fk",
           "tableFrom": "projects",
+          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
-          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "projects_tenant_id_customer_id_customers_tenant_id_id_fk": {
           "name": "projects_tenant_id_customer_id_customers_tenant_id_id_fk",
           "tableFrom": "projects",
+          "tableTo": "customers",
           "columnsFrom": [
             "tenant_id",
             "customer_id"
           ],
-          "tableTo": "customers",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "projects_tenant_id_manager_id_memberships_tenant_id_user_id_fk": {
           "name": "projects_tenant_id_manager_id_memberships_tenant_id_user_id_fk",
           "tableFrom": "projects",
+          "tableTo": "memberships",
           "columnsFrom": [
             "tenant_id",
             "manager_id"
           ],
-          "tableTo": "memberships",
           "columnsTo": [
             "tenant_id",
             "user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "projects_tenant_id_id_unique": {
           "name": "projects_tenant_id_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1298,9 +1298,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -1308,10 +1308,10 @@
       "uniqueConstraints": {
         "rate_limit_key_unique": {
           "name": "rate_limit_key_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "key"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1378,25 +1378,25 @@
         "session_user_id_user_id_fk": {
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
+          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "session_token_unique": {
           "name": "session_token_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "token"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1495,58 +1495,58 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "tasks_tenant_id_project_id_projects_tenant_id_id_fk": {
           "name": "tasks_tenant_id_project_id_projects_tenant_id_id_fk",
           "tableFrom": "tasks",
+          "tableTo": "projects",
           "columnsFrom": [
             "tenant_id",
             "project_id"
           ],
-          "tableTo": "projects",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "tasks_tenant_id_owner_id_memberships_tenant_id_user_id_fk": {
           "name": "tasks_tenant_id_owner_id_memberships_tenant_id_user_id_fk",
           "tableFrom": "tasks",
+          "tableTo": "memberships",
           "columnsFrom": [
             "tenant_id",
             "owner_id"
           ],
-          "tableTo": "memberships",
           "columnsTo": [
             "tenant_id",
             "user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "tasks_tenant_id_project_id_milestone_id_milestones_tenant_id_project_id_id_fk": {
           "name": "tasks_tenant_id_project_id_milestone_id_milestones_tenant_id_project_id_id_fk",
           "tableFrom": "tasks",
+          "tableTo": "milestones",
           "columnsFrom": [
             "tenant_id",
             "project_id",
             "milestone_id"
           ],
-          "tableTo": "milestones",
           "columnsTo": [
             "tenant_id",
             "project_id",
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1654,24 +1654,24 @@
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "two_factor_user_id_user_id_fk": {
           "name": "two_factor_user_id_user_id_fk",
           "tableFrom": "two_factor",
+          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1743,10 +1743,10 @@
       "uniqueConstraints": {
         "user_email_unique": {
           "name": "user_email_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "email"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1862,6 +1862,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "self_approved": {
+          "name": "self_approved",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1875,62 +1882,62 @@
         "marketing_approvals_tenant_id_tenants_id_fk": {
           "name": "marketing_approvals_tenant_id_tenants_id_fk",
           "tableFrom": "marketing_approvals",
+          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
-          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "marketing_approvals_tenant_id_content_id_marketing_contents_tenant_id_id_fk": {
           "name": "marketing_approvals_tenant_id_content_id_marketing_contents_tenant_id_id_fk",
           "tableFrom": "marketing_approvals",
+          "tableTo": "marketing_contents",
           "columnsFrom": [
             "tenant_id",
             "content_id"
           ],
-          "tableTo": "marketing_contents",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "marketing_approvals_tenant_id_content_id_revision_id_marketing_revisions_tenant_id_content_id_id_fk": {
           "name": "marketing_approvals_tenant_id_content_id_revision_id_marketing_revisions_tenant_id_content_id_id_fk",
           "tableFrom": "marketing_approvals",
+          "tableTo": "marketing_revisions",
           "columnsFrom": [
             "tenant_id",
             "content_id",
             "revision_id"
           ],
-          "tableTo": "marketing_revisions",
           "columnsTo": [
             "tenant_id",
             "content_id",
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "marketing_approvals_tenant_id_actor_id_memberships_tenant_id_user_id_fk": {
           "name": "marketing_approvals_tenant_id_actor_id_memberships_tenant_id_user_id_fk",
           "tableFrom": "marketing_approvals",
+          "tableTo": "memberships",
           "columnsFrom": [
             "tenant_id",
             "actor_id"
           ],
-          "tableTo": "memberships",
           "columnsTo": [
             "tenant_id",
             "user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2015,41 +2022,41 @@
         "marketing_assets_tenant_id_tenants_id_fk": {
           "name": "marketing_assets_tenant_id_tenants_id_fk",
           "tableFrom": "marketing_assets",
+          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
-          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "marketing_assets_tenant_id_created_by_memberships_tenant_id_user_id_fk": {
           "name": "marketing_assets_tenant_id_created_by_memberships_tenant_id_user_id_fk",
           "tableFrom": "marketing_assets",
+          "tableTo": "memberships",
           "columnsFrom": [
             "tenant_id",
             "created_by"
           ],
-          "tableTo": "memberships",
           "columnsTo": [
             "tenant_id",
             "user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "marketing_assets_tenant_id_id_unique": {
           "name": "marketing_assets_tenant_id_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -2122,41 +2129,41 @@
         "marketing_campaigns_tenant_id_tenants_id_fk": {
           "name": "marketing_campaigns_tenant_id_tenants_id_fk",
           "tableFrom": "marketing_campaigns",
+          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
-          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "marketing_campaigns_tenant_id_created_by_memberships_tenant_id_user_id_fk": {
           "name": "marketing_campaigns_tenant_id_created_by_memberships_tenant_id_user_id_fk",
           "tableFrom": "marketing_campaigns",
+          "tableTo": "memberships",
           "columnsFrom": [
             "tenant_id",
             "created_by"
           ],
-          "tableTo": "memberships",
           "columnsTo": [
             "tenant_id",
             "user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "marketing_campaigns_tenant_id_id_unique": {
           "name": "marketing_campaigns_tenant_id_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -2209,15 +2216,15 @@
         "marketing_commands_tenant_id_tenants_id_fk": {
           "name": "marketing_commands_tenant_id_tenants_id_fk",
           "tableFrom": "marketing_commands",
+          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
-          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2337,56 +2344,56 @@
         "marketing_contents_tenant_id_tenants_id_fk": {
           "name": "marketing_contents_tenant_id_tenants_id_fk",
           "tableFrom": "marketing_contents",
+          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
-          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "marketing_contents_tenant_id_campaign_id_marketing_campaigns_tenant_id_id_fk": {
           "name": "marketing_contents_tenant_id_campaign_id_marketing_campaigns_tenant_id_id_fk",
           "tableFrom": "marketing_contents",
+          "tableTo": "marketing_campaigns",
           "columnsFrom": [
             "tenant_id",
             "campaign_id"
           ],
-          "tableTo": "marketing_campaigns",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "marketing_contents_tenant_id_created_by_memberships_tenant_id_user_id_fk": {
           "name": "marketing_contents_tenant_id_created_by_memberships_tenant_id_user_id_fk",
           "tableFrom": "marketing_contents",
+          "tableTo": "memberships",
           "columnsFrom": [
             "tenant_id",
             "created_by"
           ],
-          "tableTo": "memberships",
           "columnsTo": [
             "tenant_id",
             "user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "marketing_contents_tenant_id_id_unique": {
           "name": "marketing_contents_tenant_id_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -2490,39 +2497,39 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "marketing_events_tenant_id_tenants_id_fk": {
           "name": "marketing_events_tenant_id_tenants_id_fk",
           "tableFrom": "marketing_events",
+          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
-          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "marketing_events_tenant_id_actor_id_memberships_tenant_id_user_id_fk": {
           "name": "marketing_events_tenant_id_actor_id_memberships_tenant_id_user_id_fk",
           "tableFrom": "marketing_events",
+          "tableTo": "memberships",
           "columnsFrom": [
             "tenant_id",
             "actor_id"
           ],
-          "tableTo": "memberships",
           "columnsTo": [
             "tenant_id",
             "user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2596,74 +2603,74 @@
         "marketing_revisions_tenant_id_tenants_id_fk": {
           "name": "marketing_revisions_tenant_id_tenants_id_fk",
           "tableFrom": "marketing_revisions",
+          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
-          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "marketing_revisions_tenant_id_content_id_marketing_contents_tenant_id_id_fk": {
           "name": "marketing_revisions_tenant_id_content_id_marketing_contents_tenant_id_id_fk",
           "tableFrom": "marketing_revisions",
+          "tableTo": "marketing_contents",
           "columnsFrom": [
             "tenant_id",
             "content_id"
           ],
-          "tableTo": "marketing_contents",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "marketing_revisions_tenant_id_created_by_memberships_tenant_id_user_id_fk": {
           "name": "marketing_revisions_tenant_id_created_by_memberships_tenant_id_user_id_fk",
           "tableFrom": "marketing_revisions",
+          "tableTo": "memberships",
           "columnsFrom": [
             "tenant_id",
             "created_by"
           ],
-          "tableTo": "memberships",
           "columnsTo": [
             "tenant_id",
             "user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "marketing_revisions_tenant_id_id_unique": {
           "name": "marketing_revisions_tenant_id_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "marketing_revisions_tenant_id_content_id_version_unique": {
           "name": "marketing_revisions_tenant_id_content_id_version_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "content_id",
             "version"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "marketing_revisions_tenant_id_content_id_id_unique": {
           "name": "marketing_revisions_tenant_id_content_id_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "content_id",
             "id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -2772,61 +2779,61 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "design_revisions_tenant_id_design_id_designs_tenant_id_id_fk": {
           "name": "design_revisions_tenant_id_design_id_designs_tenant_id_id_fk",
           "tableFrom": "design_revisions",
+          "tableTo": "designs",
           "columnsFrom": [
             "tenant_id",
             "design_id"
           ],
-          "tableTo": "designs",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "design_revisions_tenant_id_created_by_memberships_tenant_id_user_id_fk": {
           "name": "design_revisions_tenant_id_created_by_memberships_tenant_id_user_id_fk",
           "tableFrom": "design_revisions",
+          "tableTo": "memberships",
           "columnsFrom": [
             "tenant_id",
             "created_by"
           ],
-          "tableTo": "memberships",
           "columnsTo": [
             "tenant_id",
             "user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "design_revisions_tenant_id_id_unique": {
           "name": "design_revisions_tenant_id_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "design_revisions_tenant_id_design_id_revision_unique": {
           "name": "design_revisions_tenant_id_design_id_revision_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "design_id",
             "revision"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -2915,65 +2922,65 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "designs_tenant_id_tenants_id_fk": {
           "name": "designs_tenant_id_tenants_id_fk",
           "tableFrom": "designs",
+          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
-          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "designs_tenant_id_opportunity_id_leads_tenant_id_id_fk": {
           "name": "designs_tenant_id_opportunity_id_leads_tenant_id_id_fk",
           "tableFrom": "designs",
+          "tableTo": "leads",
           "columnsFrom": [
             "tenant_id",
             "opportunity_id"
           ],
-          "tableTo": "leads",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "designs_tenant_id_created_by_memberships_tenant_id_user_id_fk": {
           "name": "designs_tenant_id_created_by_memberships_tenant_id_user_id_fk",
           "tableFrom": "designs",
+          "tableTo": "memberships",
           "columnsFrom": [
             "tenant_id",
             "created_by"
           ],
-          "tableTo": "memberships",
           "columnsTo": [
             "tenant_id",
             "user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "designs_tenant_id_id_unique": {
           "name": "designs_tenant_id_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -3026,30 +3033,30 @@
         "automation_claim_receipts_tenant_id_tenants_id_fk": {
           "name": "automation_claim_receipts_tenant_id_tenants_id_fk",
           "tableFrom": "automation_claim_receipts",
+          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
-          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "automation_claim_receipts_job_fk": {
           "name": "automation_claim_receipts_job_fk",
           "tableFrom": "automation_claim_receipts",
+          "tableTo": "automation_jobs",
           "columnsFrom": [
             "tenant_id",
             "job_id"
           ],
-          "tableTo": "automation_jobs",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3138,39 +3145,39 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "automation_job_events_tenant_id_tenants_id_fk": {
           "name": "automation_job_events_tenant_id_tenants_id_fk",
           "tableFrom": "automation_job_events",
+          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
-          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "automation_job_events_job_fk": {
           "name": "automation_job_events_job_fk",
           "tableFrom": "automation_job_events",
+          "tableTo": "automation_jobs",
           "columnsFrom": [
             "tenant_id",
             "job_id"
           ],
-          "tableTo": "automation_jobs",
           "columnsTo": [
             "tenant_id",
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3309,43 +3316,43 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "automation_jobs_tenant_id_tenants_id_fk": {
           "name": "automation_jobs_tenant_id_tenants_id_fk",
           "tableFrom": "automation_jobs",
+          "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
           ],
-          "tableTo": "tenants",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "automation_jobs_tenant_id_id": {
           "name": "automation_jobs_tenant_id_id",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "automation_jobs_tenant_idempotency": {
           "name": "automation_jobs_tenant_idempotency",
+          "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "idempotency_key"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -3368,10 +3375,10 @@
   },
   "enums": {},
   "schemas": {},
-  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
+  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},

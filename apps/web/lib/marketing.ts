@@ -57,6 +57,8 @@ export const commandSchema = z.discriminatedUnion("action", [
     action: z.literal("approveContent"),
     id: uuid,
     version: z.number().int().positive(),
+    // Required (and only accepted) when an administrator approves their own revision.
+    selfApproval: z.literal(true).optional(),
   }),
   z.object({
     action: z.literal("rejectContent"),

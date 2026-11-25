@@ -13,8 +13,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
     const tenantId = crypto.randomUUID(),
       otherTenant = crypto.randomUUID(),
       userId = crypto.randomUUID(),
-      reviewerId = crypto.randomUUID();
-    let ctx: Context, reviewerCtx: Context;
+      reviewerId = crypto.randomUUID(),
+      adminId = crypto.randomUUID();
+    let ctx: Context, reviewerCtx: Context, adminCtx: Context;
     beforeAll(async () => {
       db = await getDatabase();
       await db.insert(s.tenants).values([
@@ -32,13 +33,20 @@ describe.skipIf(!process.env.DATABASE_URL)(
           name: "Reviewing manager",
           email: `${reviewerId}@example.test`,
         },
+        {
+          id: adminId,
+          name: "Workspace owner",
+          email: `${adminId}@example.test`,
+        },
       ]);
       await db.insert(s.memberships).values([
         { tenantId, userId, role: "manager" },
         { tenantId, userId: reviewerId, role: "manager" },
+        { tenantId, userId: adminId, role: "admin" },
       ]);
       ctx = { tenantId, userId, role: "manager" };
       reviewerCtx = { tenantId, userId: reviewerId, role: "manager" };
+      adminCtx = { tenantId, userId: adminId, role: "admin" };
     });
     afterAll(async () => {
       await db.transaction(async (tx) => {
@@ -60,6 +68,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
       await db.delete(s.user).where(eq(s.user.id, userId));
       await db.delete(s.user).where(eq(s.user.id, reviewerId));
+      await db.delete(s.user).where(eq(s.user.id, adminId));
       await db.delete(s.tenants).where(eq(s.tenants.id, tenantId));
       await db.delete(s.tenants).where(eq(s.tenants.id, otherTenant));
       await closeDatabase();
@@ -213,6 +222,121 @@ describe.skipIf(!process.env.DATABASE_URL)(
           (a) => a.contentId === created.id && a.decision === "approved",
         )?.actorId,
       ).toBe(reviewerId);
+    });
+    it("lets only an administrator approve their own revision, as an explicit recorded owner exception", async () => {
+      const create = async (actor: Context, title: string) => {
+        const created = (
+          await mutateMarketing(
+            db,
+            actor,
+            {
+              action: "createContent",
+              title,
+              division: "designer-pools",
+              format: "static",
+              headline: "Owner exception",
+              caption: "An original concept.",
+              assetIds: [],
+            },
+            crypto.randomUUID(),
+          )
+        ).contents.find((c) => c.title === title)!;
+        await mutateMarketing(
+          db,
+          actor,
+          { action: "submitContent", id: created.id, version: 1 },
+          crypto.randomUUID(),
+        );
+        return created.id;
+      };
+      const approve = (actor: Context, id: string, selfApproval?: true) =>
+        mutateMarketing(
+          db,
+          actor,
+          {
+            action: "approveContent",
+            id,
+            version: 2,
+            ...(selfApproval ? { selfApproval } : {}),
+          },
+          crypto.randomUUID(),
+        );
+      // A manager can never approve their own revision, flagged or not.
+      const managersOwn = await create(ctx, "Manager's own");
+      await expect(approve(ctx, managersOwn, true)).rejects.toMatchObject({
+        status: 403,
+      });
+      // The flag applies only to the approver's own revision.
+      await expect(
+        approve(reviewerCtx, managersOwn, true),
+      ).rejects.toMatchObject({ status: 400 });
+      // An administrator must request the exception explicitly...
+      const ownersOwn = await create(adminCtx, "Owner's own");
+      await expect(approve(adminCtx, ownersOwn)).rejects.toMatchObject({
+        status: 403,
+      });
+      // ...and then it is allowed and recorded on the approval and its event.
+      const approved = await approve(adminCtx, ownersOwn, true);
+      expect(approved.contents.find((c) => c.id === ownersOwn)?.status).toBe(
+        "approved",
+      );
+      const approval = approved.approvals.find(
+        (a) => a.contentId === ownersOwn && a.decision === "approved",
+      )!;
+      expect(approval).toMatchObject({ actorId: adminId, selfApproved: true });
+      expect(
+        approved.events.find(
+          (e) => e.entityId === ownersOwn && e.eventType === "content.approved",
+        )?.details,
+      ).toMatchObject({ selfApproved: true });
+      // An ordinary approval by someone else is never marked as an exception.
+      const reviewed = await approve(reviewerCtx, managersOwn);
+      expect(
+        reviewed.approvals.find(
+          (a) => a.contentId === managersOwn && a.decision === "approved",
+        )?.selfApproved,
+      ).toBe(false);
+      // The database holds the same line for writers that bypass the application.
+      const directInsert = async (
+        contentId: string,
+        actorId: string,
+        selfApproved: boolean,
+      ) => {
+        const [content] = await db
+          .select()
+          .from(m.marketingContents)
+          .where(eq(m.marketingContents.id, contentId));
+        const [revision] = await db
+          .select()
+          .from(m.marketingRevisions)
+          .where(eq(m.marketingRevisions.id, content.currentRevisionId));
+        return db
+          .insert(m.marketingApprovals)
+          .values({
+            id: crypto.randomUUID(),
+            tenantId,
+            contentId,
+            revisionId: revision.id,
+            contentHash: revision.contentHash,
+            assetHashes: revision.assetHashes,
+            actorId,
+            decision: "approved",
+            selfApproved,
+          })
+          .then(
+            () => "inserted",
+            (e: { cause?: { message?: string } }) => e.cause?.message,
+          );
+      };
+      const managerDraft = await create(ctx, "Manager draft for the trigger");
+      // A manager's self-approval is refused even when flagged.
+      await expect(directInsert(managerDraft, userId, true)).resolves.toMatch(
+        /cannot be approved by its own author/,
+      );
+      // The flag is refused on anyone else's approval.
+      await expect(
+        directInsert(managerDraft, reviewerId, true),
+      ).resolves.toMatch(/applies only to an approval of the approver's own/);
     });
     it("requires retained artwork when scheduling an older approved revision", async () => {
       const id = crypto.randomUUID(),
