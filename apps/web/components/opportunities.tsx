@@ -220,6 +220,7 @@ export function OpportunitiesView() {
   return (
     <div className="crm-workspace">
       <PageHeader
+        eyebrow="Pipeline"
         title="Opportunities"
         description="Every inquiry, a clear next step."
       >
@@ -946,6 +947,7 @@ export function OpportunityDetail({ id }: { id: string }) {
         ← Opportunities
       </Link>
       <PageHeader
+        eyebrow="Opportunity"
         title={lead.name}
         description={`${divisions[lead.division]} · ${lead.serviceInterest || "Service interest not provided"}`}
       >

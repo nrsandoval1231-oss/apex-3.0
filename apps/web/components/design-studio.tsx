@@ -98,6 +98,7 @@ export function DesignStudio() {
   return (
     <main className="design-studio">
       <PageHeader
+        eyebrow="Design"
         title="Design Studio"
         description="Capture sourced design concepts and preserve each revision for an existing opportunity."
       />

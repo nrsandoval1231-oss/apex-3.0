@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { clsx, type ClassValue } from "clsx";
+import { StockImage, type ImageKey } from "./marketing/stock-image";
 import { twMerge } from "tailwind-merge";
 const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
 const buttonStyles = cva("button", {
@@ -25,7 +26,8 @@ const buttonStyles = cva("button", {
   defaultVariants: { variant: "secondary", size: "default" },
 });
 export interface ButtonProps
-  extends ButtonHTMLAttributes<HTMLButtonElement>,
+  extends
+    ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonStyles> {}
 export function Button({ className, variant, size, ...props }: ButtonProps) {
   return (
@@ -35,20 +37,46 @@ export function Button({ className, variant, size, ...props }: ButtonProps) {
     />
   );
 }
+/** The public website's header language: an eyebrow with an accent rule, a light
+ * display headline and, optionally, a photographic band (decorative, labeled). */
 export function PageHeader({
   title,
   description,
+  eyebrow,
+  image,
   children,
 }: {
   title: string;
   description?: string;
+  eyebrow?: string;
+  image?: ImageKey;
   children?: ReactNode;
 }) {
   return (
-    <div className="page-header">
-      <div>
+    <div className={cn("page-header", image && "page-hero")}>
+      {image && (
+        <>
+          <StockImage
+            image={image}
+            className="page-hero-image"
+            sizes="(max-width: 1300px) 100vw, 1248px"
+            decorative
+            priority
+          />
+          <span className="page-hero-credit">Illustrative imagery</span>
+        </>
+      )}
+      <div className="page-header-copy">
+        {eyebrow && (
+          <p className="page-eyebrow">
+            <span aria-hidden="true" />
+            {eyebrow}
+          </p>
+        )}
         <h1>{title}</h1>
-        {description && <p>{description}</p>}
+        {description && (
+          <p className="page-header-description">{description}</p>
+        )}
       </div>
       {children && <div className="page-header-actions">{children}</div>}
     </div>

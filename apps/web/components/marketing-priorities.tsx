@@ -50,9 +50,16 @@ export function MarketingPriorities() {
         </p>
       </div>
       {state === "error" ? (
-        <button onClick={() => setRetry((value) => value + 1)}>Retry</button>
+        <button
+          className="button button-small"
+          onClick={() => setRetry((value) => value + 1)}
+        >
+          Retry
+        </button>
       ) : (
-        <Link href="/marketing-studio">Open studio →</Link>
+        <Link href="/marketing-studio" className="button">
+          Open studio →
+        </Link>
       )}
     </section>
   );

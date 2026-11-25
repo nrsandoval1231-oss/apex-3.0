@@ -55,6 +55,7 @@ export function ProjectsView() {
   return (
     <>
       <PageHeader
+        eyebrow="Operations"
         title="Projects"
         description="Plan the work, assign responsibility, and keep every deadline in view."
       >
@@ -171,6 +172,7 @@ export function TasksView() {
   return (
     <>
       <PageHeader
+        eyebrow="Operations"
         title="Tasks"
         description="Shared work across your projects, with clear owners and due dates."
       >
@@ -297,7 +299,7 @@ export function ProjectView({ id }: { id: string }) {
       <Link className="operation-back" href="/projects">
         ← All projects
       </Link>
-      <PageHeader title={p.name} description={p.description}>
+      <PageHeader eyebrow="Project" title={p.name} description={p.description}>
         <StatusBadge>{label(p.status)}</StatusBadge>
         {data.role !== "member" && (
           <OperationEditor kind="project" record={p} />
@@ -408,7 +410,7 @@ export function TaskView({ id }: { id: string }) {
       <Link href={`/projects/${task.projectId}`} className="operation-back">
         ← {data.projects.find((p) => p.id === task.projectId)?.name}
       </Link>
-      <PageHeader title={task.title}>
+      <PageHeader eyebrow="Task" title={task.title}>
         <StatusBadge>{task.status}</StatusBadge>
         {canChangeTask(data, task) && (
           <>
@@ -502,8 +504,10 @@ export function TodayView() {
   return (
     <>
       <PageHeader
+        eyebrow={`APEX Designer Pools · ${today}`}
         title="Today"
-        description={`${today} · Daily priorities for your workspace (UTC).`}
+        description="What needs a decision, what is due and what is blocked across the workspace."
+        image="ranch-pool"
       >
         <Link href="/calendar" className="button">
           Open calendar →

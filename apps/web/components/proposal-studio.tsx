@@ -271,6 +271,7 @@ export function ProposalStudio({
   return (
     <div className="proposal-studio">
       <PageHeader
+        eyebrow="Commercial"
         title="Proposal Studio"
         description="A considered invitation. Grounded in your project. Preserved with every decision."
       />

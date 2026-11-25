@@ -14,14 +14,16 @@
   --font-display: "Montserrat", Arial, sans-serif;
   --font-ui: "Montserrat", Arial, sans-serif;
   --font-body: "Open Sans", Arial, sans-serif;
-  --ground: var(--brand-charcoal);
-  --panel: #333333;
-  --panel-2: #3a3a3a;
-  --rule: #4b4b4b;
-  --rule-bright: #6b6b6b;
+  /* Operational surfaces share the public website's blue-black ink (marketing.css),
+     so the workspace and the site read as one brand. Brand colors above are unchanged. */
+  --ground: #080e11;
+  --panel: #10191c;
+  --panel-2: #152025;
+  --rule: #ffffff1f;
+  --rule-bright: #ffffff38;
   --ink: var(--brand-off-white);
-  --ink-2: #d9d9d9;
-  --ink-3: #b8b8b8;
+  --ink-2: #c1c8ca;
+  --ink-3: #9aa7ad;
   --focus-ring: var(--brand-aqua);
   --space-1: 4px;
   --space-2: 8px;
@@ -29,7 +31,7 @@
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 28px;
-  --radius-control: 5px;
+  --radius-control: 7px;
   --radius-panel: 10px;
   --radius-pill: 28px;
   --control-height: 48px;
