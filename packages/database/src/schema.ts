@@ -337,6 +337,8 @@ export const leads = pgTable(
       .default(sql`clock_timestamp()`),
     version: integer("version").notNull().default(1),
     duplicateKey: text("duplicate_key"),
+    // Set when an operator redacted this lead's personal data (see migration 0010).
+    redactedAt: timestamp("redacted_at", { withTimezone: true }),
   },
   (t) => [
     unique().on(t.tenantId, t.id),
@@ -362,6 +364,7 @@ export const leads = pgTable(
       sql`${t.qualification} in ('unreviewed','qualified','unqualified')`,
     ),
     index("lead_follow_up").on(t.tenantId, t.nextFollowUp),
+    index("lead_recent").on(t.tenantId, t.createdAt),
   ],
 );
 export const inquiries = pgTable(
@@ -376,10 +379,13 @@ export const inquiries = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .default(sql`clock_timestamp()`),
+    // Only the gated personal-data redaction may set this (migration 0010).
+    redactedAt: timestamp("redacted_at", { withTimezone: true }),
   },
   (t) => [
     unique().on(t.tenantId, t.id),
     index("inquiry_rate_window").on(t.tenantId, t.createdAt, t.fingerprint),
+    index("inquiry_lead_timeline").on(t.tenantId, t.leadId, t.createdAt),
     foreignKey({
       columns: [t.tenantId, t.leadId],
       foreignColumns: [leads.tenantId, leads.id],
@@ -400,8 +406,11 @@ export const leadActivities = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .default(sql`clock_timestamp()`),
+    // Only the gated personal-data redaction may set this (migration 0010).
+    redactedAt: timestamp("redacted_at", { withTimezone: true }),
   },
   (t) => [
+    index("lead_activity_timeline").on(t.tenantId, t.leadId, t.createdAt),
     foreignKey({
       columns: [t.tenantId, t.leadId],
       foreignColumns: [leads.tenantId, leads.id],

@@ -99,9 +99,9 @@ describe.skipIf(!enabled)(
       expect(response.status).toBe(200);
       const result = await response.json();
       expect(result.currentUser.id).toBe(userId);
-      expect(
-        result.users.map((u: { id: string }) => u.id).sort(),
-      ).toEqual([userId, memberUser].sort());
+      expect(result.users.map((u: { id: string }) => u.id).sort()).toEqual(
+        [userId, memberUser].sort(),
+      );
       const badCookie = await handle(
         new Request("http://localhost:3100/api/operations", {
           headers: { cookie: "better-auth.session_token=forged" },
@@ -306,10 +306,7 @@ describe.skipIf(!enabled)(
           id,
         ),
       ).rejects.toMatchObject({ status: 409 });
-      const [row] = await db
-        .select()
-        .from(s.tasks)
-        .where(eq(s.tasks.id, id));
+      const [row] = await db.select().from(s.tasks).where(eq(s.tasks.id, id));
       expect(row.status).toBe("complete");
       await mutate(
         db,
