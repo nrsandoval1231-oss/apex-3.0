@@ -1,5 +1,6 @@
 // Cloudflare Turnstile server-side verification for the public inquiry form.
 // The fetch implementation is injectable so tests never touch the network.
+import { isLoopbackHttp } from "./auth-config";
 export const TURNSTILE_VERIFY_URL =
   "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 // Cloudflare documents tokens as at most 2048 characters.
@@ -25,6 +26,9 @@ export type TurnstileRequest = {
   // reports a different (or no) hostname is rejected. Skipped only for
   // Cloudflare's documented dummy secrets, see isDummySecret.
   expectedHostname?: string;
+  // The configured public origin (defaults to BETTER_AUTH_URL). A dummy secret is
+  // refused unless this is a plain-http loopback origin, see isDummySecret.
+  publicOrigin?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 };
@@ -53,9 +57,12 @@ export async function verifyTurnstile({
   remoteIp,
   idempotencyKey,
   expectedHostname,
+  publicOrigin = process.env.BETTER_AUTH_URL,
   fetchImpl = fetch,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 }: TurnstileRequest): Promise<TurnstileOutcome> {
+  if (isDummySecret(secret) && !isLoopbackHttp(publicOrigin))
+    return { ok: false, reason: "unavailable" };
   if (
     typeof token !== "string" ||
     token.length === 0 ||
