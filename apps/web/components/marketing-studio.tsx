@@ -15,6 +15,7 @@ import {
   type CreativeArtifact,
 } from "../lib/creative-artifact";
 import * as Dialog from "@radix-ui/react-dialog";
+import { readJsonBody } from "../lib/read-json";
 
 type Division = "designer-pools" | "concrete-coating" | "design-renovation";
 type Content = {
@@ -144,7 +145,7 @@ export function MarketingStudio() {
     setError("");
     try {
       const response = await fetch("/api/marketing", { cache: "no-store" });
-      const body = await response.json();
+      const body = await readJsonBody(response);
       if (!response.ok)
         throw new Error(body.error || "Marketing workspace unavailable.");
       setSnapshot(body);
@@ -178,7 +179,7 @@ export function MarketingStudio() {
         headers: { "Content-Type": "application/json", "Idempotency-Key": key },
         body: JSON.stringify({ action, ...fields }),
       });
-      const body = await response.json();
+      const body = await readJsonBody(response);
       if (!response.ok) {
         if (response.status === 409) setStaleRevision(true);
         throw new Error(body.error || "Unable to save marketing record.");

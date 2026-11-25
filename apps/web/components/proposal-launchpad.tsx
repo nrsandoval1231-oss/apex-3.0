@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useOperations } from "./operations-provider";
 import { Button } from "./ui";
 import "./proposal-studio.css";
+import { readJsonBody } from "../lib/read-json";
 
 export type ProposalDesignOption = {
   id: string;
@@ -41,7 +42,7 @@ export function GenerateProposalAction({
           idempotencyKey: attempt.current.key,
         }),
       });
-      const result = await response.json();
+      const result = await readJsonBody(response);
       if (!response.ok)
         throw new Error(
           result.error ?? "Proposal generation is unavailable. Please retry.",
@@ -80,7 +81,7 @@ export function DesignProposalLaunchpad() {
     let alive = true;
     void fetch("/api/proposals", { cache: "no-store" })
       .then(async (response) => {
-        const result = await response.json();
+        const result = await readJsonBody(response);
         if (!response.ok)
           throw new Error(result.error ?? "Proposal sources unavailable");
         if (alive) setDesigns(result.designs ?? []);

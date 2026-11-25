@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useOperations } from "./operations-provider";
+import { readJsonBody } from "../lib/read-json";
 
 type Snapshot = {
   contents: Array<{ status: string; scheduledAt?: string | null }>;
@@ -18,7 +19,7 @@ export function MarketingPriorities() {
     fetch("/api/marketing", { cache: "no-store" })
       .then(async (r) => {
         if (!r.ok) throw new Error("Marketing workspace unavailable");
-        const v = await r.json();
+        const v = await readJsonBody(r);
         if (active) {
           setSnapshot(v);
           setState("ready");
