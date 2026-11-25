@@ -126,7 +126,7 @@ export async function getCrmSnapshot(
     .limit(CRM_SNAPSHOT_LEAD_LIMIT + 1);
   const leads = open.slice(0, CRM_SNAPSHOT_LEAD_LIMIT);
   const ids = leads.map((lead) => lead.id);
-  const [activities, inquiries, sources] = await Promise.all([
+  const [activities, inquiries, sources, [counts]] = await Promise.all([
     latestPerLead(
       db,
       s.leadActivities,
@@ -148,14 +148,29 @@ export async function getCrmSnapshot(
       .from(s.leads)
       .where(eq(s.leads.tenantId, context.tenantId))
       .orderBy(s.leads.source)
-      .limit(CRM_SOURCE_LIMIT),
+      .limit(CRM_SOURCE_LIMIT + 1),
+    // Exact pipeline totals: the lead list above is capped, the metrics are not.
+    db
+      .select({
+        open: sql<number>`count(*)::int`,
+        new: sql<number>`(count(*) filter (where ${s.leads.stage} = 'new'))::int`,
+      })
+      .from(s.leads)
+      .where(
+        and(
+          eq(s.leads.tenantId, context.tenantId),
+          notInArray(s.leads.stage, [...CLOSED_STAGES]),
+        ),
+      ),
   ]);
   return {
     leads: leads.map(publicLead),
     activities: activities.map(publicActivity),
     inquiries: inquiries.map(publicInquiry),
     truncated: open.length > CRM_SNAPSHOT_LEAD_LIMIT,
-    sources: sources.map((row) => row.source),
+    sources: sources.slice(0, CRM_SOURCE_LIMIT).map((row) => row.source),
+    sourcesTruncated: sources.length > CRM_SOURCE_LIMIT,
+    counts: { open: counts.open, new: counts.new },
   };
 }
 
@@ -180,21 +195,23 @@ const searchInput = z
   })
   .strict();
 // Keyset cursor: the last lead's creation time and id, so pages stay stable while
-// new leads arrive. It is opaque to clients.
-function encodeCursor(lead: typeof s.leads.$inferSelect) {
-  return Buffer.from(
-    JSON.stringify([lead.createdAt.toISOString(), lead.id]),
-  ).toString("base64url");
+// new leads arrive. It is opaque to clients. The time is PostgreSQL's own text of
+// created_at at full microsecond precision (a JavaScript Date keeps milliseconds,
+// and rounding would skip leads created within the same millisecond).
+const cursorTime = sql<string>`to_char(${s.leads.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+const CURSOR_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+function encodeCursor(at: string, id: string) {
+  return Buffer.from(JSON.stringify([at, id])).toString("base64url");
 }
 function decodeCursor(cursor: string) {
   try {
-    const [createdAt, id] = JSON.parse(
+    const [at, id] = JSON.parse(
       Buffer.from(cursor, "base64url").toString("utf8"),
     ) as [unknown, unknown];
-    const at = typeof createdAt === "string" ? new Date(createdAt) : null;
     if (
-      at &&
-      !Number.isNaN(at.getTime()) &&
+      typeof at === "string" &&
+      CURSOR_TIME.test(at) &&
+      !Number.isNaN(Date.parse(at)) &&
       typeof id === "string" &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
     )
@@ -254,22 +271,23 @@ export async function searchOpportunities(
     const { at, id } = decodeCursor(f.cursor);
     where.push(
       or(
-        lt(s.leads.createdAt, at),
-        and(eq(s.leads.createdAt, at), lt(s.leads.id, id)),
+        sql`${s.leads.createdAt} < ${at}::timestamptz`,
+        and(sql`${s.leads.createdAt} = ${at}::timestamptz`, lt(s.leads.id, id)),
       )!,
     );
   }
   const rows = await db
-    .select()
+    .select({ lead: s.leads, cursorAt: cursorTime })
     .from(s.leads)
     .where(and(...where))
     .orderBy(desc(s.leads.createdAt), desc(s.leads.id))
     .limit(f.limit + 1);
   const page = rows.slice(0, f.limit);
+  const last = page[page.length - 1];
   return {
-    leads: page.map(publicLead),
+    leads: page.map((row) => publicLead(row.lead)),
     nextCursor:
-      rows.length > f.limit ? encodeCursor(page[page.length - 1]) : null,
+      rows.length > f.limit ? encodeCursor(last.cursorAt, last.lead.id) : null,
   };
 }
 // One opportunity and its latest history, without loading the tenant snapshot.
