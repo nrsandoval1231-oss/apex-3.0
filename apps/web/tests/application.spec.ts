@@ -362,3 +362,21 @@ test("late sign-out after returning to the public site clears the other tab duri
   expect((await page.request.get("/api/operations")).status()).toBe(401);
   await other.close();
 });
+test("studio pages mark More, never Today, and name themselves in the page context", async ({
+  page,
+}) => {
+  await signIn(page);
+  for (const [path, name] of [
+    ["/proposal-studio", "Proposal Studio"],
+    ["/design-studio", "Design Studio"],
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    const current = page.locator('[aria-current="page"]');
+    await expect(current.filter({ hasText: "Today" })).toHaveCount(0);
+    await expect(current.first()).toHaveText(/More/);
+    const context = page.getByRole("navigation", { name: "Page context" });
+    await expect(context.getByRole("link", { name: "More" })).toBeVisible();
+    await expect(context.getByText(name, { exact: true })).toBeVisible();
+  }
+});

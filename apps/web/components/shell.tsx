@@ -28,6 +28,11 @@ const workspaceDestinations = [
   { label: "More", href: "/more", icon: MoreHorizontal },
   { label: "Marketing Studio", href: "/marketing-studio", icon: Megaphone },
 ];
+/** Workspace pages that are reached from More rather than the primary navigation. */
+const moreModules: Record<string, string> = {
+  "/proposal-studio": "Proposal Studio",
+  "/design-studio": "Design Studio",
+};
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { data, refresh, clearSession } = useOperations();
@@ -96,12 +101,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
     );
+  const moduleKey = Object.keys(moreModules).find(
+    (href) => pathname === href || pathname.startsWith(`${href}/`),
+  );
+  // An unlisted page marks no destination: it never falls back to Today.
   const current =
     destinations.find((item) => item.href === pathname) ??
     destinations.find(
-      (item) => pathname.startsWith(item.href) && item.href !== "/today",
+      (item) => pathname.startsWith(`${item.href}/`) && item.href !== "/today",
     ) ??
-    destinations[0];
+    (moduleKey
+      ? destinations.find((item) => item.href === "/more")
+      : undefined);
+  const isCurrent = (href: string) => current?.href === href;
   return (
     <div className="app-frame">
       <a className="skip-link" href="#main-content">
@@ -114,8 +126,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
-              className={`nav-link ${current.href === item.href ? "active" : ""}`}
-              aria-current={current.href === item.href ? "page" : undefined}
+              className={`nav-link ${isCurrent(item.href) ? "active" : ""}`}
+              aria-current={isCurrent(item.href) ? "page" : undefined}
             >
               {item.label}
             </Link>
@@ -252,7 +264,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 onClick={() => setNavOpen(false)}
                 href={item.href}
-                className={current.href === item.href ? "active" : ""}
+                className={isCurrent(item.href) ? "active" : ""}
               >
                 <Icon size={18} />
                 {item.label}
@@ -261,9 +273,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
       )}
-      {pathname !== "/today" && (
+      {pathname !== "/today" && current && (
         <nav className="context-nav" aria-label="Page context">
-          <span>{current.label}</span>
+          {moduleKey ? (
+            <>
+              <Link href="/more">{current.label}</Link>
+              <span className="context-dot">/</span>
+              <span>{moreModules[moduleKey]}</span>
+            </>
+          ) : (
+            <span>{current.label}</span>
+          )}
           {pathname.startsWith("/projects/") && (
             <>
               <span className="context-dot">/</span>
@@ -303,8 +323,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               href={item.href}
               key={item.href}
-              className={current.href === item.href ? "active" : ""}
-              aria-current={current.href === item.href ? "page" : undefined}
+              className={isCurrent(item.href) ? "active" : ""}
+              aria-current={isCurrent(item.href) ? "page" : undefined}
             >
               <Icon size={20} strokeWidth={1.75} />
               <span>{item.label}</span>
