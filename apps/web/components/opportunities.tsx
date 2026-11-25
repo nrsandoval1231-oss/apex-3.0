@@ -629,11 +629,12 @@ export function OpportunityDetail({ id }: { id: string }) {
   const [message, setMessage] = useState("");
   // The workspace snapshot carries only the latest entries per lead; the detail
   // endpoint returns this lead's longer history. Refetch whenever the snapshot's
-  // copy of the lead changes (edits, notes, new inquiries).
-  const [history, setHistory] = useState<Pick<
-    CrmSnapshot,
-    "activities" | "inquiries"
-  > | null>(null);
+  // copy of the lead changes (edits, notes, new inquiries). The loaded history is
+  // tagged with its lead, so another lead's history is never shown while (or if)
+  // this lead's request is pending or failing.
+  const [history, setHistory] = useState<
+    (Pick<CrmSnapshot, "activities" | "inquiries"> & { leadId: string }) | null
+  >(null);
   const snapshotLead = data?.crm?.leads.find((l) => l.id === id);
   const historyKey = snapshotLead
     ? `${snapshotLead.version}:${data?.crm?.activities.filter((a) => a.leadId === id).length}:${data?.crm?.inquiries.filter((i) => i.leadId === id).length}`
@@ -648,6 +649,7 @@ export function OpportunityDetail({ id }: { id: string }) {
         const body = await readJsonBody(response);
         if (!cancelled && response.ok && body?.activities && body?.inquiries)
           setHistory({
+            leadId: id,
             activities: body.activities,
             inquiries: body.inquiries,
           });
@@ -669,11 +671,12 @@ export function OpportunityDetail({ id }: { id: string }) {
         action={<Link href="/opportunities">Back to opportunities</Link>}
       />
     );
+  const leadHistory = history?.leadId === id ? history : null;
   const activities =
-    history?.activities ??
+    leadHistory?.activities ??
     (data.crm?.activities.filter((a) => a.leadId === id) || []);
   const inquiries =
-    history?.inquiries ??
+    leadHistory?.inquiries ??
     (data.crm?.inquiries.filter((i) => i.leadId === id) || []);
   async function addNote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
