@@ -46,7 +46,9 @@ export function OperationEditor(props: EditorProps) {
     : kind === "project"
       ? "Create project"
       : `Add ${kind}`;
-  const users = data.users;
+  // Members can only assign tasks to themselves (the server enforces it too).
+  const memberTask = kind === "task" && data.role === "member";
+  const users = memberTask ? [data.currentUser] : data.users;
   const r = record as unknown as Record<string, string | null> | undefined;
   const field = (name: string, label: string, type = "text") => (
     <label key={name}>
@@ -219,7 +221,12 @@ export function OperationEditor(props: EditorProps) {
                   kind === "task" ? "title" : "name",
                   kind === "task" ? "Task title" : "Milestone name",
                 )}
-                {select("ownerId", "Owner", users, "Unassigned")}
+                {select(
+                  "ownerId",
+                  "Owner",
+                  users,
+                  memberTask ? undefined : "Unassigned",
+                )}
                 {kind === "task" ? (
                   <>
                     {select(

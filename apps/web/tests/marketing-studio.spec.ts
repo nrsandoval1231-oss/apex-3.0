@@ -5,6 +5,7 @@ import { mkdirSync } from "node:fs";
 
 test("marketing studio persists campaign creative through review and schedule", async ({
   page,
+  browser,
 }, info) => {
   const suffix = `Studio ${info.project.name} ${Date.now()}`;
   await signIn(page);
@@ -78,9 +79,40 @@ test("marketing studio persists campaign creative through review and schedule", 
   await expect(
     contentRow.getByText("in review", { exact: true }),
   ).toBeVisible();
-  await contentRow
-    .getByRole("button", { name: "Approve", exact: true })
-    .click();
+  // Separation of duties: the author cannot approve their own revision.
+  const ownApprove = contentRow.getByRole("button", {
+    name: "Approve",
+    exact: true,
+  });
+  await expect(ownApprove).toBeDisabled();
+  await expect(ownApprove).toHaveAccessibleDescription(
+    "You wrote this revision, so another manager or administrator must approve it.",
+  );
+  // A second reviewer (the workspace administrator) approves it.
+  const reviewer = await browser.newPage({
+    viewport: page.viewportSize() ?? undefined,
+  });
+  try {
+    await signIn(reviewer, "admin@apex.local");
+    await reviewer.goto("/marketing-studio");
+    await reviewer.getByRole("tab", { name: "Approval queue" }).click();
+    const reviewerRow = reviewer
+      .locator(".studio-record")
+      .filter({ hasText: `${suffix} content` });
+    const approve = reviewerRow.getByRole("button", {
+      name: "Approve",
+      exact: true,
+    });
+    await expect(approve).toBeEnabled();
+    await approve.click();
+    // Approved content leaves the approval queue.
+    await expect(reviewerRow).toHaveCount(0);
+  } finally {
+    await reviewer.close();
+  }
+  // The author's studio shows the approval once it reloads.
+  await page.reload();
+  await page.getByRole("tab", { name: "Library" }).click();
   await expect(contentRow.getByText("approved", { exact: true })).toBeVisible();
 
   await contentRow
@@ -143,4 +175,42 @@ test("marketing studio persists campaign creative through review and schedule", 
       animations: "disabled",
     });
   }
+});
+
+test("an administrator approves their own revision only as a recorded owner exception", async ({
+  page,
+}, info) => {
+  const title = `Owner exception ${info.project.name} ${Date.now()}`;
+  await signIn(page, "admin@apex.local");
+  await page.goto("/marketing-studio");
+  await page.getByRole("button", { name: /Create content/ }).click();
+  await page.getByLabel("Content title").fill(title);
+  await page.getByLabel("Headline").fill("A place the family returns to");
+  await page.getByLabel("Caption").fill("An original architectural concept.");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  const row = page.locator(".studio-record").filter({ hasText: title });
+  await row.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(row.getByText("in review", { exact: true })).toBeVisible();
+  // No plain Approve for the author: only the explicit, described exception.
+  await expect(
+    row.getByRole("button", { name: "Approve", exact: true }),
+  ).toHaveCount(0);
+  const exception = row.getByRole("button", {
+    name: "Approve as owner exception",
+    exact: true,
+  });
+  await expect(exception).toHaveAccessibleDescription(
+    "You wrote this revision. Approving it yourself is recorded as an owner exception to separation of duties.",
+  );
+  const [request] = await Promise.all([
+    page.waitForRequest(
+      (r) =>
+        r.url().endsWith("/api/marketing") &&
+        r.method() === "POST" &&
+        r.postDataJSON()?.action === "approveContent",
+    ),
+    exception.click(),
+  ]);
+  expect(request.postDataJSON()).toMatchObject({ selfApproval: true });
+  await expect(row.getByText("approved", { exact: true })).toBeVisible();
 });

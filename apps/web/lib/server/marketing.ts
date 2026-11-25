@@ -50,6 +50,7 @@ type MarketingContentRow = {
   campaign_id: string | null;
   asset_ids: string[] | null;
   creative_artifact: CreativeArtifact | null;
+  revision_author: string;
   created_at: Date;
 };
 function publicContent(r: MarketingContentRow) {
@@ -73,6 +74,8 @@ function publicContent(r: MarketingContentRow) {
     campaignId: r.campaign_id,
     assetIds: r.asset_ids ?? [],
     creative: r.creative_artifact ?? null,
+    // Author of the current revision: approval requires a different person.
+    revisionAuthorId: r.revision_author,
     createdAt:
       createdAt instanceof Date
         ? createdAt.toISOString()
@@ -94,7 +97,7 @@ export async function getMarketingSnapshot(db: Database, context: Context) {
         .where(eq(m.marketingAssets.tenantId, context.tenantId))
         .orderBy(desc(m.marketingAssets.createdAt)),
       db.execute(
-        sql`select c.*, r.payload->'assetIds' as asset_ids, r.payload->'creative' as creative_artifact from marketing_contents c join marketing_revisions r on r.tenant_id=c.tenant_id and r.id=c.current_revision_id where c.tenant_id=${context.tenantId} order by c.created_at desc`,
+        sql`select c.*, r.payload->'assetIds' as asset_ids, r.payload->'creative' as creative_artifact, r.created_by as revision_author from marketing_contents c join marketing_revisions r on r.tenant_id=c.tenant_id and r.id=c.current_revision_id where c.tenant_id=${context.tenantId} order by c.created_at desc`,
       ),
       db
         .select()
@@ -429,6 +432,30 @@ export async function mutateMarketing(
               ),
             )
         )[0];
+        // Separation of duties: the person who wrote this exact revision cannot
+        // approve it, with one recorded exception: a workspace administrator may
+        // approve their own revision by explicitly requesting a self-approval.
+        // Anyone may send work back. The database enforces the same rules.
+        const ownRevision = revision.createdBy === context.userId;
+        const selfApproval =
+          cmd.action === "approveContent" && cmd.selfApproval === true;
+        if (selfApproval && !ownRevision)
+          throw new OperationError(
+            400,
+            "A self-approval applies only to a revision you wrote",
+          );
+        if (cmd.action === "approveContent" && ownRevision && !selfApproval)
+          throw new OperationError(
+            403,
+            context.role === "admin"
+              ? "You wrote this revision. Approve it as an owner exception, or ask another manager or administrator to approve it"
+              : "Another manager or administrator must approve a revision you wrote",
+          );
+        if (selfApproval && context.role !== "admin")
+          throw new OperationError(
+            403,
+            "Only a workspace administrator may approve their own revision",
+          );
         if (
           cmd.action === "approveContent" &&
           (revision.payload.creative as CreativeArtifact | undefined)
@@ -451,6 +478,7 @@ export async function mutateMarketing(
           actorId: context.userId,
           decision,
           reason,
+          selfApproved: selfApproval,
         });
         await tx
           .update(m.marketingContents)
@@ -460,6 +488,7 @@ export async function mutateMarketing(
           revisionId: revision.id,
           contentHash: revision.contentHash,
           assetHashes: revision.assetHashes,
+          ...(selfApproval ? { selfApproved: true } : {}),
         });
       } else if (cmd.action === "scheduleContent") {
         if (item.status !== "approved")

@@ -201,6 +201,31 @@ export async function mutate(
         )[0]
       : undefined;
     if (id && !existing) throw new OperationError(404, "Record not found");
+    // Separation of duties: members work only on their own tasks. They may change
+    // a task only while it is assigned to them, may not hand it to someone else,
+    // and every task they create is assigned to them. Managers and administrators
+    // assign and edit any task.
+    if (resource === "tasks" && context.role === "member") {
+      const ownerChange = "ownerId" in changes ? changes.ownerId : undefined;
+      if (existing) {
+        if ((existing as { ownerId: string | null }).ownerId !== context.userId)
+          throw new OperationError(
+            403,
+            "You can only change tasks assigned to you",
+          );
+        if (ownerChange !== undefined && ownerChange !== context.userId)
+          throw new OperationError(
+            403,
+            "A project manager is required to reassign a task",
+          );
+      } else if (ownerChange === undefined || ownerChange === null)
+        changes.ownerId = context.userId;
+      else if (ownerChange !== context.userId)
+        throw new OperationError(
+          403,
+          "Members can only create tasks assigned to themselves",
+        );
+    }
     if (
       existing &&
       "projectId" in existing &&

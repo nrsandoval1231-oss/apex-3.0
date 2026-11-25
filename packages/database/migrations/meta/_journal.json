@@ -78,6 +78,13 @@
       "when": 1795608367657,
       "tag": "0010_crm_redaction_and_timeline_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795623479553,
+      "tag": "0011_marketing_approval_separation",
+      "breakpoints": true
     }
   ]
 }
