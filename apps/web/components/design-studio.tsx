@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useOperations } from "./operations-provider";
+import { readJsonBody } from "../lib/read-json";
 import { Button, EmptyState, PageHeader } from "./ui";
 import type { DesignRevision } from "../lib/design";
 import "./design-studio.css";
@@ -23,9 +24,9 @@ export function DesignStudio() {
     const response = await fetch("/api/designs", { cache: "no-store" });
     if (!response.ok)
       throw new Error(
-        (await response.json()).error ?? "Could not load designs",
+        (await readJsonBody(response)).error ?? "Could not load designs",
       );
-    setDesigns(await response.json());
+    setDesigns(await readJsonBody(response));
   };
   useEffect(() => {
     void load().catch((e) => setError(e.message));
@@ -75,7 +76,7 @@ export function DesignStudio() {
           ),
         },
       );
-      const result = await response.json();
+      const result = await readJsonBody(response);
       if (!response.ok)
         throw new Error(result.error ?? "Could not save design");
       await load();
