@@ -86,9 +86,7 @@ function requireManager(context: Context) {
 }
 function parse<T>(
   schema: {
-    safeParse(
-      v: unknown,
-    ):
+    safeParse(v: unknown):
       | { success: true; data: T }
       | {
           success: false;

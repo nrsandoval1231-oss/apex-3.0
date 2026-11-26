@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useOperations } from "./operations-provider";
 import { OperationEditor, CustomerEditor } from "./operation-editor";
+import { MilestonesPanel } from "./construction";
 import { Button, EmptyState, PageHeader, StatusBadge } from "./ui";
 import {
   canChangeTask,
@@ -333,45 +334,7 @@ export function ProjectView({ id }: { id: string }) {
         </div>
         <TaskRows tasks={tasks} />
       </section>
-      <section className="panel operations-section">
-        <div className="operation-heading">
-          <h2>Milestones</h2>
-          {data.role !== "member" && (
-            <OperationEditor kind="milestone" projectId={id} />
-          )}
-        </div>
-        {milestones.map((m) => (
-          <article key={m.id} className="operation-row">
-            <div className="operation-row-main">
-              <strong>{m.name}</strong>
-              <small>
-                {m.plannedDate ? `Planned ${m.plannedDate}` : "No planned date"}{" "}
-                ·{" "}
-                {data.users.find((u) => u.id === m.ownerId)?.name ||
-                  "Unassigned"}
-              </small>
-              {m.completedAt && (
-                <small>
-                  Completed {new Date(m.completedAt).toLocaleDateString()}
-                </small>
-              )}
-              {m.plannedDate && (
-                <Link
-                  className="operation-hint"
-                  href={`/calendar?date=${m.plannedDate}`}
-                >
-                  View calendar
-                </Link>
-              )}
-            </div>
-            <StatusBadge>{m.status}</StatusBadge>
-            {data.role !== "member" && (
-              <OperationEditor kind="milestone" projectId={id} record={m} />
-            )}
-          </article>
-        ))}
-        {!milestones.length && <NoRecords kind="milestones" />}
-      </section>
+      <MilestonesPanel projectId={id} milestones={milestones} />
       <section className="panel operations-section">
         <h2>Project activity</h2>
         <ActivityList projectId={id} />
