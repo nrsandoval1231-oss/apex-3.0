@@ -179,10 +179,11 @@ describe("backfill balance and haul (neat cut)", () => {
     expect(x.truckCount.value).toBe(11);
   });
 
-  it("an entered over-excavation allowance is the only backfill: 270 cf = 10 CCY", () => {
-    // 270 / 27 = 10 CCY. Standard layer yield 0.87 CCY/BCY, swell 0.25:
-    //   10 / 0.87 = 11.4943 BCY, x 1.25 = 14.3678 LCY refilled
-    //   haul = 130.5556 - 14.3678 = 116.1878 LCY, ceil(116.1878 / 12 = 9.68) = 10 loads
+  it("an entered allowance is dug AND refilled: 270 cf on the pool-only model", () => {
+    // Cut: 2820 + 270 = 3090 cf = 114.4444 BCY, x 1.25 = 143.0556 LCY loose.
+    // Backfill: 270 / 27 = 10 CCY; at 0.87 yield 10 / 0.87 = 11.4943 BCY, x 1.25
+    // = 14.3678 LCY refilled. Haul = 143.0556 - 14.3678 = 128.6878 LCY,
+    // ceil(128.6878 / 12 = 10.72) = 11 loads.
     const withAllowance = run({
       ...POOL_ONLY,
       excavation: {
@@ -190,12 +191,80 @@ describe("backfill balance and haul (neat cut)", () => {
         overExcavationAllowanceCf: 270,
       },
     });
+    close(withAllowance.totalCutCf.value, 3090);
+    close(withAllowance.totalBankCy.value, 114.4444, 0.001);
+    close(withAllowance.totalLooseCy.value, 143.0556, 0.001);
     close(withAllowance.backfillVoidCf.value, 270);
     close(withAllowance.backfillCompactedCy.value, 10, 0.0001);
     close(withAllowance.backfillBankCy.value, 11.4943, 0.001);
     close(withAllowance.backfillLooseCy.value, 14.3678, 0.001);
-    close(withAllowance.spoilHaulLooseCy.value, 116.1878, 0.002);
-    expect(withAllowance.truckCount.value).toBe(10);
+    close(withAllowance.spoilHaulLooseCy.value, 128.6878, 0.002);
+    expect(withAllowance.truckCount.value).toBe(11);
+  });
+
+  it("on the standard model (with spa) 270 cf gives cut 3285 cf and haul 137.72 LCY, 12 loads", () => {
+    // 3285 / 27 = 121.6667 BCY x 1.25 = 152.0833 LCY; less 14.3678 = 137.7155.
+    const r = run({
+      ...STANDARD_MODEL,
+      excavation: {
+        ...STANDARD_MODEL.excavation,
+        overExcavationAllowanceCf: 270,
+      },
+    });
+    close(r.totalCutCf.value, 3285);
+    close(r.totalLooseCy.value, 152.0833, 0.001);
+    close(r.spoilHaulLooseCy.value, 137.7155, 0.002);
+    expect(r.truckCount.value).toBe(12);
+  });
+
+  it("haul(allowance) = neat haul + A x (1.25 / 27) x (1 - 1 / 0.87): never below the neat cut by more than the compaction difference", () => {
+    // Digging A extra adds A x 1.25 / 27 LCY; refilling it takes A x 1.25 / (27 x 0.87).
+    // For A = 270 the net is 270 x 0.046296 x (1 - 1.149425) = -1.8680 LCY.
+    const net = (allowance: number) =>
+      run({
+        ...POOL_ONLY,
+        excavation: {
+          ...STANDARD_MODEL.excavation,
+          overExcavationAllowanceCf: allowance,
+        },
+      }).spoilHaulLooseCy.value - x.spoilHaulLooseCy.value;
+    close(net(270), 270 * (1.25 / 27) * (1 - 1 / 0.87), 0.002);
+    close(net(540), 540 * (1.25 / 27) * (1 - 1 / 0.87), 0.002);
+    // Digging more never reports less than the extra compaction loss.
+    expect(net(540)).toBeLessThan(0);
+    expect(net(540)).toBeGreaterThan(-4);
+  });
+
+  it("the allowance is spread over layers pro rata and the hole is still the hole", () => {
+    const layered = run({
+      ...POOL_ONLY,
+      excavation: {
+        ...STANDARD_MODEL.excavation,
+        overExcavationAllowanceCf: 270,
+        soilLayers: [
+          {
+            name: "Loam",
+            topDepthFt: 0,
+            thicknessFt: 3,
+            swellFactor: 0.15,
+            compactionYield: 0.9,
+          },
+          {
+            name: "Caliche",
+            topDepthFt: 3,
+            thicknessFt: Infinity,
+            swellFactor: 0.3,
+            compactionYield: 0.85,
+          },
+        ],
+      },
+    });
+    close(
+      layered.layers.reduce((sum, l) => sum + l.cutCf.value, 0),
+      3090,
+      0.001,
+    );
+    close(layered.totalBankCy.value, 3090 / 27, 0.0001);
   });
 
   it("haul never falls as the hole gets deeper: freeboard 0, 0.5, 1, 1.5 ft", () => {

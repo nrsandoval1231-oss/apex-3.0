@@ -97,6 +97,9 @@ const n = (v: number) => Number(v.toFixed(2));
 const escText = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+/** For attribute values, where quotes must be escaped as well. */
+const escAttr = (s: string) => escText(s).replace(/"/g, "&quot;");
+
 /** Feet to a builder's feet and inches. Mirrors planView.feetInches. */
 function feetInches(ft: number): string {
   const sign = ft < 0 ? "-" : "";
@@ -516,7 +519,7 @@ export function renderSectionView(
       : `<g transform="${transform}">${parts.join("")}</g>`;
   const rotationNote =
     turns === 0 ? "" : `, ${rotationLabel(turns).toLowerCase()}`;
-  const svg = `<svg class="sectionview" viewBox="0 0 ${sheet.widthPx} ${sheet.heightPx}" width="100%" role="img" aria-label="Dimensioned longitudinal section of ${escText(job.name)}${escText(rotationNote)}" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
+  const svg = `<svg class="sectionview" viewBox="0 0 ${sheet.widthPx} ${sheet.heightPx}" width="100%" role="img" aria-label="Dimensioned longitudinal section of ${escAttr(job.name)}${escAttr(rotationNote)}" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
 
   const extents = rotatedExtentFt(turns, contentW, contentH);
   return {

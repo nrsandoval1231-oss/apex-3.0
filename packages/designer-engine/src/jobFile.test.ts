@@ -855,3 +855,38 @@ describe("inputs that used to crash or produce nonsense are refused with a messa
     expect(r.ok && r.warnings.length === 0).toBe(true);
   });
 });
+
+describe("labels that used to collide with calculation symbols no longer crash the takeoff", () => {
+  const withMutation = (mutate: (job: Loose) => void) => {
+    const job = structuredClone(STANDARD_MODEL) as Loose;
+    mutate(job);
+    return job as typeof STANDARD_MODEL;
+  };
+
+  it("two gas appliances with the same label", () => {
+    const job = withMutation((j) =>
+      j.equipment.gas.connectedLoad.push({
+        ...j.equipment.gas.connectedLoad[0],
+      }),
+    );
+    expect(() => runTakeoff(job)).not.toThrow();
+  });
+
+  it("pad labels that differ only by whitespace", () => {
+    const job = withMutation((j) => {
+      j.equipment.padItems[0].label = "Filter  tank";
+      j.equipment.padItems.push({
+        ...j.equipment.padItems[0],
+        label: "Filter tank",
+      });
+    });
+    expect(() => runTakeoff(job)).not.toThrow();
+  });
+
+  it("an equipment loss labelled Q, the symbol for system flow", () => {
+    const job = withMutation((j) => {
+      j.hydraulics.equipmentLosses[0].label = "Q";
+    });
+    expect(() => runTakeoff(job)).not.toThrow();
+  });
+});

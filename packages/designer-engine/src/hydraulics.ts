@@ -50,6 +50,8 @@ export const BLOCKED_BRANCH_FPS = 6;
 export const MAX_TURNOVER_MINUTES = 360; // 6 h — federal provisions prohibit faster
 export const MIN_TURNOVER_MINUTES = 720; // 12 h
 export const MIN_FLOW_GPM = 36;
+/** Matches the operating-point solver's convergence tolerance (see the iteration loop). */
+const DESIGN_FLOW_SHORTFALL_TOLERANCE_GPM = 0.25;
 
 /**
  * 'flag' is the 6 fps design flag the PRD sets. 'guidance' is stricter advice
@@ -827,9 +829,9 @@ export function computeHydraulics(
     formula: "h_e = SUM( h_i x (Q / Q_i)^2 )",
     unit: "ft",
     inputs: [
-      ...params.equipmentLosses.map((e) =>
+      ...params.equipmentLosses.map((e, index) =>
         inp(
-          e.label.replace(/\s+/g, "_"),
+          `loss_${index + 1}`,
           `${e.label} (${e.headFt} ft at ${e.atGpm} gpm) — ${e.source}`,
           e.headFt,
           "ft",
@@ -1029,6 +1031,26 @@ export function computeHydraulics(
         note:
           `The pump delivers only ${systemFlowGpm.toFixed(1)} gpm, turning the water over in ` +
           `${operatingTurnoverH.toFixed(2)} h — slower than the 12 h minimum.`,
+      });
+    } else if (
+      systemFlowGpm <
+      flow.designFlow.value - DESIGN_FLOW_SHORTFALL_TOLERANCE_GPM
+    ) {
+      // The design flow is the flow the system is sized for and the one a
+      // variable-speed pump is selected to meet, so it is a minimum here too:
+      // a pump that settles below it does not deliver the flow the pipe and the
+      // turnover were designed on. The tolerance is the operating-point solver's
+      // own convergence tolerance, not a new rule.
+      operatingChecks.push({
+        standard: "Delivered flow against the design flow",
+        limitFps: flow.designFlow.value,
+        actualFps: systemFlowGpm,
+        status: "fail",
+        note:
+          `The pump delivers ${systemFlowGpm.toFixed(1)} gpm against this plumbing, below the ` +
+          `${flow.designFlow.value.toFixed(1)} gpm design flow the system is sized for ` +
+          `(${operatingTurnoverH.toFixed(2)} h turnover). Choose a larger pump or a speed that delivers the design flow, ` +
+          "or reduce the plumbing restriction.",
       });
     } else {
       operatingChecks.push({

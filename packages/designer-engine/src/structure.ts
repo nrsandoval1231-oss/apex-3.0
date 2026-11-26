@@ -785,9 +785,9 @@ export function computeStructure(
       label: "Pier concrete",
       formula: "V = SUM( pi/4 x D^2 x h x n )",
       unit: "cf",
-      inputs: detail.piers.map((pier) =>
+      inputs: detail.piers.map((pier, index) =>
         inp(
-          pier.label.replace(/\s+/g, "_"),
+          `pier_${index + 1}`,
           `${pier.label}: ${pier.count} @ ${pier.diameterIn} in x ${pier.depthFt} ft`,
           (Math.PI / 4) *
             inToFt(pier.diameterIn) ** 2 *

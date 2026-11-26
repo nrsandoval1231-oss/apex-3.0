@@ -119,3 +119,44 @@ describe("a pool whose 36 gpm minimum exceeds the 6 h maximum fails closed", () 
     expect(() => exportDesignerQuantityPayload(t)).toThrow(/blocking/i);
   });
 });
+
+describe("a single entered pump curve is held to the design flow", () => {
+  // 15 x 30 pool, design flow 36 gpm. The 1725 rpm curve alone, on this plumbing,
+  // settles at 35.4 gpm: under the flow the system is sized for.
+  const base = pool(30, 15);
+  const curve = base.hydraulics!.pumpModel!.curves!.find(
+    (c) => Number.parseInt(c.speed, 10) === 1725,
+  )!;
+  const job: Job = {
+    ...base,
+    hydraulics: { ...base.hydraulics!, pumpModel: undefined, pumpCurve: curve },
+  };
+  const t = runTakeoff(job);
+  const h = t.hydraulics!;
+
+  it("settles below the 36 gpm design flow", () => {
+    expect(h.flow.designFlow.value).toBe(36);
+    expect(h.systemFlowGpm).toBeLessThan(36 - 0.25);
+  });
+
+  it("fails, naming both flows, and blocks the export", () => {
+    const check = h.operatingChecks.find(
+      (c) => c.standard === "Delivered flow against the design flow",
+    );
+    expect(check?.status).toBe("fail");
+    expect(check?.note).toMatch(/below the 36\.0 gpm design flow/);
+    expect(t.hasCodeFailure).toBe(true);
+    expect(() => exportDesignerQuantityPayload(t)).toThrow(
+      /design flow the system is sized for/,
+    );
+  });
+});
+
+describe("a refused export says what failed", () => {
+  it("the error carries the blocking reasons, not only that something did", () => {
+    const t = runTakeoff(pool(24, 12));
+    expect(() => exportDesignerQuantityPayload(t)).toThrow(
+      /Engineering review required/,
+    );
+  });
+});

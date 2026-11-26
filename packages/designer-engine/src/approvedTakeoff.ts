@@ -1,4 +1,5 @@
 import { calc, inp, type Calc } from "./calc.ts";
+import { blockersOf } from "./blockers.ts";
 import type { TakeoffResult } from "./index.ts";
 
 export const QUANTITY_MODEL_VERSION = "designer-quantity-v7";
@@ -37,6 +38,46 @@ export interface DesignerQuantityPayload {
 
 export class ApprovedTakeoffExportError extends Error {}
 
+export interface DesignerAssumption {
+  readonly code: string;
+  readonly description: string;
+}
+
+/**
+ * Conditions of this takeoff that a reader of the exported quantities must know
+ * and that are not visible in the numbers themselves. They travel with the
+ * estimate source, so a limitation noted only on the engine's own sheet cannot
+ * be lost on the way to estimating.
+ */
+export function designerAssumptions(
+  takeoff: TakeoffResult,
+): DesignerAssumption[] {
+  const out: DesignerAssumption[] = [];
+  if (takeoff.job.spa?.insetIntoPool === true)
+    out.push({
+      code: "shell.inset-spa-limitation",
+      description:
+        "Inset spa: only its dam wall is taken off. The spa's interior walls and raised floor are not modelled, so gunite, reinforcing and ties for them are NOT in these quantities.",
+    });
+  if (takeoff.job.pool.steps.length + takeoff.job.pool.seats.length > 0)
+    out.push({
+      code: "shell.step-bench-solids",
+      description:
+        "Step, bench and ledge solids are assumed formed within the shell and bond-beam gunite counted here; no separate gunite is added for them and the excavation is not reduced for them. Confirm the build.",
+    });
+  const hydraulics = takeoff.hydraulics;
+  if (hydraulics && !hydraulics.operatingPoint) {
+    const flagged = hydraulics.flow.checks.filter((c) => c.status === "flag");
+    out.push({
+      code: "hydraulics.no-pump-curve",
+      description:
+        "No pump curve is entered, so no operating point was converged. Velocities, head and turnover were evaluated at the design flow, not at the flow a pump delivers; turnover has not been checked against any pump." +
+        (flagged.length ? ` ${flagged.map((c) => c.note).join(" ")}` : ""),
+    });
+  }
+  return out;
+}
+
 const cloneCalc = (entry: Calc): Calc => ({
   ...entry,
   inputs: entry.inputs.map((input) => ({ ...input })),
@@ -55,8 +96,11 @@ export function exportDesignerQuantityPayload(
   takeoff: TakeoffResult,
 ): DesignerQuantityPayload {
   if (takeoff.hasCodeFailure) {
+    const reasons = blockersOf(takeoff)
+      .map((blocker) => `${blocker.title}: ${blocker.detail}`)
+      .join(" | ");
     throw new ApprovedTakeoffExportError(
-      "A takeoff with blocking code or safety failures cannot be exported for approval.",
+      `A takeoff with blocking code or safety failures cannot be exported for approval.${reasons ? ` ${reasons}` : ""}`,
     );
   }
   if (takeoff.structure.outcome !== "quantities") {

@@ -356,20 +356,42 @@ export function computeExcavation(
     ],
   });
 
+  const overExcavationAllowanceCf = params.overExcavationAllowanceCf ?? 0;
+  const baseCutCf =
+    poolCutCf.value +
+    (attachedSpaCutCf?.value ?? 0) +
+    bondBeamOverdigCutCf.value;
+
   const totalCutCf = calc({
     id: "exc.totalCut",
     label: "Total cut volume",
-    formula: attachedSpaCutCf
-      ? "V_cut = V_pool,shell + V_spa,shell + V_bb,extra"
-      : "V_cut = V_pool,shell + V_bb,extra",
+    formula:
+      (attachedSpaCutCf
+        ? "V_cut = V_pool,shell + V_spa,shell + V_bb,extra"
+        : "V_cut = V_pool,shell + V_bb,extra") +
+      (overExcavationAllowanceCf > 0 ? " + V_overdig" : ""),
     unit: "cf",
     inputs: [
       fromCalc("V_pool", poolCutCf),
       ...(attachedSpaCutCf ? [fromCalc("V_spa,add", attachedSpaCutCf)] : []),
       fromCalc("V_bb,extra", bondBeamOverdigCutCf),
+      ...(overExcavationAllowanceCf > 0
+        ? [
+            inp(
+              "V_overdig",
+              "Over-excavation allowance entered on the job",
+              overExcavationAllowanceCf,
+              "cf",
+            ),
+          ]
+        : []),
     ],
-    compute: ({ V_pool, "V_spa,add": V_spa, "V_bb,extra": V_bondBeam }) =>
-      V_pool! + (V_spa ?? 0) + V_bondBeam!,
+    compute: ({
+      V_pool,
+      "V_spa,add": V_spa,
+      "V_bb,extra": V_bondBeam,
+      V_overdig,
+    }) => V_pool! + (V_spa ?? 0) + V_bondBeam! + (V_overdig ?? 0),
     notes: [
       "Vertical sidewalls assumed. No benching, sloping, or shoring allowance — that is a means-and-methods call, not a takeoff number.",
       "The wider 12 in excavation is isolated to the bond-beam depth; ordinary shell excavation uses the 6 in offset.",
@@ -393,13 +415,25 @@ export function computeExcavation(
       Math.min(hi, params.bondBeamDepthFt) - lo,
     );
     const bondBeamBandCutCf = bondBeamExtraPlanAreaSf * bondBeamBandDepthFt;
+    // An over-excavation allowance has no stated depth, so it is spread over the
+    // layers in proportion to the cut each one already carries.
+    const layerBaseCutCf =
+      bandArea * excavationWidth.value +
+      attachedSpaBandCutCf +
+      bondBeamBandCutCf;
+    const overdigBandCf =
+      overExcavationAllowanceCf > 0 && baseCutCf > 0
+        ? (overExcavationAllowanceCf * layerBaseCutCf) / baseCutCf
+        : 0;
 
     const cutCf = calc({
       id: `exc.layer.${slug(layer.name)}.cut`,
       label: `${layer.name} — cut volume`,
       formula: attachedSpa
-        ? "V = W_exc x INTEGRAL clamp(d(x) - z_top, 0, t_layer) dx + V_spa,band + V_bb,band"
-        : "V = W_exc x INTEGRAL clamp(d(x) - z_top, 0, t_layer) dx + V_bb,band",
+        ? "V = W_exc x INTEGRAL clamp(d(x) - z_top, 0, t_layer) dx + V_spa,band + V_bb,band" +
+          (overExcavationAllowanceCf > 0 ? " + V_overdig,band" : "")
+        : "V = W_exc x INTEGRAL clamp(d(x) - z_top, 0, t_layer) dx + V_bb,band" +
+          (overExcavationAllowanceCf > 0 ? " + V_overdig,band" : ""),
       unit: "cf",
       inputs: [
         fromCalc("W_exc", excavationWidth),
@@ -427,13 +461,24 @@ export function computeExcavation(
           bondBeamBandCutCf,
           "cf",
         ),
+        ...(overExcavationAllowanceCf > 0
+          ? [
+              inp(
+                "V_overdig,band",
+                "Share of the over-excavation allowance in this layer (pro rata to its cut)",
+                overdigBandCf,
+                "cf",
+              ),
+            ]
+          : []),
       ],
       compute: ({
         A_band,
         W_exc,
         "V_spa,band": V_spa,
         "V_bb,band": V_bondBeam,
-      }) => A_band! * W_exc! + (V_spa ?? 0) + V_bondBeam!,
+        "V_overdig,band": V_overdig,
+      }) => A_band! * W_exc! + (V_spa ?? 0) + V_bondBeam! + (V_overdig ?? 0),
       notes: [
         "Integrated analytically over the piecewise-linear cut profile — the sloped transition only reaches this layer over part of its run.",
       ],
@@ -546,9 +591,8 @@ export function computeExcavation(
     ],
   });
 
-  const overExcavationAllowanceCf = params.overExcavationAllowanceCf ?? 0;
   notes.push(
-    "Neat cut: the shell and bond beam are shot against the excavated faces, so no soil is returned and the backfill balance is zero unless an over-excavation allowance is entered on the job.",
+    "Neat cut: the shell and bond beam are shot against the excavated faces, so no soil is returned and the backfill balance is zero unless an over-excavation allowance is entered on the job. An allowance is added to the cut (so to bank and loose volume) and is then refilled, so it is both dug and placed back.",
   );
   const backfillVoidCf = calc({
     id: "exc.backfillVoid",

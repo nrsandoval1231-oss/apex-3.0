@@ -107,8 +107,10 @@ describe("Designer estimate adapter", () => {
   });
 
   it("refuses structural details outside the engine envelope instead of exporting quantities", () => {
+    // No plumbing: this test is about the structural envelope, and the catalogue
+    // pump cannot deliver the design flow of an 80 ft pool.
     const resized = resizePool(
-      { ...STANDARD_MODEL, equipment: undefined },
+      { ...STANDARD_MODEL, equipment: undefined, hydraulics: undefined },
       "deep",
       80,
     );
@@ -257,5 +259,54 @@ describe("quantity model v7 evidence", () => {
     expect(isDeliberateDesignerError(new RangeError("internal bug"))).toBe(
       false,
     );
+  });
+});
+
+describe("estimate assumptions carry the limitations of the takeoff", () => {
+  const draft = (model: Job) =>
+    deriveDesignerEstimateDraft(envelope(model), { id: "r", revision: 1 });
+  const codes = (model: Job) => draft(model).assumptions.map((a) => a.code);
+
+  it("an inset spa says its interior walls and raised floor are not in gunite or steel", () => {
+    const inset = {
+      ...STANDARD_MODEL,
+      equipment: undefined,
+      spa: { ...STANDARD_MODEL.spa!, insetIntoPool: true },
+    };
+    const found = draft(inset).assumptions.find(
+      (a) => a.code === "shell.inset-spa-limitation",
+    );
+    expect(found?.description).toMatch(/interior walls and raised floor/);
+    expect(found?.description).toMatch(/NOT in these quantities/);
+    expect(codes({ ...STANDARD_MODEL, equipment: undefined })).not.toContain(
+      "shell.inset-spa-limitation",
+    );
+  });
+
+  it("steps and benches are stated as formed within the shell", () => {
+    expect(codes({ ...STANDARD_MODEL, equipment: undefined })).toContain(
+      "shell.step-bench-solids",
+    );
+  });
+
+  it("a job with plumbing but no pump curve says turnover was not checked against a pump", () => {
+    const base = { ...STANDARD_MODEL, equipment: undefined };
+    const noCurve = {
+      ...base,
+      hydraulics: {
+        ...base.hydraulics!,
+        pumpModel: undefined,
+        pumpCurve: undefined,
+      },
+    };
+    const found = draft(noCurve).assumptions.find(
+      (a) => a.code === "hydraulics.no-pump-curve",
+    );
+    expect(found?.description).toMatch(/No pump curve is entered/);
+    expect(found?.description).toMatch(
+      /turnover has not been checked against any pump/,
+    );
+    // With a catalogue pump the operating point exists, so the statement is absent.
+    expect(codes(base)).not.toContain("hydraulics.no-pump-curve");
   });
 });

@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
-import { exportDesignerQuantityPayload } from "../../../packages/designer-engine/src/approvedTakeoff";
+import {
+  designerAssumptions,
+  exportDesignerQuantityPayload,
+} from "../../../packages/designer-engine/src/approvedTakeoff";
 import { runTakeoff } from "../../../packages/designer-engine/src/index";
 import type { Job } from "../../../packages/designer-engine/src/types";
 import { parseJob } from "../../../packages/designer-engine/src/jobFile";
@@ -96,7 +99,8 @@ export function deriveDesignerEstimateDraft(
       `Saved Designer job cannot be safely recomputed: ${parsed.warnings.join(" ")}`,
     );
   const jobModel: Job = parsed.job;
-  const payload = exportDesignerQuantityPayload(runTakeoff(jobModel));
+  const takeoff = runTakeoff(jobModel);
+  const payload = exportDesignerQuantityPayload(takeoff);
   // The quantities are hashed exactly as they are stored (basis included), so the
   // stored column re-hashes to the stored digest.
   const quantities = payload.quantities.map((quantity) => ({
@@ -114,17 +118,20 @@ export function deriveDesignerEstimateDraft(
     quantityPayloadSha256: canonicalSha256(quantities),
     calcLedgerSha256: canonicalSha256(payload.calcLedger),
     quantities,
-    assumptions: payload.quantities
-      .filter((quantity) => constructionAssumptionCodes.has(quantity.code))
-      .map((quantity) => ({
-        code: quantity.code,
-        description:
-          quantity.code === "utilities.bonding-conductor-length"
-            ? "Includes fixed 24 lf perimeter-offset and 100 lf equipment/component jumper allowances; verify the actual bonding layout before use."
-            : quantity.code === "plumbing.developed-run-length"
-              ? "Run lengths are layout lengths entered on the job (a starting template carries placeholder runs); measure the actual plumbing routes before using this footage."
-              : `Planning quantity ${quantity.code} depends on construction, waste, structural detail, or ordering assumptions in its calculation ledger; review those inputs before use.`,
-      })),
+    assumptions: [
+      ...payload.quantities
+        .filter((quantity) => constructionAssumptionCodes.has(quantity.code))
+        .map((quantity) => ({
+          code: quantity.code,
+          description:
+            quantity.code === "utilities.bonding-conductor-length"
+              ? "Includes fixed 24 lf perimeter-offset and 100 lf equipment/component jumper allowances; verify the actual bonding layout before use."
+              : quantity.code === "plumbing.developed-run-length"
+                ? "Run lengths are layout lengths entered on the job (a starting template carries placeholder runs); measure the actual plumbing routes before using this footage."
+                : `Planning quantity ${quantity.code} depends on construction, waste, structural detail, or ordering assumptions in its calculation ledger; review those inputs before use.`,
+        })),
+      ...designerAssumptions(takeoff),
+    ],
     calcLedger: payload.calcLedger,
   };
 }
