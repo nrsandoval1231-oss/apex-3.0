@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useOperations } from "./operations-provider";
 import { readJsonBody } from "../lib/read-json";
@@ -137,6 +138,22 @@ export function DesignStudio() {
               >
                 Create another design
               </button>
+            )}
+            {chosen && (
+              <Link
+                className="design-link"
+                href={`/design-studio/${chosen.designId}/editor`}
+              >
+                Open in the Designer
+              </Link>
+            )}
+            {!chosen && form.opportunityId && (
+              <Link
+                className="design-link"
+                href={`/design-studio/editor?opportunityId=${encodeURIComponent(form.opportunityId)}`}
+              >
+                Model this pool in the Designer
+              </Link>
             )}
             <label>
               Design title

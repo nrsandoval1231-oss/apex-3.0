@@ -340,3 +340,16 @@ describe("turning the section with the plan", () => {
     }
   });
 });
+
+describe("job names cannot break out of the drawing's attributes", () => {
+  it("quotes and angle brackets in the name are escaped in the section's aria-label", () => {
+    const name = 'x" onload="alert(1)"><script>';
+    const { svg } = renderSectionView({ ...STANDARD_MODEL, name });
+    const label = /aria-label="([^"]*)"/.exec(svg)?.[1] ?? "";
+    expect(label).toContain(
+      "&quot; onload=&quot;alert(1)&quot;&gt;&lt;script&gt;",
+    );
+    expect(svg).not.toContain("<script>");
+    expect(svg).not.toMatch(/\sonload="/);
+  });
+});
