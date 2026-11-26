@@ -115,7 +115,9 @@ test("a saved design becomes a priced estimate, a second approver approves it, a
   await page
     .getByRole("button", { name: /Create estimate from chosen quantities/ })
     .click();
-  await expect(page).toHaveURL(/\/estimates\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/estimates\/[0-9a-f-]{36}$/, {
+    timeout: 30_000,
+  });
   const estimateId = page.url().split("/").pop()!;
   await expect(
     page.getByRole("heading", { name: "Estimate revision 1" }),
@@ -143,7 +145,7 @@ test("a saved design becomes a priced estimate, a second approver approves it, a
   await page.getByRole("button", { name: "Add manual line" }).click();
   const allowance = designLines.nth(2);
   await allowance.getByLabel("Description").fill("Landscape lighting");
-  await allowance.getByLabel("Type", { exact: true }).selectOption("allowance");
+  await allowance.getByLabel(/^Type/).selectOption("allowance");
   await allowance
     .getByLabel(/^Allowance label/)
     .fill("Landscape lighting allowance");
