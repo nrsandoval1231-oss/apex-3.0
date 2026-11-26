@@ -5,6 +5,7 @@ import {
   timestamp,
   integer,
   jsonb,
+  boolean,
   unique,
   foreignKey,
   index,
@@ -12,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { customers, leads, memberships, tenants } from "./schema";
+import { estimates } from "./schema-estimates";
 
 /** Operational identity only. Resolved commercial evidence belongs to immutable versions. */
 export const proposals = pgTable(
@@ -69,6 +71,13 @@ export const proposalVersions = pgTable(
       .$type<Record<string, unknown>>(),
     contentHash: text("content_hash").notNull(),
     readiness: text("readiness").notNull(),
+    /** The approved estimate (and its pinned digest) this version prices; null for manual pricing. */
+    estimateId: uuid("estimate_id"),
+    estimateDigest: text("estimate_digest"),
+    /** True only when the frozen snapshot carries both financial and pricing sources. */
+    priced: boolean("priced").generatedAlwaysAs(
+      sql`(snapshot #>> '{source,financial,status}') = 'available' and (snapshot #>> '{source,pricing,status}') = 'available'`,
+    ),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -86,6 +95,15 @@ export const proposalVersions = pgTable(
       columns: [t.tenantId, t.createdBy],
       foreignColumns: [memberships.tenantId, memberships.userId],
     }),
+    foreignKey({
+      name: "proposal_versions_estimate_fk",
+      columns: [t.tenantId, t.estimateId, t.estimateDigest],
+      foreignColumns: [estimates.tenantId, estimates.id, estimates.digest],
+    }),
+    check(
+      "proposal_version_estimate_pair",
+      sql`(${t.estimateId} is null) = (${t.estimateDigest} is null)`,
+    ),
     index("proposal_versions_history").on(t.tenantId, t.proposalId, t.version),
     check("proposal_version_positive", sql`${t.version} > 0`),
     check(

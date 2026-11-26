@@ -12,7 +12,13 @@ import {
   type ProposalMaterial,
   type ProposalScope,
 } from "../../../../packages/domain/src/proposal";
+import {
+  EstimateInputError,
+  proposalSourcesFromEstimate,
+  type EstimateProposalSources,
+} from "../../../../packages/domain/src/estimate";
 import { PROPOSAL_ASSETS } from "../proposal-assets";
+import { currentDesignRevisionIdFor, loadApprovedEstimate } from "./estimates";
 import { OperationError, type Context } from "./operations";
 import type { Database } from "./db";
 import { proposalGeometryFromJobFile } from "../designer-estimate";
@@ -24,6 +30,8 @@ export const proposalGenerationInput = z
     opportunityId: z.string().uuid(),
     designRevisionId: z.string().uuid().optional(),
     estimateRevisionId: z.string().uuid().optional(),
+    /** An approved, priced estimate (core `estimates` row) that supplies pricing and takeoff. */
+    estimateId: z.string().uuid().optional(),
     proposalId: z.string().uuid().optional(),
     idempotencyKey: z.string().uuid(),
     requestedType: z.enum(["preliminary", "contract-ready"]),
@@ -55,8 +63,13 @@ const unavailable = <T>(reason: string): SourceState<T> => ({
 export async function resolveProposalSources(
   db: Database,
   context: Context,
-  input: ProposalGenerationInput,
-): Promise<{ snapshot: ProposalSnapshot; customerId: string | null }> {
+  request: ProposalGenerationInput,
+): Promise<{
+  snapshot: ProposalSnapshot;
+  customerId: string | null;
+  estimate: { id: string; digest: string } | null;
+}> {
+  let input = request;
   const [lead] = await db
     .select()
     .from(s.leads)
@@ -84,6 +97,72 @@ export async function resolveProposalSources(
       "Link a verified customer identity before contract-ready generation",
     );
   const manual = input.manual;
+  // An approved estimate supplies financial, pricing and takeoff itself. It cannot be mixed
+  // with pasted copies of those sources, so one pinned digest explains every price.
+  let fromEstimate: {
+    id: string;
+    revision: number;
+    digest: string;
+    sources: EstimateProposalSources;
+  } | null = null;
+  if (input.estimateId) {
+    if (
+      manual?.financial !== undefined ||
+      manual?.pricing !== undefined ||
+      manual?.takeoff !== undefined ||
+      (manual?.scope as { allowances?: unknown[] } | undefined)?.allowances
+        ?.length
+    )
+      throw new OperationError(
+        409,
+        "An approved estimate supplies pricing, takeoff and allowances; remove the pasted copies",
+      );
+    const { row, approved } = await loadApprovedEstimate(
+      db,
+      context,
+      input.estimateId,
+      input.opportunityId,
+    );
+    if (row.designRevisionId) {
+      if (
+        input.designRevisionId &&
+        input.designRevisionId !== row.designRevisionId
+      )
+        throw new OperationError(
+          409,
+          "The selected design revision is not the one this estimate prices",
+        );
+      input = {
+        ...input,
+        designRevisionId: row.designRevisionId,
+        estimateRevisionId:
+          input.estimateRevisionId ?? row.designerEstimateId ?? undefined,
+      };
+    }
+    try {
+      fromEstimate = {
+        id: row.id,
+        revision: row.revision,
+        digest: approved.digest,
+        sources: await proposalSourcesFromEstimate(approved, {
+          asOf: new Date().toISOString(),
+          ...(row.designId
+            ? {
+                currentDesignRevisionId: await currentDesignRevisionIdFor(
+                  db,
+                  context.tenantId,
+                  row,
+                ),
+              }
+            : {}),
+        }),
+      };
+    } catch (error) {
+      if (error instanceof EstimateInputError)
+        throw new OperationError(422, error.message);
+      throw error;
+    }
+  }
   const sourced = <T>(name: string, value: T): SourceState<T> => ({
     status: "available",
     value,
@@ -259,6 +338,17 @@ export async function resolveProposalSources(
   }
   if (manual?.design !== undefined)
     design = sourced("design", manual.design as ProposalDesign);
+  const estimateSource = <T>(name: string, value: T): SourceState<T> => ({
+    status: "available",
+    value,
+    verified: true,
+    reference: {
+      module: "apex-estimate",
+      recordId: fromEstimate!.id,
+      revision: String(fromEstimate!.revision),
+      provenance: `Approved estimate revision ${fromEstimate!.revision} (${name}), digest ${fromEstimate!.digest}`,
+    },
+  });
   const snapshot: ProposalSnapshot = {
     schemaVersion: 1,
     createdAt: new Date().toISOString(),
@@ -271,8 +361,12 @@ export async function resolveProposalSources(
       title: lead.serviceInterest || "Pool & outdoor living proposal",
     },
     design,
-    takeoff:
-      manual?.takeoff !== undefined
+    takeoff: fromEstimate?.sources.takeoff
+      ? estimateSource(
+          "takeoff",
+          fromEstimate.sources.takeoff as unknown as Record<string, unknown>,
+        )
+      : manual?.takeoff !== undefined
         ? sourced("takeoff", manual.takeoff as Record<string, unknown>)
         : unavailable(
             "Validated construction takeoff integration is unavailable; provide verified quantity evidence.",
@@ -289,25 +383,46 @@ export async function resolveProposalSources(
         : unavailable(
             "Material Atelier selections are unavailable; confirm genuine products and provenance.",
           ),
-    pricing:
-      manual?.pricing !== undefined
+    pricing: fromEstimate
+      ? estimateSource(
+          "pricing",
+          fromEstimate.sources.pricing as unknown as Record<string, unknown>,
+        )
+      : manual?.pricing !== undefined
         ? sourced("pricing", manual.pricing as Record<string, unknown>)
         : unavailable(
             "Effective-dated supplier pricing is unavailable; provide verified quote records.",
           ),
-    financial:
-      manual?.financial !== undefined
+    financial: fromEstimate
+      ? estimateSource("financial", fromEstimate.sources.financial)
+      : manual?.financial !== undefined
         ? sourced("financial", manual.financial as ProposalFinancialInput)
         : unavailable(
             "Provide verified direct costs, separate allowances, currency and project-specific contractual fee terms.",
           ),
-    scope: (manual?.scope as ProposalScope) ?? {
-      inclusions: [],
-      exclusions: [],
-      allowances: [],
-    },
+    scope: fromEstimate
+      ? {
+          inclusions:
+            (manual?.scope as ProposalScope | undefined)?.inclusions ?? [],
+          exclusions: [
+            ...((manual?.scope as ProposalScope | undefined)?.exclusions ?? []),
+            ...fromEstimate.sources.exclusions,
+          ],
+          allowances: [...fromEstimate.sources.allowances],
+        }
+      : ((manual?.scope as ProposalScope) ?? {
+          inclusions: [],
+          exclusions: [],
+          allowances: [],
+        }),
     assets: PROPOSAL_ASSETS,
     expiresAt: manual?.expiresAt ?? null,
   };
-  return { snapshot, customerId: customer?.id ?? null };
+  return {
+    snapshot,
+    customerId: customer?.id ?? null,
+    estimate: fromEstimate
+      ? { id: fromEstimate.id, digest: fromEstimate.digest }
+      : null,
+  };
 }

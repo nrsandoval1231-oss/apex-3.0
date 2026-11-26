@@ -33,6 +33,7 @@ const moreModules: Record<string, string> = {
   "/proposal-studio": "Proposal Studio",
   "/design-studio": "Design Studio",
   "/contracts": "Contracts",
+  "/estimates": "Estimates",
 };
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

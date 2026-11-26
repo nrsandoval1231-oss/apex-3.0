@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { EstimateList } from "./estimate-list";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
 import {
@@ -1042,6 +1043,11 @@ export function OpportunityDetail({ id }: { id: string }) {
           />
         </section>
         <div>
+          <section className="panel crm-section">
+            <h2>Estimates</h2>
+            <p>Priced scope, approved revisions and their proposals.</p>
+            <EstimateList opportunityId={lead.id} compact />
+          </section>
           <section className="panel crm-section">
             <h2>Activity & notes</h2>
             <p>A permanent record of conversations and changes.</p>
