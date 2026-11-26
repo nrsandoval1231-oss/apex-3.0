@@ -21,7 +21,8 @@ import {
 } from "./contracts";
 import { memoryArtifactStorage } from "./artifact-storage";
 import { setArtifactStorageForTests } from "./artifact-storage-runtime";
-import type { Context } from "./operations";
+import { mutate, type Context } from "./operations";
+import { mutateLead } from "./crm";
 import { verifiedManual } from "../../tests/proposal-fixtures";
 
 /** Messages of a rejected statement, including drizzle's wrapped driver error, or null when it succeeded. */
@@ -1461,6 +1462,215 @@ describe.skipIf(!process.env.DATABASE_URL)(
         await expect(
           createChangeOrder(db, manager, jobId, proposal()),
         ).rejects.toMatchObject({ status: 409 });
+      });
+    });
+    describe("repairs from the independent audit", () => {
+      let done: Awaited<ReturnType<typeof accept>>;
+      let target: Approved;
+      beforeAll(async () => {
+        target = await approvedProposal();
+        done = await accept(target);
+      });
+      const credit = (jobId: string, amount: number) =>
+        createChangeOrder(db, manager, jobId, {
+          title: "Credit",
+          description: "A documented credit",
+          priceDeltaMinor: amount,
+          sourceReference: "Signed credit memo",
+          idempotencyKey: crypto.randomUUID(),
+        });
+
+      it("refuses to approve a credit that would take the contract value below zero, and still renders a pre-existing bad state", async () => {
+        const job = done.job!;
+        const tooBig = await credit(job.id, -(143000 + 1));
+        await expect(
+          decideChangeOrder(db, admin, job.id, tooBig.id, {
+            decision: "approve",
+          }),
+        ).rejects.toMatchObject({
+          status: 422,
+          message: expect.stringMatching(/below zero/),
+        });
+        const [stillDraft] = await db
+          .select()
+          .from(c.changeOrders)
+          .where(eq(c.changeOrders.id, tooBig.id));
+        expect(stillDraft.status).toBe("draft");
+        // A credit equal to the value is allowed (zero); cumulative credits are checked together.
+        const exact = await credit(job.id, -143000);
+        await expect(
+          decideChangeOrder(db, admin, job.id, exact.id, {
+            decision: "approve",
+          }),
+        ).resolves.toMatchObject({ status: "approved" });
+        const another = await credit(job.id, -1);
+        await expect(
+          decideChangeOrder(db, admin, job.id, another.id, {
+            decision: "approve",
+          }),
+        ).rejects.toMatchObject({ status: 422 });
+        expect(
+          (await getContract(db, manager, done.contract.id)).contract,
+        ).toMatchObject({ adjustedTotalMinor: 0, adjustedTotalFlag: null });
+
+        // A state that predates the check (an approved credit larger than the value) never breaks reads.
+        await db.transaction(async (tx) => {
+          await tx.execute(sql`set local session_replication_role = replica`);
+          await tx.insert(c.changeOrders).values({
+            id: crypto.randomUUID(),
+            tenantId,
+            jobId: job.id,
+            sequence: 99,
+            title: "Legacy oversize credit",
+            description: "Inserted by SQL",
+            priceDeltaMinor: -9000000,
+            currency: "USD",
+            sourceReference: "Fixture",
+            status: "approved",
+            createdBy: managerId,
+            decidedBy: adminId,
+            decidedAt: new Date(),
+            idempotencyKey: crypto.randomUUID(),
+            requestHash: "a".repeat(64),
+          });
+        });
+        const detail = await getContract(db, manager, done.contract.id);
+        expect(detail.contract).toMatchObject({
+          adjustedTotalMinor: null,
+          adjustedTotalFlag: "out-of-range",
+          totalMinor: 143000,
+        });
+        for (const lookup of [
+          { proposalId: target.proposalId },
+          { projectId: done.project!.id },
+          { opportunityId: target.opportunityId },
+        ])
+          expect(
+            (await findContract(db, manager, lookup)).contract?.contract
+              .adjustedTotalFlag,
+          ).toBe("out-of-range");
+        const replay = await accept(target);
+        expect(replay.replayed).toBe(true);
+        expect(replay.contract.adjustedTotalFlag).toBe("out-of-range");
+      });
+
+      it("keeps the recorded readiness label immutable", async () => {
+        await rejects(
+          db.execute(
+            sql`update contracts set proposal_readiness = 'preliminary', lock_version = lock_version + 1 where id = ${done.contract.id}`,
+          ),
+          /immutable/i,
+        );
+      });
+
+      it("keeps a contract project's customer, and does not cancel it while its job is live", async () => {
+        const [stranger] = await db
+          .insert(s.customers)
+          .values({
+            id: crypto.randomUUID(),
+            tenantId,
+            name: "Another homeowner",
+          })
+          .returning();
+        const projectId = done.project!.id;
+        await expect(
+          mutate(
+            db,
+            manager,
+            "projects",
+            { customerId: stranger.id },
+            projectId,
+          ),
+        ).rejects.toMatchObject({ status: 409 });
+        await expect(
+          mutate(db, manager, "projects", { status: "cancelled" }, projectId),
+        ).rejects.toMatchObject({
+          status: 409,
+          message: expect.stringMatching(/Cancel the job first/),
+        });
+        // Ordinary edits still work.
+        await expect(
+          mutate(
+            db,
+            manager,
+            "projects",
+            { address: "12 Test Lane" },
+            projectId,
+          ),
+        ).resolves.toMatchObject({ id: projectId });
+        // The database refuses the same for every writer.
+        await rejects(
+          db.execute(
+            sql`update projects set customer_id = ${stranger.id} where id = ${projectId}`,
+          ),
+          /customer of a project created from a contract/,
+        );
+        await rejects(
+          db.execute(
+            sql`update projects set status = 'cancelled' where id = ${projectId}`,
+          ),
+          /cancel the job instead/,
+        );
+        // Through the job: cancel it, then the project may be cancelled.
+        const job = (await getContract(db, manager, done.contract.id)).job!;
+        await transitionJob(db, manager, job.id, {
+          to: "cancelled",
+          expectedLockVersion: (
+            await db.select().from(c.jobs).where(eq(c.jobs.id, job.id))
+          )[0].lockVersion,
+        });
+        await expect(
+          mutate(db, manager, "projects", { status: "cancelled" }, projectId),
+        ).resolves.toMatchObject({ id: projectId });
+      });
+
+      it("keeps a contracted opportunity won with its customer", async () => {
+        const second = await accept(await approvedProposal());
+        const [lead] = await db
+          .select()
+          .from(s.leads)
+          .where(eq(s.leads.id, second.opportunity!.id));
+        expect(lead.stage).toBe("won");
+        const [stranger] = await db
+          .insert(s.customers)
+          .values({ id: crypto.randomUUID(), tenantId, name: "Moved customer" })
+          .returning();
+        await expect(
+          mutateLead(
+            db,
+            manager,
+            { version: lead.version, stage: "lost" },
+            lead.id,
+          ),
+        ).rejects.toMatchObject({ status: 409 });
+        await expect(
+          mutateLead(
+            db,
+            manager,
+            { version: lead.version, customerId: stranger.id },
+            lead.id,
+          ),
+        ).rejects.toMatchObject({ status: 409 });
+        await expect(
+          mutateLead(
+            db,
+            manager,
+            { version: lead.version, nextFollowUp: "2030-01-02" },
+            lead.id,
+          ),
+        ).resolves.toMatchObject({ id: lead.id });
+        await rejects(
+          db.execute(
+            sql`update leads set stage = 'lost' where id = ${lead.id}`,
+          ),
+          /live contract/,
+        );
+        await rejects(
+          db.execute(
+            sql`update leads set customer_id = ${stranger.id} where id = ${lead.id}`,
+          ),
+          /live contract/,
+        );
       });
     });
   },

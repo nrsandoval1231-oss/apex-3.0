@@ -113,8 +113,10 @@ export function ContractOrigin({ lookup }: { lookup: Lookup }) {
           <dt>Contract value</dt>
           <dd>
             {money(contract.totalMinor, contract.currency)}
-            {contract.adjustedTotalMinor !== contract.totalMinor &&
-              ` (${money(contract.adjustedTotalMinor, contract.currency)} with approved change orders)`}
+            {contract.adjustedTotalMinor === null
+              ? " (approved change orders put the value out of range; review them)"
+              : contract.adjustedTotalMinor !== contract.totalMinor &&
+                ` (${money(contract.adjustedTotalMinor, contract.currency)} with approved change orders)`}
           </dd>
         </div>
         <div>
@@ -708,7 +710,11 @@ export function ContractView({ id }: { id: string }) {
           </div>
           <div>
             <dt>With approved change orders</dt>
-            <dd>{money(contract.adjustedTotalMinor, contract.currency)}</dd>
+            <dd>
+              {contract.adjustedTotalMinor === null
+                ? "Out of range: approved change orders need review"
+                : money(contract.adjustedTotalMinor, contract.currency)}
+            </dd>
           </div>
           <div>
             <dt>Job</dt>

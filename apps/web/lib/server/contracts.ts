@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import * as s from "../../../../packages/database/src/schema";
 import * as p from "../../../../packages/database/src/schema-proposals";
@@ -13,7 +13,7 @@ import {
   ACCEPTANCE_METHODS,
   SIGNER_ROLES,
   ContractRuleError,
-  adjustedContractTotalMinor,
+  tryAdjustedContractTotalMinor,
   assertChangeOrderTransition,
   assertJobTransition,
   changeOrderApprovalDuties,
@@ -589,6 +589,7 @@ export async function loadContractDetail(
   const approved = changeOrders
     .filter((co) => co.row.status === "approved")
     .map((co) => co.row.priceDeltaMinor);
+  const adjusted = tryAdjustedContractTotalMinor(contract.totalMinor, approved);
   return {
     contract: {
       id: contract.id,
@@ -597,10 +598,10 @@ export async function loadContractDetail(
       readiness: contract.proposalReadiness,
       currency: contract.currency,
       totalMinor: contract.totalMinor,
-      adjustedTotalMinor: adjustedContractTotalMinor(
-        contract.totalMinor,
-        approved,
-      ),
+      // Null when approved change orders put the value out of range (data from before the
+      // approval-time check): reported, never thrown, so the contract can still be opened.
+      adjustedTotalMinor: adjusted.ok ? adjusted.totalMinor : null,
+      adjustedTotalFlag: adjusted.ok ? null : ("out-of-range" as const),
       lockVersion: contract.lockVersion,
       createdAt: contract.createdAt.toISOString(),
     },
@@ -914,6 +915,37 @@ export async function decideChangeOrder(
         409,
         "A change order cannot be decided for a completed or cancelled job",
       );
+    if (target === "approved") {
+      // Under the job row lock: the contract value including this order must stay in range.
+      const [contract] = await tx
+        .select({ totalMinor: c.contracts.totalMinor })
+        .from(c.contracts)
+        .where(
+          and(
+            eq(c.contracts.tenantId, context.tenantId),
+            eq(c.contracts.id, job.contractId),
+          ),
+        );
+      const approvedOrders = await tx
+        .select({ delta: c.changeOrders.priceDeltaMinor })
+        .from(c.changeOrders)
+        .where(
+          and(
+            eq(c.changeOrders.tenantId, context.tenantId),
+            eq(c.changeOrders.jobId, jobId),
+            eq(c.changeOrders.status, "approved"),
+          ),
+        );
+      const result = tryAdjustedContractTotalMinor(contract.totalMinor, [
+        ...approvedOrders.map((row) => row.delta),
+        order.priceDeltaMinor,
+      ]);
+      if (!result.ok)
+        throw new OperationError(
+          422,
+          "Approving this change order would take the contract value below zero or out of the supported range. Reject it or propose a corrected one.",
+        );
+    }
     await tx
       .update(c.changeOrders)
       .set({
@@ -1016,6 +1048,86 @@ export async function transitionJob(
       replayed: false,
     };
   });
+}
+
+/**
+ * Core modules call this before editing a project (dynamic import: contracts.ts imports operations.ts).
+ * A project created from a contract keeps its customer and property, and is not cancelled while its
+ * job is live; those changes go through the job's own transitions. The database enforces the same.
+ */
+export async function assertContractProjectEditable(
+  tx: Pick<Database, "select">,
+  tenantId: string,
+  projectId: string,
+  existing: {
+    customerId: string | null;
+    status: string;
+    propertyId?: string | null;
+  },
+  next: {
+    customerId?: string | null;
+    status?: string;
+    propertyId?: string | null;
+  },
+) {
+  const [job] = await tx
+    .select({ status: c.jobs.status, jobNumber: c.jobs.jobNumber })
+    .from(c.jobs)
+    .where(and(eq(c.jobs.tenantId, tenantId), eq(c.jobs.projectId, projectId)));
+  if (!job) return;
+  if (next.customerId !== undefined && next.customerId !== existing.customerId)
+    throw new OperationError(
+      409,
+      `This project was created from contract job ${job.jobNumber}; its customer cannot be changed.`,
+    );
+  if (
+    existing.propertyId &&
+    next.propertyId !== undefined &&
+    next.propertyId !== existing.propertyId
+  )
+    throw new OperationError(
+      409,
+      `This project was created from contract job ${job.jobNumber}; its property cannot be changed.`,
+    );
+  if (
+    next.status === "cancelled" &&
+    existing.status !== "cancelled" &&
+    ["contracted", "in-progress", "on-hold"].includes(job.status)
+  )
+    throw new OperationError(
+      409,
+      `Job ${job.jobNumber} is ${job.status.replaceAll("-", " ")}. Cancel the job first; the project follows its job.`,
+    );
+}
+
+/** An opportunity with a live contract cannot be marked lost or moved to another customer. */
+export async function assertContractOpportunityEditable(
+  tx: Pick<Database, "select">,
+  tenantId: string,
+  leadId: string,
+  existing: { stage: string; customerId: string | null },
+  next: { stage: string; customerId: string | null },
+) {
+  if (
+    !(next.stage === "lost" && existing.stage !== "lost") &&
+    next.customerId === existing.customerId
+  )
+    return;
+  const [live] = await tx
+    .select({ contractNumber: c.contracts.contractNumber })
+    .from(c.contracts)
+    .where(
+      and(
+        eq(c.contracts.tenantId, tenantId),
+        eq(c.contracts.opportunityId, leadId),
+        inArray(c.contracts.status, ["executed", "completed"]),
+      ),
+    );
+  if (live)
+    throw new OperationError(
+      409,
+      `Contract ${live.contractNumber} is recorded for this opportunity, so it cannot be marked lost or moved to another customer.`,
+    );
 }
 
 const privateHeaders = {
