@@ -68,7 +68,11 @@ describe.skipIf(!enabled)(
     });
     afterAll(async () => {
       if (!db) return;
-      await db.delete(s.activity).where(eq(s.activity.tenantId, tenantId));
+      // Activity is immutable audit evidence; disposable test data is removed with triggers off.
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`set local session_replication_role = replica`);
+        await tx.delete(s.activity).where(eq(s.activity.tenantId, tenantId));
+      });
       await db.delete(s.tasks).where(eq(s.tasks.tenantId, tenantId));
       await db.delete(s.milestones).where(eq(s.milestones.tenantId, tenantId));
       await db.delete(s.projects).where(eq(s.projects.tenantId, tenantId));

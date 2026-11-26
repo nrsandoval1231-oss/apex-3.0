@@ -181,7 +181,7 @@ export const projects = pgTable(
     }),
     check(
       "project_status",
-      sql`${t.status} in ('planned','active','on_hold','complete','cancelled')`,
+      sql`${t.status} in ('planned','active','on_hold','complete','cancelled','closed')`,
     ),
     check(
       "project_planned_dates",
@@ -204,6 +204,16 @@ export const milestones = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
     status: text("status").notNull().default("planned"),
     ownerId: text("owner_id"),
+    // Construction execution (migration 0013). `version` counts completion and
+    // reopen transitions only; it is how a stale view of a milestone is refused.
+    // phase_id references construction_phases through a composite foreign key
+    // that lives in the hand-written block of that migration (the phase table
+    // is in schema-construction.ts, which imports this file).
+    version: integer("version").notNull().default(1),
+    phaseId: uuid("phase_id"),
+    sequence: integer("sequence"),
+    templateKey: text("template_key"),
+    completedBy: text("completed_by"),
   },
   (t) => [
     unique().on(t.tenantId, t.projectId, t.id),
@@ -215,10 +225,19 @@ export const milestones = pgTable(
       columns: [t.tenantId, t.ownerId],
       foreignColumns: [memberships.tenantId, memberships.userId],
     }),
+    foreignKey({
+      columns: [t.tenantId, t.completedBy],
+      foreignColumns: [memberships.tenantId, memberships.userId],
+    }),
     check("milestone_status", sql`${t.status} in ('planned','complete')`),
     check(
       "milestone_completion",
       sql`(${t.status} = 'complete') = (${t.completedAt} is not null)`,
+    ),
+    check("milestone_version_positive", sql`${t.version} > 0`),
+    check(
+      "milestone_completed_by",
+      sql`${t.completedBy} is null or ${t.status} = 'complete'`,
     ),
     index("milestone_deadline").on(t.tenantId, t.plannedDate),
   ],
