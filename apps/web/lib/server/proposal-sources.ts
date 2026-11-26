@@ -2,6 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import * as s from "../../../../packages/database/src/schema";
 import * as d from "../../../../packages/database/src/schema-design";
+import * as e from "../../../../packages/database/src/schema-designer-estimates";
 import {
   isProposalDate,
   type ProposalSnapshot,
@@ -14,11 +15,15 @@ import {
 import { PROPOSAL_ASSETS } from "../proposal-assets";
 import { OperationError, type Context } from "./operations";
 import type { Database } from "./db";
+import { proposalGeometryFromJobFile } from "../designer-estimate";
+import type { GeometryEnvelope } from "../design";
+import { QUANTITY_MODEL_VERSION } from "../../../../packages/designer-engine/src/approvedTakeoff";
 
 export const proposalGenerationInput = z
   .object({
     opportunityId: z.string().uuid(),
     designRevisionId: z.string().uuid().optional(),
+    estimateRevisionId: z.string().uuid().optional(),
     proposalId: z.string().uuid().optional(),
     idempotencyKey: z.string().uuid(),
     requestedType: z.enum(["preliminary", "contract-ready"]),
@@ -98,7 +103,7 @@ export async function resolveProposalSources(
   let design: SourceState<ProposalDesign> = unavailable(
     "Select or create a sourced design revision; measured geometry is unavailable.",
   );
-  // to_jsonb permits a stable optional precision_plan adapter before or after Design Studio PR29, without importing its schema or migration.
+  // Keep the optional geometry envelope compatible with existing rows and schema migrations.
   const revisions = await db
     .select({
       row: sql<Record<string, unknown>>`to_jsonb(${d.designRevisions})`,
@@ -130,6 +135,62 @@ export async function resolveProposalSources(
       404,
       "Design revision not found for this opportunity",
     );
+  let selectedEstimate: Record<string, unknown> | null = null;
+  let selectedEstimateStale = false;
+  if (input.estimateRevisionId) {
+    if (!input.designRevisionId)
+      throw new OperationError(
+        400,
+        "Select the exact design revision with the estimate revision",
+      );
+    if (manual?.design !== undefined || manual?.takeoff !== undefined)
+      throw new OperationError(
+        409,
+        "An explicitly selected Designer estimate cannot be replaced by manual design or takeoff evidence",
+      );
+    const [estimate] = await db
+      .select({
+        row: sql<Record<string, unknown>>`to_jsonb(${e.designerEstimates})`,
+      })
+      .from(e.designerEstimates)
+      .where(
+        and(
+          eq(e.designerEstimates.tenantId, context.tenantId),
+          eq(e.designerEstimates.id, input.estimateRevisionId),
+          eq(e.designerEstimates.designRevisionId, input.designRevisionId),
+          eq(e.designerEstimates.opportunityId, input.opportunityId),
+        ),
+      );
+    if (!estimate)
+      throw new OperationError(
+        404,
+        "Unpriced estimate revision not found for the selected design revision",
+      );
+    selectedEstimate = estimate.row;
+    if (selectedEstimate.status !== "unapproved")
+      throw new OperationError(
+        422,
+        "Selected Designer estimate is not an unapproved draft",
+      );
+    if (selectedEstimate.quantity_model_version !== QUANTITY_MODEL_VERSION)
+      throw new OperationError(
+        422,
+        "Save a new design revision using current quantity model before creating a proposal from this estimate",
+      );
+    const [currentDesign] = await db
+      .select({ version: d.designs.version })
+      .from(d.designs)
+      .where(
+        and(
+          eq(d.designs.tenantId, context.tenantId),
+          eq(d.designs.id, String(selectedEstimate.design_id)),
+        ),
+      );
+    selectedEstimateStale = Boolean(
+      currentDesign &&
+      Number(selectedEstimate.design_revision) !== currentDesign.version,
+    );
+  }
   if (revisions.length) {
     const r = revisions[0].row;
     design = {
@@ -148,7 +209,51 @@ export async function resolveProposalSources(
         description: String(r.description),
         sourceReference: String(r.source_reference),
         measurementsVerified: false,
-        geometry: (r.precision_plan as Record<string, unknown> | null) ?? null,
+        geometry: (() => {
+          const rawEnvelope =
+            (r.geometry_envelope as GeometryEnvelope | null) ?? null;
+          if (!rawEnvelope) return null;
+          try {
+            return proposalGeometryFromJobFile(
+              rawEnvelope.jobFile,
+            ) as unknown as Record<string, unknown>;
+          } catch {
+            // Keep invalid saved geometry unavailable; never turn it into quantities.
+            return null;
+          }
+        })(),
+        ...(selectedEstimate
+          ? {
+              designerSource: {
+                envelope: selectedEstimate.source_envelope as GeometryEnvelope,
+                estimateRevision: {
+                  id: String(selectedEstimate.id),
+                  revision: String(selectedEstimate.revision),
+                  status: "unapproved" as const,
+                  stale: selectedEstimateStale,
+                },
+                estimateDraft: {
+                  status: "unapproved",
+                  designRevision: {
+                    id: String(selectedEstimate.design_revision_id),
+                    revision: String(selectedEstimate.design_revision),
+                  },
+                  engineVersion: String(selectedEstimate.engine_version),
+                  quantityModelVersion: String(
+                    selectedEstimate.quantity_model_version,
+                  ),
+                  jobInputSha256: String(selectedEstimate.job_input_sha256),
+                  quantityPayloadSha256: String(
+                    selectedEstimate.quantity_payload_sha256,
+                  ),
+                  calcLedgerSha256: String(selectedEstimate.calc_ledger_sha256),
+                  quantities: selectedEstimate.quantities,
+                  calcLedger: selectedEstimate.calc_ledger,
+                  assumptions: selectedEstimate.assumptions,
+                },
+              },
+            }
+          : {}),
       },
     };
   }

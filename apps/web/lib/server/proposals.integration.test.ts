@@ -5,8 +5,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import * as s from "../../../../packages/database/src/schema";
 import * as d from "../../../../packages/database/src/schema-design";
-import { createDesign } from "./design";
+import { appendDesignRevision, createDesign } from "./design";
+import {
+  createDesignerEstimate,
+  listDesignerEstimates,
+} from "./designer-estimates";
 import * as p from "../../../../packages/database/src/schema-proposals";
+import * as e from "../../../../packages/database/src/schema-designer-estimates";
 import { getDatabase, closeDatabase, type Database } from "./db";
 import {
   artifactResponse,
@@ -32,6 +37,10 @@ import { setArtifactStorageForTests } from "./artifact-storage-runtime";
 import { OperationError, type Context } from "./operations";
 
 import { verifiedManual } from "../../tests/proposal-fixtures";
+import { STANDARD_MODEL } from "../../../../packages/designer-engine/src/standardModel";
+import { serializeJob } from "../../../../packages/designer-engine/src/jobFile";
+import { DESIGNER_ENGINE_VERSION } from "../../../../packages/designer-engine/src/apexSubmission";
+import { QUANTITY_MODEL_VERSION } from "../../../../packages/designer-engine/src/approvedTakeoff";
 
 describe.skipIf(!process.env.DATABASE_URL)(
   "Proposal Studio PostgreSQL security and snapshot evidence",
@@ -161,6 +170,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
             .delete(table)
             .where(sql`${table.tenantId} in (${tenantId},${otherTenant})`);
         await tx
+          .delete(e.designerEstimates)
+          .where(
+            sql`${e.designerEstimates.tenantId} in (${tenantId},${otherTenant})`,
+          );
+        await tx
           .delete(d.designRevisions)
           .where(eq(d.designRevisions.tenantId, tenantId));
         await tx.delete(d.designs).where(eq(d.designs.tenantId, tenantId));
@@ -274,6 +288,211 @@ describe.skipIf(!process.env.DATABASE_URL)(
           idempotencyKey: crypto.randomUUID(),
         }),
       ).rejects.toMatchObject({ status: 404 });
+    });
+    it("snapshots an explicitly selected unapproved estimate revision and leaves old proposal evidence unchanged", async () => {
+      const geometryEnvelope = {
+        schemaVersion: 1 as const,
+        engineVersion: DESIGNER_ENGINE_VERSION,
+        quantityModelVersion: QUANTITY_MODEL_VERSION,
+        jobFile: serializeJob({ ...STANDARD_MODEL, equipment: undefined }),
+      };
+      const design = await createDesign(db, manager, {
+        opportunityId,
+        title: "Saved geometry source",
+        description: "Customer supplied pool geometry",
+        sourceReference: "Customer supplied geometry file",
+        geometryEnvelope,
+      });
+      const estimate = await createDesignerEstimate(db, manager, {
+        designRevisionId: design.id,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      await expect(
+        generateProposal(db, manager, {
+          opportunityId,
+          designRevisionId: design.id,
+          estimateRevisionId: estimate.id,
+          requestedType: "preliminary",
+          idempotencyKey: crypto.randomUUID(),
+          manual: {
+            ...verifiedManual(),
+            sourceReference: "Attempted takeoff override",
+            verified: true,
+          },
+        }),
+      ).rejects.toMatchObject({ status: 409 });
+      const first = await generateProposal(db, manager, {
+        opportunityId,
+        designRevisionId: design.id,
+        estimateRevisionId: estimate.id,
+        requestedType: "preliminary",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      const before = await getProposal(db, manager, first.id, first.versionId);
+      expect(before.document.design?.geometry).toMatchObject({
+        schemaVersion: 1,
+        unit: "ft",
+        length: STANDARD_MODEL.pool.lengthFt,
+        width: STANDARD_MODEL.pool.widthFt,
+      });
+      const [versionRow] = await db
+        .select()
+        .from(p.proposalVersions)
+        .where(eq(p.proposalVersions.id, first.versionId));
+      const source = (
+        versionRow.snapshot.source as unknown as {
+          design: {
+            value: {
+              designerSource: {
+                envelope: unknown;
+                estimateRevision: { id: string };
+                estimateDraft: {
+                  status: string;
+                  designRevision: { id: string };
+                  quantities: unknown[];
+                };
+              };
+            };
+          };
+        }
+      ).design.value.designerSource;
+      expect(source.envelope).toEqual(geometryEnvelope);
+      expect(source.estimateRevision.id).toBe(estimate.id);
+      expect(source.estimateDraft).toMatchObject({
+        status: "unapproved",
+        designRevision: { id: design.id },
+      });
+      expect(source.estimateDraft.quantities.length).toBeGreaterThan(0);
+      expect(before.validation.state).toBe("Preliminary");
+      expect(JSON.stringify(before.document)).not.toContain("designerSource");
+      const edited = await appendDesignRevision(db, manager, design.designId, {
+        version: 1,
+        title: "Saved geometry source revised",
+        description: "Customer revised pool geometry",
+        sourceReference: "Customer supplied geometry file, revision 2",
+        geometryEnvelope,
+      });
+      expect(
+        (await listDesignerEstimates(db, manager, opportunityId))[0],
+      ).toMatchObject({ id: estimate.id, stale: true });
+      const editedEstimate = await createDesignerEstimate(db, manager, {
+        designRevisionId: edited.id,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      const secondProposal = await generateProposal(db, manager, {
+        opportunityId,
+        designRevisionId: edited.id,
+        estimateRevisionId: editedEstimate.id,
+        requestedType: "preliminary",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      const [secondVersion] = await db
+        .select()
+        .from(p.proposalVersions)
+        .where(eq(p.proposalVersions.id, secondProposal.versionId));
+      const secondSource = (
+        secondVersion.snapshot.source as unknown as {
+          design: {
+            value: {
+              designerSource: {
+                estimateRevision: { id: string; stale: boolean };
+              };
+            };
+          };
+        }
+      ).design.value.designerSource;
+      expect(secondSource.estimateRevision).toEqual({
+        id: editedEstimate.id,
+        revision: "2",
+        status: "unapproved",
+        stale: false,
+      });
+      expect(
+        (
+          await db
+            .select()
+            .from(p.proposalVersions)
+            .where(eq(p.proposalVersions.id, first.versionId))
+        )[0].snapshot,
+      ).toEqual(versionRow.snapshot);
+      await expect(
+        generateProposal(db, manager, {
+          opportunityId,
+          designRevisionId: design.id,
+          estimateRevisionId: estimate.id,
+          requestedType: "contract-ready",
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      ).rejects.toThrow();
+      expect(
+        (await getProposal(db, manager, first.id, first.versionId)).document,
+      ).toEqual(before.document);
+    });
+    it("does not recompute a proposal from a historical v5 estimate", async () => {
+      const designId = crypto.randomUUID();
+      const revisionId = crypto.randomUUID();
+      const estimateId = crypto.randomUUID();
+      const envelope = {
+        schemaVersion: 1 as const,
+        engineVersion: DESIGNER_ENGINE_VERSION,
+        quantityModelVersion: "designer-quantity-v5",
+        jobFile: serializeJob({ ...STANDARD_MODEL, equipment: undefined }),
+      };
+      await db.insert(d.designs).values({
+        id: designId,
+        tenantId,
+        opportunityId,
+        version: 1,
+        createdBy: managerId,
+      });
+      await db.insert(d.designRevisions).values({
+        id: revisionId,
+        tenantId,
+        designId,
+        revision: 1,
+        title: "Historical quantity model",
+        description: "Previously saved geometry",
+        sourceReference: "Historical Designer source",
+        measurements: null,
+        geometryEnvelope: envelope,
+        measurementsVerified: false,
+        createdBy: managerId,
+      });
+      await db.insert(e.designerEstimates).values({
+        id: estimateId,
+        tenantId,
+        opportunityId,
+        designId,
+        revision: 1,
+        designRevisionId: revisionId,
+        designRevision: 1,
+        status: "unapproved",
+        sourceEnvelope: envelope,
+        engineVersion: DESIGNER_ENGINE_VERSION,
+        quantityModelVersion: "designer-quantity-v5",
+        jobInputSha256: "a".repeat(64),
+        quantityPayloadSha256: "b".repeat(64),
+        calcLedgerSha256: "c".repeat(64),
+        quantities: [{ code: "historical.quantity", unit: "ft", value: 1 }],
+        calcLedger: [],
+        assumptions: [],
+        idempotencyKey: crypto.randomUUID(),
+        requestHash: "d".repeat(64),
+        createdBy: managerId,
+      });
+      await expect(
+        generateProposal(db, manager, {
+          opportunityId,
+          designRevisionId: revisionId,
+          estimateRevisionId: estimateId,
+          requestedType: "preliminary",
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      ).rejects.toMatchObject({
+        status: 422,
+        message:
+          "Save a new design revision using current quantity model before creating a proposal from this estimate",
+      });
     });
     it("rejects missing or inconsistent contract-ready finances without creating a proposal", async () => {
       const before = await db

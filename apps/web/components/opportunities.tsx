@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
 import {
   ArrowUpRight,
@@ -543,6 +543,15 @@ type LeadFields = Omit<Lead, "id" | "createdAt" | "updatedAt" | "version">;
 type LeadFormValues = {
   [Key in keyof LeadFields]: NonNullable<LeadFields[Key]>;
 };
+type OpportunityPatch = Partial<LeadFormValues> & {
+  version?: number;
+  note?: string | null;
+};
+type OpportunityPatchQueue = {
+  id: string;
+  tail: Promise<void>;
+  localVersions: Map<number, number>;
+};
 function leadDefaults(lead?: Lead): LeadFormValues {
   return {
     name: lead?.name ?? "",
@@ -563,10 +572,12 @@ function leadDefaults(lead?: Lead): LeadFormValues {
 function LeadForm({
   lead,
   onClose,
+  onSave,
   onSaved,
 }: {
   lead?: Lead;
   onClose?: () => void;
+  onSave?: (patch: OpportunityPatch) => Promise<{ version?: number }>;
   onSaved?: () => void;
 }) {
   const { data, mutate } = useOperations();
@@ -636,11 +647,14 @@ function LeadForm({
     setMessage("");
     setSaveFailed(false);
     try {
-      const saved = (await mutate(
-        lead ? `/api/opportunities/${lead.id}` : "/api/opportunities",
-        lead ? "PATCH" : "POST",
-        values,
-      )) as { version?: number };
+      const saved =
+        lead && onSave
+          ? await onSave(values as OpportunityPatch)
+          : ((await mutate(
+              lead ? `/api/opportunities/${lead.id}` : "/api/opportunities",
+              lead ? "PATCH" : "POST",
+              values,
+            )) as { version?: number });
       if (baseline) {
         const updated = {
           ...baseline,
@@ -880,6 +894,11 @@ export function OpportunityDetail({ id }: { id: string }) {
     };
   }, [id, historyKey]);
   const refreshDetail = () => setChanges((n) => n + 1);
+  const patchQueue = useRef<OpportunityPatchQueue>({
+    id,
+    tail: Promise.resolve(),
+    localVersions: new Map(),
+  });
   if (!data) return null;
   if (data.role === "member") return <AccessDenied />;
   if (!data.crm)
@@ -917,6 +936,43 @@ export function OpportunityDetail({ id }: { id: string }) {
         action={<Button onClick={refreshDetail}>Retry</Button>}
       />
     );
+  const initialVersion = lead.version;
+  async function patchOpportunity(patch: OpportunityPatch) {
+    // The queue belongs to one opportunity; navigating to another starts afresh.
+    if (patchQueue.current.id !== id)
+      patchQueue.current = {
+        id,
+        tail: Promise.resolve(),
+        localVersions: new Map(),
+      };
+    const queue = patchQueue.current;
+    const expectedVersion = patch.version ?? initialVersion;
+    const request = queue.tail
+      .catch(() => undefined)
+      .then(async () => {
+        let version = expectedVersion;
+        const visited = new Set<number>();
+        // Only successful writes from this page may advance a queued patch.
+        while (!visited.has(version)) {
+          visited.add(version);
+          const nextVersion = queue.localVersions.get(version);
+          if (nextVersion === undefined) break;
+          version = nextVersion;
+        }
+        const result = (await mutate(`/api/opportunities/${id}`, "PATCH", {
+          ...patch,
+          version,
+        })) as { version?: number };
+        if (result.version !== undefined && result.version > version)
+          queue.localVersions.set(version, result.version);
+        return result;
+      });
+    queue.tail = request.then(
+      () => undefined,
+      () => undefined,
+    );
+    return request;
+  }
   const activities = loaded?.activities ?? snapshotActivities;
   const inquiries = loaded?.inquiries ?? snapshotInquiries;
   async function addNote(event: FormEvent<HTMLFormElement>) {
@@ -926,9 +982,9 @@ export function OpportunityDetail({ id }: { id: string }) {
     setPending(true);
     setMessage("");
     try {
-      await mutate(`/api/opportunities/${id}`, "PATCH", {
+      await patchOpportunity({
         version: lead.version,
-        note: new FormData(form).get("note"),
+        note: String(new FormData(form).get("note") ?? ""),
       });
       form.reset();
       setMessage("Note added.");
@@ -976,7 +1032,12 @@ export function OpportunityDetail({ id }: { id: string }) {
         <section className="panel crm-section">
           <h2>Opportunity details</h2>
           <p>Keep contact information and the next step up to date.</p>
-          <LeadForm key={lead.id} lead={lead} onSaved={refreshDetail} />
+          <LeadForm
+            key={lead.id}
+            lead={lead}
+            onSave={patchOpportunity}
+            onSaved={refreshDetail}
+          />
         </section>
         <div>
           <section className="panel crm-section">

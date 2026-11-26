@@ -480,6 +480,290 @@ test("pending opportunity saves and notes preserve edits by disabling their subm
   await expect(page.getByText(note, { exact: true })).toHaveCount(1);
 });
 
+test("an opportunity note waits for a pending local save and uses its returned version", async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  const name = `Fictional queued note ${info.project.name}-${randomUUID()}`;
+  const created = await page.request.post("/api/opportunities", {
+    headers,
+    data: {
+      name,
+      email: "fictional-queued-note@example.com",
+      division: "concrete-coating",
+      details: "Initial fictional consultation",
+    },
+  });
+  expect(created.ok()).toBe(true);
+  const { id, version } = await created.json();
+  await page.goto(`/opportunities/${id}`);
+
+  let releaseFirst!: () => void;
+  const firstReleased = new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  });
+  let markFirstReceived!: () => void;
+  const firstReceived = new Promise<void>((resolve) => {
+    markFirstReceived = resolve;
+  });
+  const requests: { details?: string; note?: string; version: number }[] = [];
+  await page.route(`**/api/opportunities/${id}`, async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    requests.push(route.request().postDataJSON());
+    if (requests.length === 1) {
+      markFirstReceived();
+      await firstReleased;
+    }
+    return route.continue();
+  });
+
+  try {
+    await page
+      .getByRole("textbox", { name: "Inquiry details", exact: true })
+      .fill("Updated fictional consultation");
+    const detailsResponse = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/opportunities/${id}`) &&
+        response.request().method() === "PATCH" &&
+        response.request().postDataJSON().details ===
+          "Updated fictional consultation",
+    );
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    await firstReceived;
+    expect(requests).toEqual([
+      { details: "Updated fictional consultation", version },
+    ]);
+
+    const note = "Fictional note queued behind the detail save.";
+    await page.getByLabel("Add a note", { exact: true }).fill(note);
+    const noteResponse = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/opportunities/${id}`) &&
+        response.request().method() === "PATCH" &&
+        response.request().postDataJSON().note === note,
+    );
+    const noteClick = page
+      .getByRole("button", { name: "Add note", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Adding…", exact: true }),
+    ).toBeVisible();
+    expect(requests).toHaveLength(1);
+
+    releaseFirst();
+    await noteClick;
+    const [detailsSaved, noteSaved] = await Promise.all([
+      detailsResponse,
+      noteResponse,
+    ]);
+    expect(detailsSaved.ok()).toBe(true);
+    expect(noteSaved.ok()).toBe(true);
+    expect(requests).toEqual([
+      { details: "Updated fictional consultation", version },
+      { note, version: version + 1 },
+    ]);
+    await expect(
+      page.locator(".crm-detail-grid > div > .crm-section").getByRole("status"),
+    ).toContainText("Note added.");
+    await page.reload();
+    await expect(
+      page.getByRole("textbox", { name: "Inquiry details", exact: true }),
+    ).toHaveValue("Updated fictional consultation");
+    await expect(page.getByText(note, { exact: true })).toHaveCount(1);
+  } finally {
+    releaseFirst();
+    await page.unroute(`**/api/opportunities/${id}`);
+  }
+});
+
+test("a queued dirty draft keeps its local version lineage across an external write", async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  const name = `Fictional queued stale draft ${info.project.name}-${randomUUID()}`;
+  const created = await page.request.post("/api/opportunities", {
+    headers,
+    data: {
+      name,
+      email: "fictional-queued-stale@example.com",
+      division: "concrete-coating",
+      details: "Initial fictional consultation",
+    },
+  });
+  expect(created.ok()).toBe(true);
+  const { id, version } = await created.json();
+  await page.goto(`/opportunities/${id}`);
+
+  const note = "Fictional local write before the queued draft.";
+  let releaseNoteResponse!: () => void;
+  const noteResponseReleased = new Promise<void>((resolve) => {
+    releaseNoteResponse = resolve;
+  });
+  let markNoteCommitted!: () => void;
+  const noteCommitted = new Promise<void>((resolve) => {
+    markNoteCommitted = resolve;
+  });
+  let noteStatus = 0;
+  await page.route(`**/api/opportunities/${id}`, async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    if (route.request().postDataJSON().note === note) {
+      const upstream = await route.fetch();
+      noteStatus = upstream.status();
+      markNoteCommitted();
+      await noteResponseReleased;
+      return route.fulfill({ response: upstream });
+    }
+    return route.continue();
+  });
+
+  try {
+    const noteResponse = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/opportunities/${id}`) &&
+        response.request().method() === "PATCH" &&
+        response.request().postDataJSON().note === note,
+    );
+    const noteClick = page
+      .getByLabel("Add a note", { exact: true })
+      .fill(note)
+      .then(() =>
+        page.getByRole("button", { name: "Add note", exact: true }).click(),
+      );
+    await noteCommitted;
+    expect(noteStatus).toBe(200);
+
+    const draft = "My queued fictional detail draft.";
+    await page
+      .getByRole("textbox", { name: "Inquiry details", exact: true })
+      .fill(draft);
+    const draftResponse = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/opportunities/${id}`) &&
+        response.request().method() === "PATCH" &&
+        response.request().postDataJSON().details === draft,
+    );
+    const draftClick = page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Saving…", exact: true }),
+    ).toBeVisible();
+
+    const external = await page.request.patch(`/api/opportunities/${id}`, {
+      headers,
+      data: {
+        version: version + 1,
+        details: "Coworker fictional update wins",
+      },
+    });
+    expect(external.ok()).toBe(true);
+
+    releaseNoteResponse();
+    await Promise.all([noteClick, draftClick]);
+    const [savedNote, conflictedDraft] = await Promise.all([
+      noteResponse,
+      draftResponse,
+    ]);
+    expect(savedNote.ok()).toBe(true);
+    expect(savedNote.request().postDataJSON()).toEqual({ note, version });
+    expect(conflictedDraft.status()).toBe(409);
+    expect(conflictedDraft.request().postDataJSON()).toEqual({
+      details: draft,
+      version: version + 1,
+    });
+    await expect(
+      page.getByRole("textbox", { name: "Inquiry details", exact: true }),
+    ).toHaveValue(draft);
+    await expect(
+      page
+        .locator(".crm-detail-grid > .crm-section")
+        .getByRole("alert")
+        .filter({
+          hasText: "This opportunity changed. Refresh before saving.",
+        }),
+    ).toBeVisible();
+    const persisted = (await snapshot(page)).crm.leads.find(
+      (lead) => lead.id === id,
+    );
+    expect(persisted?.details).toBe("Coworker fictional update wins");
+    await expect(page.getByText(note, { exact: true })).toHaveCount(1);
+  } finally {
+    releaseNoteResponse();
+    await page.unroute(`**/api/opportunities/${id}`);
+  }
+});
+
+test("an externally stale note keeps its draft until an authorized refresh", async ({
+  page,
+}, info) => {
+  await signIn(page);
+  const name = `Fictional stale note ${info.project.name}-${randomUUID()}`;
+  const created = await page.request.post("/api/opportunities", {
+    headers,
+    data: {
+      name,
+      email: "fictional-stale-note@example.com",
+      division: "concrete-coating",
+      details: "Initial fictional consultation",
+    },
+  });
+  expect(created.ok()).toBe(true);
+  const { id, version } = await created.json();
+  await page.goto(`/opportunities/${id}`);
+  const note = "Keep this fictional note until the opportunity is refreshed.";
+  const noteField = page.getByLabel("Add a note", { exact: true });
+  await noteField.fill(note);
+
+  const concurrent = await page.request.patch(`/api/opportunities/${id}`, {
+    headers,
+    data: { version, details: "Coworker fictional update" },
+  });
+  expect(concurrent.ok()).toBe(true);
+
+  const [conflict] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/opportunities/${id}`) &&
+        response.request().method() === "PATCH",
+    ),
+    page.getByRole("button", { name: "Add note", exact: true }).click(),
+  ]);
+  expect(conflict.status()).toBe(409);
+  expect(conflict.request().postDataJSON()).toEqual({ note, version });
+  await expect(noteField).toHaveValue(note);
+  await expect(page.getByRole("status")).toContainText(
+    "This opportunity changed. Refresh before saving.",
+  );
+
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(
+    page.getByText("This opportunity changed since you opened it.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  const [saved] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/opportunities/${id}`) &&
+        response.request().method() === "PATCH",
+    ),
+    page.getByRole("button", { name: "Add note", exact: true }).click(),
+  ]);
+  expect(saved.ok()).toBe(true);
+  expect(saved.request().postDataJSON()).toEqual({
+    note,
+    version: version + 1,
+  });
+  await expect(page.getByLabel("Add a note", { exact: true })).toHaveValue("");
+  await expect(page.getByRole("status")).toContainText("Note added.");
+  await page.reload();
+  await expect(page.getByText(note, { exact: true })).toHaveCount(1);
+});
+
 test("stale opportunity edits preserve the draft until an explicit reload", async ({
   page,
 }, info) => {
