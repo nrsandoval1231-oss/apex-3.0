@@ -16,7 +16,7 @@ import {
   type StandardDetail,
 } from "../standardDetail.ts";
 import { STANDARD_MODEL } from "../standardModel.ts";
-import { WHITAKER } from "./whitaker.ts";
+import { BUILT_REFERENCE } from "./builtReference.ts";
 import { LUBBOCK_STANDARDS } from "./lubbockStandards.ts";
 import type { Job } from "../types.ts";
 import { sportsPoolProfile } from "../profile.ts";
@@ -86,8 +86,8 @@ export const SCENARIOS: readonly Scenario[] = [
     group: "standard",
   },
   {
-    tab: "Whitaker (built)",
-    job: WHITAKER,
+    tab: "Built reference (2026)",
+    job: BUILT_REFERENCE,
     details: [APEX_STANDARD_DETAIL],
     group: "reference",
   },

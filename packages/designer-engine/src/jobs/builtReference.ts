@@ -1,11 +1,11 @@
 /**
- * Whitaker — a completed Lubbock job, used to reconcile the tool against what
+ * A completed 2026 Lubbock job (the built reference), used to reconcile the tool against what
  * was actually built and bought.
  *
  * This is the test the PRD asks for: run a real job through and see whether the
  * numbers match the invoices.
  *
- * WHAT THE COST LEDGER EVIDENCES (Whitaker Final 7.21.26):
+ * WHAT THE COST LEDGER EVIDENCES (the builder's final cost ledger, July 2026):
  *   - An automatic cover: "Pool Cover", "coping for cover", "cover install,
  *     cleaning cover box". So there is a cover and a cover box.
  *   - A cedar board fence, later stained. So a fence exists too — which means
@@ -31,7 +31,7 @@ import { findPumpModel } from "../pumpCatalog.ts";
 import { STANDARD_MODEL } from "../standardModel.ts";
 import type { Job } from "../types.ts";
 
-export interface WhitakerDimensions {
+export interface BuiltReferenceDimensions {
   readonly lengthFt: number;
   readonly widthFt: number;
   readonly shallowDepthFt: number;
@@ -57,7 +57,7 @@ export interface WhitakerDimensions {
  * What was actually bought, for comparison against what the tool says to buy.
  * Every field optional: fill in whatever the invoices actually recorded.
  */
-export interface WhitakerActuals {
+export interface BuiltReferenceActuals {
   readonly haulLoads?: number;
   readonly truckCapacityLcy?: number;
   readonly guniteCy?: number;
@@ -68,9 +68,9 @@ export interface WhitakerActuals {
   readonly deckSf?: number;
 }
 
-export function whitakerJob(d: WhitakerDimensions): Job {
+export function builtReferenceJob(d: BuiltReferenceDimensions): Job {
   return {
-    name: "Whitaker — built 2026, reconciliation",
+    name: "Built reference — 2026 reconciliation",
     jurisdiction: "Lubbock, TX",
     pool: {
       lengthFt: d.lengthFt,
@@ -132,7 +132,7 @@ export function whitakerJob(d: WhitakerDimensions): Job {
 }
 
 /**
- * Whitaker as built, per the builder: 14 x 24, 3.5 to 6 ft, a 6 x 6 spa set INTO
+ * The built reference job as built, per the builder: 14 x 24, 3.5 to 6 ft, a 6 x 6 spa set INTO
  * the shallow corner, 10 ft off the house, 4 ft of deck all round, pad 25 ft away
  * on the side of the house.
  *
@@ -140,7 +140,7 @@ export function whitakerJob(d: WhitakerDimensions): Job {
  * for "normal slope", the 3.5 ft spa depth, and the steps and bench carried over
  * from the standard model because the ledger records neither.
  */
-export const WHITAKER: Job = whitakerJob({
+export const BUILT_REFERENCE: Job = builtReferenceJob({
   lengthFt: 24,
   widthFt: 14,
   shallowDepthFt: 3.5,
