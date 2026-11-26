@@ -24,7 +24,7 @@ jobs:
     env:
       REVIEWED_COMMIT: ${{ inputs.reviewed_commit }}
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ inputs.turnstile_site_key }}
-      APEX_RELEASE_OUTPUT: ${{ runner.temp }}/apex-staging-package
+      APEX_RELEASE_OUTPUT: /tmp/apex-staging-package
     steps:
       - name: Validate reviewed commit input
         run: |
@@ -49,6 +49,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: apex-staging-package-${{ inputs.reviewed_commit }}
-          path: ${{ runner.temp }}/apex-staging-package
+          path: /tmp/apex-staging-package
           if-no-files-found: error
           retention-days: 7
