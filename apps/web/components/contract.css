@@ -1,0 +1,133 @@
+.contract-form {
+  display: grid;
+  gap: 14px;
+  margin: 20px 0 4px;
+  padding-top: 18px;
+  border-top: 1px solid var(--rule);
+}
+.contract-form h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.contract-form p {
+  margin: 0;
+  max-width: 70ch;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+.contract-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px 18px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.contract-fields label {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.contract-fields input:not([type="checkbox"]),
+.contract-fields select,
+.contract-fields textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--rule-bright);
+  border-radius: 7px;
+  padding: 10px 11px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font:
+    400 13px "Open Sans",
+    sans-serif;
+}
+.contract-fields textarea {
+  resize: vertical;
+}
+.contract-fields label:has(textarea),
+.contract-confirm,
+.contract-fields > .button {
+  grid-column: 1 / -1;
+}
+.contract-confirm {
+  display: flex !important;
+  align-items: flex-start;
+  gap: 12px !important;
+  min-height: 44px;
+  font-weight: 400 !important;
+}
+.contract-confirm input {
+  width: 22px;
+  height: 22px;
+  margin: 1px 0 0;
+  flex: none;
+}
+.contract-fields > .button {
+  justify-self: start;
+}
+.contract-accepting-title {
+  margin: 0 0 -6px;
+  font-size: 13px;
+}
+.contract-accepting {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px 24px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.contract-accepting dt {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.contract-accepting dd {
+  margin: 4px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.contract-error {
+  color: var(--danger);
+}
+.contract-row-actions {
+  display: flex;
+  gap: 8px;
+}
+.contract-row-actions .button {
+  min-height: 44px;
+}
+.contract-hash {
+  display: inline-block;
+  font-size: 12px;
+  word-break: break-all;
+}
+.contract-preview {
+  display: block;
+  width: 100%;
+  height: min(78vh, 760px);
+  margin-top: 14px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: #fff;
+}
+.contract-origin code {
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .contract-row-actions {
+    width: 100%;
+  }
+  .contract-row-actions .button {
+    flex: 1;
+  }
+}

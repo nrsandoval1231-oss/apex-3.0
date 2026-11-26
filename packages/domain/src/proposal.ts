@@ -164,7 +164,9 @@ export type ProposalWorkflowState =
   | "revision-requested"
   | "declined"
   | "expired"
-  | "superseded";
+  | "superseded"
+  // Terminal: an executed contract was recorded for this exact version (see contract.ts).
+  | "contracted";
 
 export interface Proposal {
   id: string;
@@ -1371,9 +1373,9 @@ export function assertProposalTransition(
     now >= dateValue(context.expiresAt, "Proposal expiration", true);
   if (context.readiness === "Blocked")
     throw new ProposalInputError("Blocked proposals cannot advance.");
-  if (from === "expired" || from === "superseded")
+  if (from === "expired" || from === "superseded" || from === "contracted")
     throw new ProposalInputError(
-      "Expired or superseded proposal versions are read-only.",
+      "Expired, superseded or contracted proposal versions are read-only.",
     );
   const staff = context.role === "admin" || context.role === "manager";
   // Explicit staff expiration revokes customer access, even without a preset expiry.
@@ -1390,15 +1392,16 @@ export function assertProposalTransition(
   > = {
     draft: ["internal-review"],
     "internal-review": ["draft", "approved"],
-    approved: ["shared", "superseded"],
-    shared: ["customer-review", "superseded"],
+    approved: ["shared", "superseded", "contracted"],
+    shared: ["customer-review", "superseded", "contracted"],
     "customer-review": [
       "accepted",
       "revision-requested",
       "declined",
       "superseded",
+      "contracted",
     ],
-    accepted: ["superseded"],
+    accepted: ["superseded", "contracted"],
     "revision-requested": ["superseded"],
     declined: ["superseded"],
   };
@@ -1419,4 +1422,49 @@ export function assertProposalTransition(
     throw new ProposalInputError(
       "A manager or administrator must perform this proposal action.",
     );
+}
+
+export type ProposalApprovalDuties =
+  | { ok: true; selfApproved: boolean }
+  | { ok: false; status: 400 | 403; message: string };
+/**
+ * Separation of duties for internal-review -> approved, mirroring marketing approvals: nobody
+ * approves a version they authored or submitted for review. One recorded exception: a workspace
+ * administrator (the owner) may approve their own version by explicitly choosing a self-approval.
+ * Managers never approve their own work. The database enforces the same rules.
+ */
+export function proposalApprovalDuties(input: {
+  approverId: string;
+  approverRole: "admin" | "manager" | "member";
+  authorId: string;
+  submitterId: string | null;
+  selfApproval: boolean;
+}): ProposalApprovalDuties {
+  const own =
+    input.approverId === input.authorId ||
+    (input.submitterId !== null && input.approverId === input.submitterId);
+  if (input.selfApproval && !own)
+    return {
+      ok: false,
+      status: 400,
+      message:
+        "A self-approval applies only to a proposal version you authored or submitted",
+    };
+  if (own && !input.selfApproval)
+    return {
+      ok: false,
+      status: 403,
+      message:
+        input.approverRole === "admin"
+          ? "You authored or submitted this version. Approve it as an owner exception, or ask another manager or administrator to approve it"
+          : "Another manager or administrator must approve a version you authored or submitted",
+    };
+  if (input.selfApproval && input.approverRole !== "admin")
+    return {
+      ok: false,
+      status: 403,
+      message:
+        "Only a workspace administrator may approve their own proposal version",
+    };
+  return { ok: true, selfApproved: input.selfApproval };
 }

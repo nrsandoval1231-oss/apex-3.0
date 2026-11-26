@@ -5,6 +5,11 @@ import { Button, EmptyState, PageHeader } from "./ui";
 import type { contractReviewPacket } from "../lib/proposal-handoff";
 import type { ProposalDesignOption } from "./proposal-launchpad";
 import "./proposal-studio.css";
+import {
+  CONTRACTABLE,
+  ContractOrigin,
+  RecordContractForm,
+} from "./contract-panel";
 import { readJsonBody } from "../lib/read-json";
 
 type Summary = {
@@ -26,6 +31,7 @@ type Detail = {
   status: string;
   shareActive: boolean;
   currentVersion: number;
+  lockVersion: number;
   versionId: string;
   version: number;
   document: {
@@ -33,6 +39,7 @@ type Detail = {
     customerName: string;
     contentHash: string;
     expiresAt: string | null;
+    investment: { currency: string; totalMinor: number } | null;
   };
   validation: {
     state: string;
@@ -45,7 +52,13 @@ type Detail = {
     readiness: string;
     createdAt: string;
   }[];
-  events: { id: string; eventType: string; createdAt: string }[];
+  ownVersion: boolean;
+  events: {
+    id: string;
+    eventType: string;
+    createdAt: string;
+    payload?: { selfApproved?: boolean };
+  }[];
 };
 const readable = (text: string) => text.replaceAll("-", " ");
 export function ProposalStudio({
@@ -213,7 +226,7 @@ export function ProposalStudio({
       setBusy(false);
     }
   }
-  async function act(action: string) {
+  async function act(action: string, extra: Record<string, unknown> = {}) {
     if (!detail || busy) return;
     setBusy(true);
     setError("");
@@ -227,6 +240,7 @@ export function ProposalStudio({
       const payload = {
         action,
         versionId: detail.versionId,
+        ...extra,
         ...(action === "share"
           ? { expiresAt: new Date(expiresAt).toISOString() }
           : {}),
@@ -492,11 +506,25 @@ export function ProposalStudio({
                   Submit for internal review
                 </Button>
               )}
-              {current && detail.status === "internal-review" && (
-                <Button type="button" onClick={() => void act("approve")}>
-                  Approve exact version
-                </Button>
-              )}
+              {current &&
+                detail.status === "internal-review" &&
+                (!detail.ownVersion ? (
+                  <Button type="button" onClick={() => void act("approve")}>
+                    Approve exact version
+                  </Button>
+                ) : data.role === "admin" ? (
+                  <Button
+                    type="button"
+                    onClick={() => void act("approve", { selfApproval: true })}
+                  >
+                    Approve as owner exception
+                  </Button>
+                ) : (
+                  <p>
+                    You authored or submitted this version. Another manager or
+                    administrator must approve it.
+                  </p>
+                ))}
               {current && (detail.status === "approved" || reshare) && (
                 <>
                   <label>
@@ -524,12 +552,14 @@ export function ProposalStudio({
                     Expire customer access
                   </Button>
                 )}
-              <Button
-                type="button"
-                onClick={() => void generate("preliminary", true)}
-              >
-                Generate revised proposal
-              </Button>
+              {detail.status !== "contracted" && (
+                <Button
+                  type="button"
+                  onClick={() => void generate("preliminary", true)}
+                >
+                  Generate revised proposal
+                </Button>
+              )}
             </div>
             {reviewUrl && (
               <div className="proposal-share-receipt">
@@ -559,6 +589,37 @@ export function ProposalStudio({
                   version. Treat it as confidential.
                 </p>
               </div>
+            )}
+            {current && CONTRACTABLE.includes(detail.status) && (
+              <RecordContractForm
+                proposal={{
+                  id: detail.id,
+                  status: detail.status,
+                  version: detail.version,
+                  versionId: detail.versionId,
+                  contentHash: detail.document.contentHash,
+                  lockVersion: detail.lockVersion,
+                  customerName: detail.document.customerName,
+                  title: detail.document.title,
+                  totalMinor: detail.document.investment?.totalMinor ?? null,
+                  currency: detail.document.investment?.currency ?? null,
+                  readiness: detail.validation.state,
+                }}
+                onRecorded={async (message) => {
+                  setReviewUrl("");
+                  await Promise.all([loadSources(), loadDetail(detail.id)]);
+                  setNotice(message);
+                }}
+              />
+            )}
+            {detail.status === "contracted" && (
+              <>
+                <p className="proposal-notice">
+                  This version is contracted and read-only. Later changes are
+                  recorded as change orders on the job.
+                </p>
+                <ContractOrigin lookup={{ proposalId: detail.id }} />
+              </>
             )}
             <iframe
               sandbox=""
@@ -616,8 +677,10 @@ export function ProposalStudio({
               <ul>
                 {detail.events.map((event) => (
                   <li key={event.id}>
-                    {readable(event.eventType)} ·{" "}
-                    {new Date(event.createdAt).toLocaleString()}
+                    {readable(event.eventType)}
+                    {event.payload?.selfApproved
+                      ? " (owner exception)"
+                      : ""} · {new Date(event.createdAt).toLocaleString()}
                   </li>
                 ))}
               </ul>

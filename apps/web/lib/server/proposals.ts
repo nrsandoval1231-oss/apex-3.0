@@ -5,6 +5,7 @@ import * as p from "../../../../packages/database/src/schema-proposals";
 import * as s from "../../../../packages/database/src/schema";
 import * as d from "../../../../packages/database/src/schema-design";
 import {
+  proposalApprovalDuties,
   assessProposalReadiness,
   createProposalSnapshot,
   customerProposalView,
@@ -338,6 +339,11 @@ export async function generateProposal(
           404,
           "Proposal not found for this opportunity",
         );
+      if (existing.status === "contracted")
+        throw new OperationError(
+          409,
+          "This proposal is contracted and read-only. Record later changes as change orders.",
+        );
       if (existing.customerId !== resolved.customerId)
         throw new OperationError(
           409,
@@ -646,6 +652,8 @@ export async function getProposal(
       eventType: p.proposalEvents.eventType,
       createdAt: p.proposalEvents.createdAt,
       payload: p.proposalEvents.payload,
+      versionId: p.proposalEvents.versionId,
+      actorId: p.proposalEvents.actorId,
     })
     .from(p.proposalEvents)
     .where(
@@ -662,6 +670,7 @@ export async function getProposal(
   return {
     ...result(row, v),
     currentVersion: row.currentVersion,
+    lockVersion: row.lockVersion,
     shareActive: Boolean(activeGrant),
     document: v.customerDocument as unknown as ProposalDocument,
     validation: validation(v),
@@ -673,7 +682,19 @@ export async function getProposal(
       readiness: v.readiness,
       createdAt: v.createdAt.toISOString(),
     })),
-    events: events.map((e) => ({ ...e, createdAt: e.createdAt.toISOString() })),
+    // True when the viewer authored or submitted this version, so cannot approve it normally.
+    ownVersion:
+      v.createdBy === context.userId ||
+      events.some(
+        (e) =>
+          e.versionId === v.id &&
+          e.eventType === "internal-review" &&
+          e.actorId === context.userId,
+      ),
+    events: events.map(({ versionId: _v, actorId: _a, ...e }) => ({
+      ...e,
+      createdAt: e.createdAt.toISOString(),
+    })),
   };
 }
 const actionInput = z
@@ -689,8 +710,13 @@ const actionInput = z
     versionId: z.string().uuid(),
     idempotencyKey: z.string().uuid(),
     expiresAt: z.string().datetime().optional(),
+    // Approve a version you authored or submitted as the workspace owner (admin only; recorded).
+    selfApproval: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (input) => input.selfApproval === undefined || input.action === "approve",
+  );
 async function deriveShareToken(secret: string, grantId: string, key: string) {
   const signingKey = await crypto.subtle.importKey(
     "raw",
@@ -970,6 +996,30 @@ export async function proposalAction(
         "An active private review link already exists. Revoke it before issuing a new one.",
       );
     const payload: Record<string, unknown> = { contentHash: v.contentHash };
+    if (input.action === "approve") {
+      // The latest submission of this exact version for internal review.
+      const [submission] = await tx
+        .select({ actorId: p.proposalEvents.actorId })
+        .from(p.proposalEvents)
+        .where(
+          and(
+            eq(p.proposalEvents.tenantId, context.tenantId),
+            eq(p.proposalEvents.versionId, v.id),
+            eq(p.proposalEvents.eventType, "internal-review"),
+          ),
+        )
+        .orderBy(desc(p.proposalEvents.createdAt))
+        .limit(1);
+      const duties = proposalApprovalDuties({
+        approverId: context.userId,
+        approverRole: context.role,
+        authorId: v.createdBy,
+        submitterId: submission?.actorId ?? null,
+        selfApproval: input.selfApproval === true,
+      });
+      if (!duties.ok) throw new OperationError(duties.status, duties.message);
+      if (duties.selfApproved) payload.selfApproved = true;
+    }
     let reviewUrl: string | undefined;
     if (input.action === "share") {
       if (!row.customerId)

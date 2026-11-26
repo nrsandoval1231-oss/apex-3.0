@@ -20,6 +20,7 @@ describe("public and operations route boundaries", () => {
       "/design-studio",
       "/proposal-studio",
       "/proposal-studio/missing",
+      "/contracts/contract-id",
     ]) {
       expect(isOperationsPath(path), path).toBe(true);
     }
