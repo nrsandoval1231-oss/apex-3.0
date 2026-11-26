@@ -4,6 +4,18 @@ The unified operating system for Apex Designer Pools: one Next.js modular monoli
 
 Project rules for contributors and agents are in [AGENTS.md](AGENTS.md). Architecture is in [docs/architecture/README.md](docs/architecture/README.md); product direction is in [docs/product/APEX-3.0-MASTER-BLUEPRINT.md](docs/product/APEX-3.0-MASTER-BLUEPRINT.md).
 
+## Feature freeze and scope drift
+
+Between 5 and 25 November 2026 the build drifted. The agreed order was the app shell, then sign-in, then customer and property records, then lead intake. Instead, Marketing Studio, Design Studio, calendar, tasks, projects, n8n automation and repeated hardening passes all landed before any of it ran in production. The code is well tested, but none of it has reached a real customer.
+
+**Scope is frozen** (owner decision, 26 November 2026) until the core path runs on Cloudflare staging and one real Apex customer has used it: public inquiry → lead/customer/property → opportunity → proposal → customer review. Until then, only fixes on that path and staging readiness are in scope (live Hyperdrive and R2, secure production cookies, Sentry, deploy and rollback). The full rule is in [AGENTS.md](AGENTS.md).
+
+Guard rails:
+
+- **Scope guard in CI.** `scripts/check-scope.mjs` runs in `scripts/ci.sh` and fails the run when a branch adds a page, layout or API route under `apps/web/app`, a workspace app or package, a dependency in any `package.json`, or a file under `automation/`. Fixes, tests, version bumps and deletions pass. An owner-approved exception is `APEX_SCOPE_APPROVED="<reason>" bash scripts/ci.sh`; the reason is printed in the CI output so it can be quoted in the PR.
+- **The rule itself.** AGENTS.md forbids agents from setting `APEX_SCOPE_APPROVED` or weakening the scope or documentation guards without the owner's explicit approval.
+- **The PR rule.** Under AGENTS.md, every PR description must state which core-path step it advances. If the answer is "none", it doesn't merge during the freeze.
+
 ## Status
 
 Locally verified with PostgreSQL, Better Auth sessions and an OpenNext Worker build. **Not yet deployed:** live Cloudflare Hyperdrive and R2, secure production cookies and Sentry must be proven before production use, and `apps/web/wrangler.jsonc` still holds placeholder Hyperdrive and R2 IDs.
@@ -43,7 +55,7 @@ Locally verified with PostgreSQL, Better Auth sessions and an OpenNext Worker bu
 | `apps/web` | Next.js App Router app: pages, route handlers (`app/api`), server modules (`lib/server`), components, tests |
 | `packages/domain` | Framework-independent business rules (proposal money and workflow, commercial, geometry, lifecycle) |
 | `packages/database` | Drizzle schema, two migration ledgers (`migrations/`, `proposal-migrations/`), migrate, seed and provisioning scripts |
-| `scripts` | Local CI (`ci.sh`) and its support/self-tests, docs guard, staging preparation, local automation runner |
+| `scripts` | Local CI (`ci.sh`) and its support/self-tests, docs and scope guards, staging preparation, local automation runner |
 | `automation/n8n` | Inactive n8n workflow exports |
 | `docs` | The canonical product blueprint, plus historical audits and decisions (baseline reference, not a task list) |
 
@@ -109,7 +121,7 @@ Sign in at `/today` with `manager@apex.local` / `Apex-local-2026!` (also `admin@
 
 `bash scripts/ci.sh` is the single local gate (GitHub Actions is prohibited). Export a disposable local `DATABASE_URL` first. In order it:
 
-1. Installs locked dependencies, runs ESLint and the Prettier check (changed files only), applies migrations, typechecks, runs Vitest, builds Next.js once and runs the documentation guard and its self-test.
+1. Installs locked dependencies, runs ESLint and the Prettier check (changed files only), applies migrations, typechecks, runs Vitest, builds Next.js once and runs the documentation guard, the scope guard and their self-tests.
 2. Runs the Playwright application and marketing suites and the local automation and release app smokes.
 3. Builds the OpenNext Worker and runs the `wrangler dev --local` smoke and the proposal renderer Worker smoke.
 

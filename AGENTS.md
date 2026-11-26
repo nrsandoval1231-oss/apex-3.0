@@ -32,5 +32,12 @@ Ship a working operating system for Apex Designer Pools. Working, tested product
 - Never claim a test, deployment or integration passed unless verified.
 - Never commit secrets, production customer records or private rate cards.
 
-## Immediate priority
-Build the responsive branded application shell, then authentication, customer/property identity and lead intake. Keep the current canonical blueprint as reference, not a new documentation task.
+## Immediate priority — feature freeze, owner set 2026-11-26
+Feature scope is frozen until the core path runs on Cloudflare staging and has been used by one real Apex customer.
+- Core path: public inquiry → lead/customer/property → opportunity → proposal → customer review.
+- Allowed work: bugs, security and financial-integrity fixes on the core path, and staging-readiness (live Hyperdrive and R2 bindings, secure production cookies, Sentry, OpenNext deploy and rollback).
+- Not allowed without explicit owner approval: new features, screens, studios, integrations or automation, and expansion of Marketing Studio, Design Studio, calendar, tasks, projects or n8n automation.
+- Hardening outside the core path waits unless it fixes a security or data-integrity defect.
+- `scripts/check-scope.mjs` enforces this in CI. Never set `APEX_SCOPE_APPROVED` and never weaken the scope guard without the owner's explicit approval in the conversation; quote that approval in the PR.
+- Every PR description states which core-path step it advances.
+Keep the current canonical blueprint as reference, not a new documentation task.
