@@ -11,17 +11,29 @@
  * requirement does not license the tool to extrapolate.
  */
 
-import { calc, fromCalc, inp, withWaste, type Calc, type NetAndWaste } from './calc.ts';
-import { crossSectionArea, floorSlantLength, profileFacts, type ProfileSegment } from './profile.ts';
+import {
+  calc,
+  fromCalc,
+  inp,
+  withWaste,
+  type Calc,
+  type NetAndWaste,
+} from "./calc.ts";
+import {
+  crossSectionArea,
+  floorSlantLength,
+  profileFacts,
+  type ProfileSegment,
+} from "./profile.ts";
 import {
   BAR_PROPERTIES,
   selectDetail,
   type DetailSelection,
   type EnvelopeMatch,
   type StandardDetail,
-} from './standardDetail.ts';
-import type { Job } from './types.ts';
-import { CF_PER_CY, inToFt } from './units.ts';
+} from "./standardDetail.ts";
+import type { Job } from "./types.ts";
+import { CF_PER_CY, inToFt } from "./units.ts";
 
 // --- bar schedule -----------------------------------------------------------
 
@@ -115,8 +127,16 @@ export function buildBarSchedule(
   const out: BarRequirement[] = [];
 
   // Floor, both directions.
-  out.push({ family: 'Floor — transverse', count: n(slant), lengthFt: W + lap });
-  out.push({ family: 'Floor — longitudinal', count: n(W), lengthFt: slant + lap });
+  out.push({
+    family: "Floor — transverse",
+    count: n(slant),
+    lengthFt: W + lap,
+  });
+  out.push({
+    family: "Floor — longitudinal",
+    count: n(W),
+    lengthFt: slant + lap,
+  });
 
   // Side walls. Verticals take the depth at their station; horizontals run only
   // as far as the wall is deep enough to carry them.
@@ -127,21 +147,29 @@ export function buildBarSchedule(
   // Grouped by actual length, not averaged — a wall that steps from 5 ft to
   // 7.5 ft packs into stock lengths differently than the same footage at one
   // average height.
-  out.push(...groupByLength('Side walls — vertical (2 walls)', verticalLengths, 2));
+  out.push(
+    ...groupByLength("Side walls — vertical (2 walls)", verticalLengths, 2),
+  );
 
   const horizontalLengths: number[] = [];
   for (let h = 0; h <= dMax + 1e-9; h += s) {
     const run = runDeeperThan(segments, h);
     if (run > 0) horizontalLengths.push(run + lap);
   }
-  out.push(...groupByLength('Side walls — horizontal (2 walls)', horizontalLengths, 2));
+  out.push(
+    ...groupByLength("Side walls — horizontal (2 walls)", horizontalLengths, 2),
+  );
 
   // End walls.
   for (const [name, d] of [
-    ['Shallow end wall', depths.firstDepthFt],
-    ['Deep end wall', depths.endDepthFt],
+    ["Shallow end wall", depths.firstDepthFt],
+    ["Deep end wall", depths.endDepthFt],
   ] as const) {
-    out.push({ family: `${name} — horizontal`, count: n(d), lengthFt: W + lap });
+    out.push({
+      family: `${name} — horizontal`,
+      count: n(d),
+      lengthFt: W + lap,
+    });
     out.push({ family: `${name} — vertical`, count: n(W), lengthFt: d + lap });
   }
 
@@ -152,32 +180,73 @@ export function buildBarSchedule(
     Math.ceil(zone / inToFt(detail.stressPointSpacingIn)) - Math.ceil(zone / s),
   );
   if (extraPerRun > 0) {
-    out.push({ family: 'Cove supplemental — side walls', count: 2 * extraPerRun, lengthFt: slant + lap });
-    out.push({ family: 'Cove supplemental — end walls', count: 2 * extraPerRun, lengthFt: W + lap });
-    out.push({ family: 'Breakover supplemental', count: 2 * extraPerRun, lengthFt: W + lap });
+    out.push({
+      family: "Cove supplemental — side walls",
+      count: 2 * extraPerRun,
+      lengthFt: slant + lap,
+    });
+    out.push({
+      family: "Cove supplemental — end walls",
+      count: 2 * extraPerRun,
+      lengthFt: W + lap,
+    });
+    out.push({
+      family: "Breakover supplemental",
+      count: 2 * extraPerRun,
+      lengthFt: W + lap,
+    });
   }
 
-  const attachedSpa = job.spa?.attachedToPool === true && job.spa.insetIntoPool !== true
-    ? job.spa
-    : undefined;
+  const attachedSpa =
+    job.spa?.attachedToPool === true && job.spa.insetIntoPool !== true
+      ? job.spa
+      : undefined;
   if (attachedSpa) {
     const Ls = attachedSpa.lengthFt;
     const Ws = attachedSpa.widthFt;
     const ds = attachedSpa.depthFt;
 
-    out.push({ family: 'Attached spa — floor transverse', count: n(Ls), lengthFt: Ws + lap });
-    out.push({ family: 'Attached spa — floor longitudinal', count: n(Ws), lengthFt: Ls + lap });
-    out.push({ family: 'Attached spa — exterior walls vertical (2 side walls)', count: 2 * n(Ls), lengthFt: ds + lap });
-    out.push({ family: 'Attached spa — exterior walls horizontal (2 side walls)', count: 2 * n(ds), lengthFt: Ls + lap });
-    out.push({ family: 'Attached spa — exterior walls vertical (far wall)', count: n(Ws), lengthFt: ds + lap });
-    out.push({ family: 'Attached spa — exterior walls horizontal (far wall)', count: n(ds), lengthFt: Ws + lap });
+    out.push({
+      family: "Attached spa — floor transverse",
+      count: n(Ls),
+      lengthFt: Ws + lap,
+    });
+    out.push({
+      family: "Attached spa — floor longitudinal",
+      count: n(Ws),
+      lengthFt: Ls + lap,
+    });
+    out.push({
+      family: "Attached spa — exterior walls vertical (2 side walls)",
+      count: 2 * n(Ls),
+      lengthFt: ds + lap,
+    });
+    out.push({
+      family: "Attached spa — exterior walls horizontal (2 side walls)",
+      count: 2 * n(ds),
+      lengthFt: Ls + lap,
+    });
+    out.push({
+      family: "Attached spa — exterior walls vertical (far wall)",
+      count: n(Ws),
+      lengthFt: ds + lap,
+    });
+    out.push({
+      family: "Attached spa — exterior walls horizontal (far wall)",
+      count: n(ds),
+      lengthFt: Ws + lap,
+    });
   }
 
   return out;
 }
 
 /** Collapse a list of individual bar lengths into counted families, to the nearest inch. */
-function groupByLength(family: string, lengths: readonly number[], multiplier: number): BarRequirement[] {
+function groupByLength(
+  family: string,
+  lengths: readonly number[],
+  multiplier: number,
+): BarRequirement[] {
   const buckets = new Map<number, number>();
   for (const l of lengths) {
     const key = Math.round(l * 12) / 12;
@@ -241,27 +310,30 @@ export interface StructureQuantities {
 }
 
 export type StructureResult =
-  | { readonly outcome: 'no-detail'; readonly message: string }
+  | { readonly outcome: "no-detail"; readonly message: string }
   | {
-      readonly outcome: 'out-of-envelope';
+      readonly outcome: "out-of-envelope";
       readonly message: string;
       readonly attempts: readonly EnvelopeMatch[];
     }
-  | { readonly outcome: 'quantities'; readonly quantities: StructureQuantities };
+  | {
+      readonly outcome: "quantities";
+      readonly quantities: StructureQuantities;
+    };
 
 const NO_DETAIL_MESSAGE =
-  'No standard detail is stored, so no structural quantities are produced. ' +
-  'Enter the shell thickness, bar size and spacing, bond beam section, dam wall, ' +
-  'cove and stress-point spacing you build to, plus the depth and plan-size range ' +
-  'the detail is good for. That last part is the envelope, and without it there is ' +
-  'nothing to check a job against.';
+  "No standard detail is stored, so no structural quantities are produced. " +
+  "Enter the shell thickness, bar size and spacing, bond beam section, dam wall, " +
+  "cove and stress-point spacing you build to, plus the depth and plan-size range " +
+  "the detail is good for. That last part is the envelope, and without it there is " +
+  "nothing to check a job against.";
 
 const OUT_OF_ENVELOPE_MESSAGE =
-  'This job falls outside every stored standard detail. No structural quantities are ' +
-  'produced. This is not a code requirement — no stamp is required for residential in ' +
-  'Lubbock — it is that the job is outside what your detail covers. Bring in an ' +
-  'engineer, extend the detail, or bring the job back inside the envelope. The tool ' +
-  'states the condition and stops; it does not extrapolate.';
+  "This job falls outside every stored standard detail. No structural quantities are " +
+  "produced. This is not a code requirement — no stamp is required for residential in " +
+  "Lubbock — it is that the job is outside what your detail covers. Bring in an " +
+  "engineer, extend the detail, or bring the job back inside the envelope. The tool " +
+  "states the condition and stops; it does not extrapolate.";
 
 export function computeStructure(
   job: Job,
@@ -270,12 +342,12 @@ export function computeStructure(
 ): StructureResult {
   const selection: DetailSelection = selectDetail(details, job);
 
-  if (selection.outcome === 'no-detail') {
-    return { outcome: 'no-detail', message: NO_DETAIL_MESSAGE };
+  if (selection.outcome === "no-detail") {
+    return { outcome: "no-detail", message: NO_DETAIL_MESSAGE };
   }
-  if (selection.outcome === 'out-of-envelope') {
+  if (selection.outcome === "out-of-envelope") {
     return {
-      outcome: 'out-of-envelope',
+      outcome: "out-of-envelope",
       message: OUT_OF_ENVELOPE_MESSAGE,
       attempts: selection.attempts,
     };
@@ -291,78 +363,108 @@ export function computeStructure(
   const perimeter = 2 * (job.pool.lengthFt + W);
 
   const poolDevelopedArea = calc({
-    id: 'str.poolDevelopedArea',
-    label: 'Pool developed shell area (floor, side walls, end walls)',
-    formula: 'A_dev = (W x L_slant) + (2 x A_sec) + (W x d_first) + (W x d_end)',
-    unit: 'sf',
+    id: "str.poolDevelopedArea",
+    label: "Pool developed shell area (floor, side walls, end walls)",
+    formula:
+      "A_dev = (W x L_slant) + (2 x A_sec) + (W x d_first) + (W x d_end)",
+    unit: "sf",
     inputs: [
-      inp('W', 'Pool width', W, 'ft'),
-      inp('L_slant', 'Floor length on the slope', slant, 'ft'),
-      inp('A_sec', 'Side wall section area', sectionArea, 'sf'),
-      inp('d_first', 'First end wall depth', depths.firstDepthFt, 'ft'),
-      inp('d_end', 'Opposite end wall depth', depths.endDepthFt, 'ft'),
+      inp("W", "Pool width", W, "ft"),
+      inp("L_slant", "Floor length on the slope", slant, "ft"),
+      inp("A_sec", "Side wall section area", sectionArea, "sf"),
+      inp("d_first", "First end wall depth", depths.firstDepthFt, "ft"),
+      inp("d_end", "Opposite end wall depth", depths.endDepthFt, "ft"),
     ],
     compute: ({ W, L_slant, A_sec, d_first, d_end }) =>
       W! * L_slant! + 2 * A_sec! + W! * d_first! + W! * d_end!,
-    notes: ['Step and bench faces are not shot as separate shell area; they are formed within it.'],
+    notes: [
+      "Step and bench faces are not shot as separate shell area; they are formed within it.",
+    ],
   });
 
-  const attachedSpa = job.spa?.attachedToPool === true && job.spa.insetIntoPool !== true
-    ? job.spa
-    : undefined;
+  const attachedSpa =
+    job.spa?.attachedToPool === true && job.spa.insetIntoPool !== true
+      ? job.spa
+      : undefined;
   const attachedSpaDevelopedArea = attachedSpa
     ? calc({
-        id: 'str.spa.attachedDevelopedArea',
-        label: 'Attached spa shell area (floor and three exterior walls)',
-        formula: 'A_spa = L x W + d x (W + 2 x L)',
-        unit: 'sf',
+        id: "str.spa.attachedDevelopedArea",
+        label: "Attached spa shell area (floor and three exterior walls)",
+        formula: "A_spa = L x W + d x (W + 2 x L)",
+        unit: "sf",
         inputs: [
-          inp('L', 'Spa outward run from shared pool wall', attachedSpa.lengthFt, 'ft'),
-          inp('W', 'Spa width along shared pool wall', attachedSpa.widthFt, 'ft'),
-          inp('d', 'Spa water depth', attachedSpa.depthFt, 'ft'),
+          inp(
+            "L",
+            "Spa outward run from shared pool wall",
+            attachedSpa.lengthFt,
+            "ft",
+          ),
+          inp(
+            "W",
+            "Spa width along shared pool wall",
+            attachedSpa.widthFt,
+            "ft",
+          ),
+          inp("d", "Spa water depth", attachedSpa.depthFt, "ft"),
         ],
         compute: ({ L, W, d }) => L! * W! + d! * (W! + 2 * L!),
         notes: [
-          'The shared pool edge is the dam wall and is taken off separately, so this shell area includes only the spa floor and three exterior walls.',
+          "The shared pool edge is the dam wall and is taken off separately, so this shell area includes only the spa floor and three exterior walls.",
         ],
       })
     : undefined;
-  const attachedSpaCoveRunFt = attachedSpa ? 2 * (attachedSpa.lengthFt + attachedSpa.widthFt) : 0;
-  const attachedSpaExteriorPerimeterFt = attachedSpa ? attachedSpa.widthFt + 2 * attachedSpa.lengthFt : 0;
+  const attachedSpaCoveRunFt = attachedSpa
+    ? 2 * (attachedSpa.lengthFt + attachedSpa.widthFt)
+    : 0;
+  const attachedSpaExteriorPerimeterFt = attachedSpa
+    ? attachedSpa.widthFt + 2 * attachedSpa.lengthFt
+    : 0;
   const covePerimeter = perimeter + attachedSpaCoveRunFt;
   const effectiveBondBeamPerimeter = perimeter + attachedSpaExteriorPerimeterFt;
 
   const developedArea = calc({
-    id: 'str.developedArea',
-    label: 'Total developed shell area',
-    formula: attachedSpaDevelopedArea ? 'A_dev = A_pool + A_spa' : 'A_dev = A_pool',
-    unit: 'sf',
+    id: "str.developedArea",
+    label: "Total developed shell area",
+    formula: attachedSpaDevelopedArea
+      ? "A_dev = A_pool + A_spa"
+      : "A_dev = A_pool",
+    unit: "sf",
     inputs: [
-      fromCalc('A_pool', poolDevelopedArea),
-      ...(attachedSpaDevelopedArea ? [fromCalc('A_spa', attachedSpaDevelopedArea)] : []),
+      fromCalc("A_pool", poolDevelopedArea),
+      ...(attachedSpaDevelopedArea
+        ? [fromCalc("A_spa", attachedSpaDevelopedArea)]
+        : []),
     ],
     compute: ({ A_pool, A_spa }) => A_pool! + (A_spa ?? 0),
   });
 
   const shellVolume = calc({
-    id: 'str.shellVolume',
-    label: 'Shell gunite, net',
-    formula: 'V_shell = A_dev x t',
-    unit: 'cf',
-    inputs: [fromCalc('A_dev', developedArea), inp('t', 'Shell thickness', t, 'ft')],
+    id: "str.shellVolume",
+    label: "Shell gunite, net",
+    formula: "V_shell = A_dev x t",
+    unit: "cf",
+    inputs: [
+      fromCalc("A_dev", developedArea),
+      inp("t", "Shell thickness", t, "ft"),
+    ],
     compute: ({ A_dev, t }) => A_dev! * t!,
     source: `Standard detail ${detail.id}, rev ${detail.versionDate}`,
   });
 
   const coveLeg = inToFt(detail.coveLegIn);
   const coveVolume = calc({
-    id: 'str.coveVolume',
-    label: 'Cove fillet at the floor-to-wall junction',
-    formula: 'V_cove = 0.5 x leg^2 x P_cove',
-    unit: 'cf',
+    id: "str.coveVolume",
+    label: "Cove fillet at the floor-to-wall junction",
+    formula: "V_cove = 0.5 x leg^2 x P_cove",
+    unit: "cf",
     inputs: [
-      inp('leg', 'Cove leg', coveLeg, 'ft'),
-      inp('P_cove', 'Cove run (pool plus attached spa floor-to-wall perimeter)', covePerimeter, 'ft'),
+      inp("leg", "Cove leg", coveLeg, "ft"),
+      inp(
+        "P_cove",
+        "Cove run (pool plus attached spa floor-to-wall perimeter)",
+        covePerimeter,
+        "ft",
+      ),
     ],
     compute: ({ leg, P_cove }) => 0.5 * leg! * leg! * P_cove!,
   });
@@ -370,37 +472,51 @@ export function computeStructure(
   const bbW = inToFt(detail.bondBeamWidthIn);
   const bbD = inToFt(detail.bondBeamDepthIn);
   const bondBeamVolume = calc({
-    id: 'str.bondBeam',
-    label: 'Bond beam, volume beyond the wall section',
-    formula: 'V_bb = (w_bb - t) x d_bb x P',
-    unit: 'cf',
+    id: "str.bondBeam",
+    label: "Bond beam, volume beyond the wall section",
+    formula: "V_bb = (w_bb - t) x d_bb x P",
+    unit: "cf",
     inputs: [
-      inp('w_bb', 'Bond beam width', bbW, 'ft'),
-      inp('t', 'Shell thickness', t, 'ft'),
-      inp('d_bb', 'Bond beam depth', bbD, 'ft'),
-      inp('P', 'Pool perimeter plus three exterior attached-spa edges', effectiveBondBeamPerimeter, 'ft'),
+      inp("w_bb", "Bond beam width", bbW, "ft"),
+      inp("t", "Shell thickness", t, "ft"),
+      inp("d_bb", "Bond beam depth", bbD, "ft"),
+      inp(
+        "P",
+        "Pool perimeter plus three exterior attached-spa edges",
+        effectiveBondBeamPerimeter,
+        "ft",
+      ),
     ],
     compute: ({ w_bb, t, d_bb, P }) => Math.max(0, w_bb! - t!) * d_bb! * P!,
-    notes: ['Only the volume beyond the wall section is added — the wall thickness is already in the shell line.'],
+    notes: [
+      "Only the volume beyond the wall section is added — the wall thickness is already in the shell line.",
+    ],
   });
 
   let damWallVolume: Calc | undefined;
   if (job.spa?.attachedToPool) {
     const damT = inToFt(detail.damWallThicknessIn);
     damWallVolume = calc({
-      id: 'str.damWall',
-      label: 'Spa dam wall',
-      formula: 'V_dam = t_dam x h_dam x L_dam',
-      unit: 'cf',
+      id: "str.damWall",
+      label: "Spa dam wall",
+      formula: "V_dam = t_dam x h_dam x L_dam",
+      unit: "cf",
       inputs: [
-        inp('t_dam', 'Dam wall thickness', damT, 'ft'),
-        inp('h_dam', 'Dam wall height above pool water', job.spa.damWallHeightFt, 'ft'),
-        inp('L_dam', 'Dam wall length (spa width)', job.spa.widthFt, 'ft'),
+        inp("t_dam", "Dam wall thickness", damT, "ft"),
+        inp(
+          "h_dam",
+          "Dam wall height above pool water",
+          job.spa.damWallHeightFt,
+          "ft",
+        ),
+        inp("L_dam", "Dam wall length (spa width)", job.spa.widthFt, "ft"),
       ],
       compute: ({ t_dam, h_dam, L_dam }) => t_dam! * h_dam! * L_dam!,
       source: `Dam wall thickness from standard detail ${detail.id}`,
     });
-    if (Math.abs(detail.damWallThicknessIn - job.spa.damWallThicknessIn) > 0.01) {
+    if (
+      Math.abs(detail.damWallThicknessIn - job.spa.damWallThicknessIn) > 0.01
+    ) {
       notes.push(
         `Dam wall thickness differs between the job (${job.spa.damWallThicknessIn} in) and the standard detail (${detail.damWallThicknessIn} in). The detail governs; the job entry is ignored for quantities.`,
       );
@@ -408,33 +524,36 @@ export function computeStructure(
   }
 
   const guniteNet = calc({
-    id: 'str.gunite.net',
+    id: "str.gunite.net",
     label: `Gunite, net in place (${detail.gunitePsi} psi)`,
     formula: damWallVolume
-      ? 'V_net = V_shell + V_cove + V_bb + V_dam'
-      : 'V_net = V_shell + V_cove + V_bb',
-    unit: 'cf',
+      ? "V_net = V_shell + V_cove + V_bb + V_dam"
+      : "V_net = V_shell + V_cove + V_bb",
+    unit: "cf",
     inputs: [
-      fromCalc('V_shell', shellVolume),
-      fromCalc('V_cove', coveVolume),
-      fromCalc('V_bb', bondBeamVolume),
-      ...(damWallVolume ? [fromCalc('V_dam', damWallVolume)] : []),
+      fromCalc("V_shell", shellVolume),
+      fromCalc("V_cove", coveVolume),
+      fromCalc("V_bb", bondBeamVolume),
+      ...(damWallVolume ? [fromCalc("V_dam", damWallVolume)] : []),
     ],
-    compute: ({ V_shell, V_cove, V_bb, V_dam }) => V_shell! + V_cove! + V_bb! + (V_dam ?? 0),
+    compute: ({ V_shell, V_cove, V_bb, V_dam }) =>
+      V_shell! + V_cove! + V_bb! + (V_dam ?? 0),
   });
 
-  const gunite = withWaste(guniteNet, detail.reboundAllowance, 'str.gunite');
+  const gunite = withWaste(guniteNet, detail.reboundAllowance, "str.gunite");
   const guniteCy = calc({
-    id: 'str.gunite.cy',
-    label: 'Gunite order quantity',
-    formula: 'CY = V_ord / 27',
-    unit: 'cy',
+    id: "str.gunite.cy",
+    label: "Gunite order quantity",
+    formula: "CY = V_ord / 27",
+    unit: "cy",
     inputs: [
-      fromCalc('V_ord', gunite.ordered),
-      inp('k', 'Cubic feet per cubic yard', CF_PER_CY, 'cf/cy'),
+      fromCalc("V_ord", gunite.ordered),
+      inp("k", "Cubic feet per cubic yard", CF_PER_CY, "cf/cy"),
     ],
     compute: ({ V_ord, k }) => V_ord! / k!,
-    notes: ['Rebound and overspray are the waste line above, never folded into the net volume.'],
+    notes: [
+      "Rebound and overspray are the waste line above, never folded into the net volume.",
+    ],
   });
 
   // --- steel ---------------------------------------------------------------
@@ -443,26 +562,43 @@ export function computeStructure(
   const barProps = BAR_PROPERTIES[detail.barSize];
 
   const barLinearFeet = calc({
-    id: 'str.bar.lf',
+    id: "str.bar.lf",
     label: `Shell reinforcement ${detail.barSize} at ${detail.barSpacingIn} in o.c. each way`,
-    formula: 'LF = SUM(count x length per family)',
-    unit: 'lf',
+    formula: "LF = SUM(count x length per family)",
+    unit: "lf",
     inputs: barSchedule.map((r, i) =>
-      inp(`f${i + 1}`, `${r.family} — ${r.count} @ ${r.lengthFt.toFixed(2)} ft`, r.count * r.lengthFt, 'lf'),
+      inp(
+        `f${i + 1}`,
+        `${r.family} — ${r.count} @ ${r.lengthFt.toFixed(2)} ft`,
+        r.count * r.lengthFt,
+        "lf",
+      ),
     ),
     compute: (v) => Object.values(v).reduce((a, b) => a + b, 0),
     source: `Standard detail ${detail.id}, rev ${detail.versionDate}`,
-    notes: [`Includes ${detail.barLapAllowanceFt} ft lap and hook allowance on every bar.`],
+    notes: [
+      `Includes ${detail.barLapAllowanceFt} ft lap and hook allowance on every bar.`,
+    ],
   });
 
   const bondBeamBarLf = calc({
-    id: 'str.bondBeam.bar',
+    id: "str.bondBeam.bar",
     label: `Bond beam continuous ${detail.bondBeamBarSize}`,
-    formula: 'LF = n x P',
-    unit: 'lf',
+    formula: "LF = n x P",
+    unit: "lf",
     inputs: [
-      inp('n', 'Continuous bars in the bond beam', detail.bondBeamBarCount, 'ea'),
-      inp('P', 'Pool perimeter plus three exterior attached-spa edges', effectiveBondBeamPerimeter, 'ft'),
+      inp(
+        "n",
+        "Continuous bars in the bond beam",
+        detail.bondBeamBarCount,
+        "ea",
+      ),
+      inp(
+        "P",
+        "Pool perimeter plus three exterior attached-spa edges",
+        effectiveBondBeamPerimeter,
+        "ft",
+      ),
     ],
     compute: ({ n, P }) => n! * P!,
   });
@@ -472,17 +608,28 @@ export function computeStructure(
   // averaging the two would understate the order.
   const bbProps = BAR_PROPERTIES[detail.bondBeamBarSize];
   const barWeight = calc({
-    id: 'str.bar.weight',
-    label: 'Reinforcement weight',
-    formula: 'w = (LF_shell x w_shell) + (LF_bb x w_bb)',
-    unit: 'lb',
+    id: "str.bar.weight",
+    label: "Reinforcement weight",
+    formula: "w = (LF_shell x w_shell) + (LF_bb x w_bb)",
+    unit: "lb",
     inputs: [
-      fromCalc('LF_shell', barLinearFeet),
-      inp('w_shell', `${detail.barSize} unit weight`, barProps.lbPerFt, 'lb/ft'),
-      fromCalc('LF_bb', bondBeamBarLf),
-      inp('w_bb', `${detail.bondBeamBarSize} unit weight`, bbProps.lbPerFt, 'lb/ft'),
+      fromCalc("LF_shell", barLinearFeet),
+      inp(
+        "w_shell",
+        `${detail.barSize} unit weight`,
+        barProps.lbPerFt,
+        "lb/ft",
+      ),
+      fromCalc("LF_bb", bondBeamBarLf),
+      inp(
+        "w_bb",
+        `${detail.bondBeamBarSize} unit weight`,
+        bbProps.lbPerFt,
+        "lb/ft",
+      ),
     ],
-    compute: ({ LF_shell, w_shell, LF_bb, w_bb }) => LF_shell! * w_shell! + LF_bb! * w_bb!,
+    compute: ({ LF_shell, w_shell, LF_bb, w_bb }) =>
+      LF_shell! * w_shell! + LF_bb! * w_bb!,
     notes:
       detail.bondBeamBarSize === detail.barSize
         ? undefined
@@ -494,36 +641,45 @@ export function computeStructure(
   const cutPlan = optimizeCuts(
     [
       ...barSchedule,
-      { family: 'Bond beam continuous', count: detail.bondBeamBarCount, lengthFt: effectiveBondBeamPerimeter },
+      {
+        family: "Bond beam continuous",
+        count: detail.bondBeamBarCount,
+        lengthFt: effectiveBondBeamPerimeter,
+      },
     ],
     detail.stockBarLengthFt,
   );
 
   const stockBars = calc({
-    id: 'str.bar.stock',
+    id: "str.bar.stock",
     label: `Stock bars to order (${detail.stockBarLengthFt} ft lengths)`,
-    formula: 'N = first-fit-decreasing pack of the bar schedule into stock lengths',
-    unit: 'ea',
+    formula:
+      "N = first-fit-decreasing pack of the bar schedule into stock lengths",
+    unit: "ea",
     inputs: [
-      inp('LF_req', 'Required bar length', cutPlan.requiredLf, 'lf'),
-      inp('L_stock', 'Stock length', detail.stockBarLengthFt, 'ft'),
-      inp('LF_drop', 'Drop', cutPlan.dropLf, 'lf'),
+      inp("LF_req", "Required bar length", cutPlan.requiredLf, "lf"),
+      inp("L_stock", "Stock length", detail.stockBarLengthFt, "ft"),
+      inp("LF_drop", "Drop", cutPlan.dropLf, "lf"),
     ],
     compute: () => cutPlan.stockBars,
     notes: [
       `Drop ${cutPlan.dropLf.toFixed(1)} lf, ${(cutPlan.dropPct * 100).toFixed(1)}% of stock ordered.`,
       cutPlan.splices > 0
         ? `${cutPlan.splices} bars run longer than a ${detail.stockBarLengthFt} ft stock length and carry a splice.`
-        : 'No bar exceeds a stock length; no splices.',
+        : "No bar exceeds a stock length; no splices.",
     ],
   });
 
   // Ties: one at each intersection of the two bar directions, per panel.
   const s = inToFt(detail.barSpacingIn);
   const attachedSpaIntersections = attachedSpa
-    ? (Math.floor(attachedSpa.lengthFt / s) + 1) * (Math.floor(attachedSpa.widthFt / s) + 1) +
-      2 * (Math.floor(attachedSpa.lengthFt / s) + 1) * (Math.floor(attachedSpa.depthFt / s) + 1) +
-      (Math.floor(attachedSpa.widthFt / s) + 1) * (Math.floor(attachedSpa.depthFt / s) + 1)
+    ? (Math.floor(attachedSpa.lengthFt / s) + 1) *
+        (Math.floor(attachedSpa.widthFt / s) + 1) +
+      2 *
+        (Math.floor(attachedSpa.lengthFt / s) + 1) *
+        (Math.floor(attachedSpa.depthFt / s) + 1) +
+      (Math.floor(attachedSpa.widthFt / s) + 1) *
+        (Math.floor(attachedSpa.depthFt / s) + 1)
     : 0;
   const intersections =
     (Math.floor(slant / s) + 1) * (Math.floor(W / s) + 1) + // floor
@@ -533,43 +689,68 @@ export function computeStructure(
     attachedSpaIntersections;
 
   const tieCount = calc({
-    id: 'str.ties',
-    label: 'Bar ties',
-    formula: 'N_ties = N_intersections x f_tie',
-    unit: 'ea',
+    id: "str.ties",
+    label: "Bar ties",
+    formula: "N_ties = N_intersections x f_tie",
+    unit: "ea",
     inputs: [
-      inp('N_intersections', 'Bar intersections across all panels', intersections, 'ea'),
-      inp('f_tie', 'Fraction of intersections tied', detail.tieFraction, 'fraction'),
+      inp(
+        "N_intersections",
+        "Bar intersections across all panels",
+        intersections,
+        "ea",
+      ),
+      inp(
+        "f_tie",
+        "Fraction of intersections tied",
+        detail.tieFraction,
+        "fraction",
+      ),
     ],
-    compute: ({ N_intersections, f_tie }) => Math.ceil(N_intersections! * f_tie!),
-    notes: ['Side wall intersections use the maximum profile depth, so this is an upper bound on the sloped portion.'],
+    compute: ({ N_intersections, f_tie }) =>
+      Math.ceil(N_intersections! * f_tie!),
+    notes: [
+      "Side wall intersections use the maximum profile depth, so this is an upper bound on the sloped portion.",
+    ],
   });
 
   let pierVolume: Calc | undefined;
   if (detail.piers.length > 0) {
     const total = detail.piers.reduce(
-      (a, pier) => a + (Math.PI / 4) * inToFt(pier.diameterIn) ** 2 * pier.depthFt * pier.count,
+      (a, pier) =>
+        a +
+        (Math.PI / 4) *
+          inToFt(pier.diameterIn) ** 2 *
+          pier.depthFt *
+          pier.count,
       0,
     );
     pierVolume = calc({
-      id: 'str.piers',
-      label: 'Pier concrete',
-      formula: 'V = SUM( pi/4 x D^2 x h x n )',
-      unit: 'cf',
+      id: "str.piers",
+      label: "Pier concrete",
+      formula: "V = SUM( pi/4 x D^2 x h x n )",
+      unit: "cf",
       inputs: detail.piers.map((pier) =>
         inp(
-          pier.label.replace(/\s+/g, '_'),
+          pier.label.replace(/\s+/g, "_"),
           `${pier.label}: ${pier.count} @ ${pier.diameterIn} in x ${pier.depthFt} ft`,
-          (Math.PI / 4) * inToFt(pier.diameterIn) ** 2 * pier.depthFt * pier.count,
-          'cf',
+          (Math.PI / 4) *
+            inToFt(pier.diameterIn) ** 2 *
+            pier.depthFt *
+            pier.count,
+          "cf",
         ),
       ),
       compute: () => total,
       source: `Pier schedule from standard detail ${detail.id}`,
-      notes: ['Pier design, soil bearing and uplift are the engineer’s scope. This is a concrete count only.'],
+      notes: [
+        "Pier design, soil bearing and uplift are the engineer’s scope. This is a concrete count only.",
+      ],
     });
   } else {
-    notes.push('The standard detail carries no pier schedule, so no pier concrete is reported.');
+    notes.push(
+      "The standard detail carries no pier schedule, so no pier concrete is reported.",
+    );
   }
 
   if (!detail.envelopeConfirmed) {
@@ -578,11 +759,11 @@ export function computeStructure(
     );
   }
   if (detail.suppliedFields?.length) {
-    notes.push(`Supplied by the builder: ${detail.suppliedFields.join('; ')}.`);
+    notes.push(`Supplied by the builder: ${detail.suppliedFields.join("; ")}.`);
   }
   if (detail.assumedFields?.length) {
     notes.push(
-      `Filled in on instruction and open to redline: ${detail.assumedFields.join('; ')}.`,
+      `Filled in on instruction and open to redline: ${detail.assumedFields.join("; ")}.`,
     );
   }
   if (detail.shellThicknessIn <= 6) {
@@ -591,11 +772,11 @@ export function computeStructure(
     );
   }
   notes.push(
-    'Nothing in this section is designed by the tool. Every dimension traces to the standard detail named on each line.',
+    "Nothing in this section is designed by the tool. Every dimension traces to the standard detail named on each line.",
   );
 
   return {
-    outcome: 'quantities',
+    outcome: "quantities",
     quantities: {
       detail,
       envelope: selection.match,

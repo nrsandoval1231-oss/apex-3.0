@@ -52,8 +52,10 @@ export function rectArea(rect: DeckRect): number {
  * under-order concrete, which is the expensive direction of wrong.
  */
 export function overlapArea(a: DeckRect, b: DeckRect): number {
-  const w = Math.min(a.xFt + a.widthFt, b.xFt + b.widthFt) - Math.max(a.xFt, b.xFt);
-  const h = Math.min(a.yFt + a.heightFt, b.yFt + b.heightFt) - Math.max(a.yFt, b.yFt);
+  const w =
+    Math.min(a.xFt + a.widthFt, b.xFt + b.widthFt) - Math.max(a.xFt, b.xFt);
+  const h =
+    Math.min(a.yFt + a.heightFt, b.yFt + b.heightFt) - Math.max(a.yFt, b.yFt);
   return w > 0 && h > 0 ? w * h : 0;
 }
 
@@ -92,7 +94,10 @@ export function deckNetArea(
   obstructions: readonly DeckRect[],
 ): number {
   const gross = rectArea(outline);
-  const removed = obstructions.reduce((total, item) => total + overlapArea(outline, item), 0);
+  const removed = obstructions.reduce(
+    (total, item) => total + overlapArea(outline, item),
+    0,
+  );
   // A slab cannot be negative. If someone draws an outline smaller than the pool
   // it sits around, the honest answer is zero deck, not a negative order.
   return Math.max(0, gross - removed);
@@ -113,7 +118,12 @@ export function deckMargins(
   outline: DeckRect,
   poolLengthFt: number,
   poolWidthFt: number,
-): { readonly leftFt: number; readonly rightFt: number; readonly topFt: number; readonly bottomFt: number } {
+): {
+  readonly leftFt: number;
+  readonly rightFt: number;
+  readonly topFt: number;
+  readonly bottomFt: number;
+} {
   return {
     leftFt: Math.max(0, -outline.xFt),
     topFt: Math.max(0, -outline.yFt),
@@ -152,25 +162,30 @@ export function assertDeckOutlineContainsPool(
   poolLengthFt: number,
   poolWidthFt: number,
 ): void {
-  if (!Number.isFinite(outline.xFt) || !Number.isFinite(outline.yFt)
-    || !Number.isFinite(outline.widthFt) || !Number.isFinite(outline.heightFt)) {
-    throw new DeckOutlineError('Deck outline has a non-finite dimension.');
+  if (
+    !Number.isFinite(outline.xFt) ||
+    !Number.isFinite(outline.yFt) ||
+    !Number.isFinite(outline.widthFt) ||
+    !Number.isFinite(outline.heightFt)
+  ) {
+    throw new DeckOutlineError("Deck outline has a non-finite dimension.");
   }
   if (outline.widthFt <= 0 || outline.heightFt <= 0) {
     throw new DeckOutlineError(
       `Deck outline must have positive width and height; got ${outline.widthFt} x ${outline.heightFt} ft.`,
     );
   }
-  const covers = outline.xFt <= 0
-    && outline.yFt <= 0
-    && outline.xFt + outline.widthFt >= poolLengthFt
-    && outline.yFt + outline.heightFt >= poolWidthFt;
+  const covers =
+    outline.xFt <= 0 &&
+    outline.yFt <= 0 &&
+    outline.xFt + outline.widthFt >= poolLengthFt &&
+    outline.yFt + outline.heightFt >= poolWidthFt;
   if (!covers) {
     throw new DeckOutlineError(
-      `Deck outline does not contain the pool. The outline runs x ${outline.xFt} to `
-      + `${outline.xFt + outline.widthFt} ft and y ${outline.yFt} to ${outline.yFt + outline.heightFt} ft, `
-      + `but the pool occupies 0 to ${poolLengthFt} ft by 0 to ${poolWidthFt} ft. `
-      + 'Draw the slab around the water, not through it.',
+      `Deck outline does not contain the pool. The outline runs x ${outline.xFt} to ` +
+        `${outline.xFt + outline.widthFt} ft and y ${outline.yFt} to ${outline.yFt + outline.heightFt} ft, ` +
+        `but the pool occupies 0 to ${poolLengthFt} ft by 0 to ${poolWidthFt} ft. ` +
+        "Draw the slab around the water, not through it.",
     );
   }
 }

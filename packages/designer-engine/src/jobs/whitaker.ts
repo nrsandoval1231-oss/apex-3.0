@@ -25,11 +25,11 @@
  * geometry would prove nothing.
  */
 
-import { deckOutlineFromBorder } from '../deck.ts';
-import { APEX_STANDARD_DETAIL } from '../standardDetail.ts';
-import { findPumpModel } from '../pumpCatalog.ts';
-import { STANDARD_MODEL } from '../standardModel.ts';
-import type { Job } from '../types.ts';
+import { deckOutlineFromBorder } from "../deck.ts";
+import { APEX_STANDARD_DETAIL } from "../standardDetail.ts";
+import { findPumpModel } from "../pumpCatalog.ts";
+import { STANDARD_MODEL } from "../standardModel.ts";
+import type { Job } from "../types.ts";
 
 export interface WhitakerDimensions {
   readonly lengthFt: number;
@@ -44,7 +44,12 @@ export interface WhitakerDimensions {
   readonly distanceToFoundationFt: number;
   readonly deckWidthFt: number;
   /** Omit if there is no spa. The ledger's air blower suggests there is one. */
-  readonly spa?: { lengthFt: number; widthFt: number; depthFt: number; insetIntoPool: boolean };
+  readonly spa?: {
+    lengthFt: number;
+    widthFt: number;
+    depthFt: number;
+    insetIntoPool: boolean;
+  };
   readonly equipmentDistanceFromPoolFt: number;
 }
 
@@ -65,8 +70,8 @@ export interface WhitakerActuals {
 
 export function whitakerJob(d: WhitakerDimensions): Job {
   return {
-    name: 'Whitaker — built 2026, reconciliation',
-    jurisdiction: 'Lubbock, TX',
+    name: "Whitaker — built 2026, reconciliation",
+    jurisdiction: "Lubbock, TX",
     pool: {
       lengthFt: d.lengthFt,
       widthFt: d.widthFt,
@@ -97,7 +102,7 @@ export function whitakerJob(d: WhitakerDimensions): Job {
       : {}),
     site: {
       distanceToFoundationFt: d.distanceToFoundationFt,
-      foundationDescription: 'house slab foundation',
+      foundationDescription: "house slab foundation",
     },
     excavation: {
       ...STANDARD_MODEL.excavation,
@@ -108,10 +113,13 @@ export function whitakerJob(d: WhitakerDimensions): Job {
       ...STANDARD_MODEL.hydraulics!,
       // Ledger shows a variable-speed pump; model unknown, so the catalogue
       // pump with published curves stands in until the real one is named.
-      pumpModel: findPumpModel('SP32900VSPX1'),
+      pumpModel: findPumpModel("SP32900VSPX1"),
     },
     finishes: STANDARD_MODEL.finishes!,
-    deck: { ...STANDARD_MODEL.deck!, outline: deckOutlineFromBorder(d.lengthFt, d.widthFt, d.deckWidthFt) },
+    deck: {
+      ...STANDARD_MODEL.deck!,
+      outline: deckOutlineFromBorder(d.lengthFt, d.widthFt, d.deckWidthFt),
+    },
     equipment: {
       ...STANDARD_MODEL.equipment!,
       distanceFromPoolFt: d.equipmentDistanceFromPoolFt,
@@ -122,7 +130,6 @@ export function whitakerJob(d: WhitakerDimensions): Job {
     // the tool assert a compliance path nobody stated.
   };
 }
-
 
 /**
  * Whitaker as built, per the builder: 14 x 24, 3.5 to 6 ft, a 6 x 6 spa set INTO

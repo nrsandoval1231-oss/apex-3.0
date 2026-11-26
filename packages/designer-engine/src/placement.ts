@@ -10,7 +10,7 @@
  * x = 0, the deep end at x = L, and the house side is y = 0.
  */
 
-import type { Placement, PoolWall } from './types.ts';
+import type { Placement, PoolWall } from "./types.ts";
 
 /** A rectangle in plan feet. */
 export interface Rect {
@@ -21,8 +21,12 @@ export interface Rect {
 }
 
 /** How long the wall is, and therefore how far along it something can slide. */
-export function wallLengthFt(wall: PoolWall, poolLengthFt: number, poolWidthFt: number): number {
-  return wall === 'shallow' || wall === 'deep' ? poolWidthFt : poolLengthFt;
+export function wallLengthFt(
+  wall: PoolWall,
+  poolLengthFt: number,
+  poolWidthFt: number,
+): number {
+  return wall === "shallow" || wall === "deep" ? poolWidthFt : poolLengthFt;
 }
 
 /**
@@ -41,25 +45,41 @@ export function placementRect(
   poolWidthFt: number,
   outward = false,
 ): Rect {
-  const along = clampAlong(placement.alongFt, spanFt, placement.wall, poolLengthFt, poolWidthFt);
+  const along = clampAlong(
+    placement.alongFt,
+    spanFt,
+    placement.wall,
+    poolLengthFt,
+    poolWidthFt,
+  );
   switch (placement.wall) {
-    case 'shallow':
+    case "shallow":
       return outward
         ? { x: -projectFt, y: along, widthFt: projectFt, heightFt: spanFt }
         : { x: 0, y: along, widthFt: projectFt, heightFt: spanFt };
-    case 'deep':
+    case "deep":
       return outward
         ? { x: poolLengthFt, y: along, widthFt: projectFt, heightFt: spanFt }
-        : { x: poolLengthFt - projectFt, y: along, widthFt: projectFt, heightFt: spanFt };
-    case 'top':
+        : {
+            x: poolLengthFt - projectFt,
+            y: along,
+            widthFt: projectFt,
+            heightFt: spanFt,
+          };
+    case "top":
       return outward
         ? { x: along, y: -projectFt, widthFt: spanFt, heightFt: projectFt }
         : { x: along, y: 0, widthFt: spanFt, heightFt: projectFt };
-    case 'bottom':
+    case "bottom":
     default:
       return outward
         ? { x: along, y: poolWidthFt, widthFt: spanFt, heightFt: projectFt }
-        : { x: along, y: poolWidthFt - projectFt, widthFt: spanFt, heightFt: projectFt };
+        : {
+            x: along,
+            y: poolWidthFt - projectFt,
+            widthFt: spanFt,
+            heightFt: projectFt,
+          };
   }
 }
 
@@ -95,7 +115,7 @@ export function alongFromPoint(
   pointXFt: number,
   pointYFt: number,
 ): number {
-  return wall === 'shallow' || wall === 'deep' ? pointYFt : pointXFt;
+  return wall === "shallow" || wall === "deep" ? pointYFt : pointXFt;
 }
 
 /**
@@ -111,12 +131,14 @@ export function nearestWall(
   poolWidthFt: number,
 ): PoolWall {
   const candidates: readonly (readonly [PoolWall, number])[] = [
-    ['shallow', Math.abs(pointXFt - 0)],
-    ['deep', Math.abs(pointXFt - poolLengthFt)],
-    ['top', Math.abs(pointYFt - 0)],
-    ['bottom', Math.abs(pointYFt - poolWidthFt)],
+    ["shallow", Math.abs(pointXFt - 0)],
+    ["deep", Math.abs(pointXFt - poolLengthFt)],
+    ["top", Math.abs(pointYFt - 0)],
+    ["bottom", Math.abs(pointYFt - poolWidthFt)],
   ];
-  return candidates.reduce((best, candidate) => (candidate[1] < best[1] ? candidate : best))[0];
+  return candidates.reduce((best, candidate) =>
+    candidate[1] < best[1] ? candidate : best,
+  )[0];
 }
 
 /** How far the pointer must leave a wall before an object jumps to another. */
@@ -143,26 +165,40 @@ export function resolveDrag(input: {
   readonly poolLengthFt: number;
   readonly poolWidthFt: number;
 }): Placement {
-  const { current, pointXFt, pointYFt, grabOffsetFt, spanFt, poolLengthFt: L, poolWidthFt: W } = input;
+  const {
+    current,
+    pointXFt,
+    pointYFt,
+    grabOffsetFt,
+    spanFt,
+    poolLengthFt: L,
+    poolWidthFt: W,
+  } = input;
 
   const distanceTo = (wall: PoolWall) =>
-    wall === 'shallow' ? Math.abs(pointXFt)
-      : wall === 'deep' ? Math.abs(pointXFt - L)
-        : wall === 'top' ? Math.abs(pointYFt)
+    wall === "shallow"
+      ? Math.abs(pointXFt)
+      : wall === "deep"
+        ? Math.abs(pointXFt - L)
+        : wall === "top"
+          ? Math.abs(pointYFt)
           : Math.abs(pointYFt - W);
 
   // Stay put unless the pointer is meaningfully closer to another wall. Without
   // the margin an object flickers between two walls near a corner.
   const candidate = nearestWall(pointXFt, pointYFt, L, W);
-  const wall = distanceTo(candidate) + WALL_SWITCH_MARGIN_FT < distanceTo(current.wall)
-    ? candidate
-    : current.wall;
+  const wall =
+    distanceTo(candidate) + WALL_SWITCH_MARGIN_FT < distanceTo(current.wall)
+      ? candidate
+      : current.wall;
 
   // Turning a corner changes which axis "along" means, so the grab offset from
   // the old wall no longer applies. Centring on the pointer is the least
   // surprising thing to do at that moment.
   const switched = wall !== current.wall;
-  const raw = alongFromPoint(wall, pointXFt, pointYFt) - (switched ? spanFt / 2 : grabOffsetFt);
+  const raw =
+    alongFromPoint(wall, pointXFt, pointYFt) -
+    (switched ? spanFt / 2 : grabOffsetFt);
 
   return { wall, alongFt: snapAlong(clampAlong(raw, spanFt, wall, L, W)) };
 }
@@ -170,10 +206,10 @@ export function resolveDrag(input: {
 /** Do two rectangles overlap? Touching edges do not count. */
 export function overlaps(a: Rect, b: Rect): boolean {
   return (
-    a.x < b.x + b.widthFt
-    && b.x < a.x + a.widthFt
-    && a.y < b.y + b.heightFt
-    && b.y < a.y + a.heightFt
+    a.x < b.x + b.widthFt &&
+    b.x < a.x + a.widthFt &&
+    a.y < b.y + b.heightFt &&
+    b.y < a.y + a.heightFt
   );
 }
 
@@ -191,29 +227,56 @@ export function overlaps(a: Rect, b: Rect): boolean {
  * always been on its default wall keeps its shape the first time it moves.
  */
 export function stepFootprint(
-  step: { treadRunIn: number; treadCount: number; treadWidthIn: number; position?: { xFt: number; yFt: number }; placement?: Placement },
+  step: {
+    treadRunIn: number;
+    treadCount: number;
+    treadWidthIn: number;
+    position?: { xFt: number; yFt: number };
+    placement?: Placement;
+  },
   poolLengthFt: number,
   poolWidthFt: number,
 ): Rect {
   const runFt = (step.treadRunIn / 12) * step.treadCount;
   const widthFt = step.treadWidthIn / 12;
   if (step.position) {
-    return { x: step.position.xFt, y: step.position.yFt, widthFt: runFt, heightFt: widthFt };
+    return {
+      x: step.position.xFt,
+      y: step.position.yFt,
+      widthFt: runFt,
+      heightFt: widthFt,
+    };
   }
-  const place = step.placement ?? { wall: 'shallow' as const, alongFt: (poolWidthFt - widthFt) / 2 };
+  const place = step.placement ?? {
+    wall: "shallow" as const,
+    alongFt: (poolWidthFt - widthFt) / 2,
+  };
   return placementRect(place, widthFt, runFt, poolLengthFt, poolWidthFt);
 }
 
 export function seatFootprint(
-  seat: { surfaceWidthIn: number; surfaceDepthIn: number; position?: { xFt: number; yFt: number }; placement?: Placement },
+  seat: {
+    surfaceWidthIn: number;
+    surfaceDepthIn: number;
+    position?: { xFt: number; yFt: number };
+    placement?: Placement;
+  },
   poolLengthFt: number,
   poolWidthFt: number,
 ): Rect {
   const widthFt = seat.surfaceWidthIn / 12;
   const depthFt = seat.surfaceDepthIn / 12;
   if (seat.position) {
-    return { x: seat.position.xFt, y: seat.position.yFt, widthFt, heightFt: depthFt };
+    return {
+      x: seat.position.xFt,
+      y: seat.position.yFt,
+      widthFt,
+      heightFt: depthFt,
+    };
   }
-  const place = seat.placement ?? { wall: 'bottom' as const, alongFt: poolLengthFt * 0.62 };
+  const place = seat.placement ?? {
+    wall: "bottom" as const,
+    alongFt: poolLengthFt * 0.62,
+  };
   return placementRect(place, widthFt, depthFt, poolLengthFt, poolWidthFt);
 }

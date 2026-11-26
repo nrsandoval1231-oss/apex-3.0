@@ -529,7 +529,9 @@ test("an opportunity note waits for a pending local save and uses its returned v
         response.request().postDataJSON().details ===
           "Updated fictional consultation",
     );
-    await page.getByRole("button", { name: "Save changes", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
     await firstReceived;
     expect(requests).toEqual([
       { details: "Updated fictional consultation", version },
@@ -680,7 +682,9 @@ test("a queued dirty draft keeps its local version lineage across an external wr
       page
         .locator(".crm-detail-grid > .crm-section")
         .getByRole("alert")
-        .filter({ hasText: "This opportunity changed. Refresh before saving." }),
+        .filter({
+          hasText: "This opportunity changed. Refresh before saving.",
+        }),
     ).toBeVisible();
     const persisted = (await snapshot(page)).crm.leads.find(
       (lead) => lead.id === id,

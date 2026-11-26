@@ -647,13 +647,14 @@ function LeadForm({
     setMessage("");
     setSaveFailed(false);
     try {
-      const saved = lead && onSave
-        ? await onSave(values as OpportunityPatch)
-        : ((await mutate(
-            lead ? `/api/opportunities/${lead.id}` : "/api/opportunities",
-            lead ? "PATCH" : "POST",
-            values,
-          )) as { version?: number });
+      const saved =
+        lead && onSave
+          ? await onSave(values as OpportunityPatch)
+          : ((await mutate(
+              lead ? `/api/opportunities/${lead.id}` : "/api/opportunities",
+              lead ? "PATCH" : "POST",
+              values,
+            )) as { version?: number });
       if (baseline) {
         const updated = {
           ...baseline,
@@ -946,24 +947,26 @@ export function OpportunityDetail({ id }: { id: string }) {
       };
     const queue = patchQueue.current;
     const expectedVersion = patch.version ?? initialVersion;
-    const request = queue.tail.catch(() => undefined).then(async () => {
-      let version = expectedVersion;
-      const visited = new Set<number>();
-      // Only successful writes from this page may advance a queued patch.
-      while (!visited.has(version)) {
-        visited.add(version);
-        const nextVersion = queue.localVersions.get(version);
-        if (nextVersion === undefined) break;
-        version = nextVersion;
-      }
-      const result = (await mutate(`/api/opportunities/${id}`, "PATCH", {
-        ...patch,
-        version,
-      })) as { version?: number };
-      if (result.version !== undefined && result.version > version)
-        queue.localVersions.set(version, result.version);
-      return result;
-    });
+    const request = queue.tail
+      .catch(() => undefined)
+      .then(async () => {
+        let version = expectedVersion;
+        const visited = new Set<number>();
+        // Only successful writes from this page may advance a queued patch.
+        while (!visited.has(version)) {
+          visited.add(version);
+          const nextVersion = queue.localVersions.get(version);
+          if (nextVersion === undefined) break;
+          version = nextVersion;
+        }
+        const result = (await mutate(`/api/opportunities/${id}`, "PATCH", {
+          ...patch,
+          version,
+        })) as { version?: number };
+        if (result.version !== undefined && result.version > version)
+          queue.localVersions.set(version, result.version);
+        return result;
+      });
     queue.tail = request.then(
       () => undefined,
       () => undefined,

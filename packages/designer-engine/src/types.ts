@@ -10,8 +10,8 @@
  * the same as the code text.
  */
 
-import type { DeckRect } from './deck.ts';
-import type { PlanPoint } from './grid.ts';
+import type { DeckRect } from "./deck.ts";
+import type { PlanPoint } from "./grid.ts";
 
 /** A saved pre-v3 profile. Readable for exact migration and compatibility. */
 export interface DepthProfile {
@@ -26,9 +26,9 @@ export interface DepthProfile {
   /** Water depth over the deep flat. ft */
   readonly deepDepth: number;
   /** Present on generalized profiles; these stations are calculation authority. */
-  readonly kind?: 'linear-stations';
+  readonly kind?: "linear-stations";
   readonly stations?: readonly DepthStation[];
-  readonly preset?: 'sports-3-5-3';
+  readonly preset?: "sports-3-5-3";
 }
 
 export interface DepthStation {
@@ -41,7 +41,7 @@ export interface DepthStation {
 /** Calculation authority for generalized longitudinal floors. */
 export type LegacyDepthProfile = DepthProfile;
 export type StationDepthProfile = DepthProfile & {
-  readonly kind: 'linear-stations';
+  readonly kind: "linear-stations";
   readonly stations: readonly DepthStation[];
 };
 
@@ -50,7 +50,7 @@ export type StationDepthProfile = DepthProfile & {
  * draws it: shallow end on the left, deep end on the right, house side at the
  * top.
  */
-export type PoolWall = 'shallow' | 'deep' | 'top' | 'bottom';
+export type PoolWall = "shallow" | "deep" | "top" | "bottom";
 
 /**
  * Where something sits along its wall.
@@ -125,7 +125,7 @@ export interface StepSet {
   readonly placement?: Placement;
 }
 
-export type SeatKind = 'bench' | 'swimout' | 'tanningLedge';
+export type SeatKind = "bench" | "swimout" | "tanningLedge";
 
 /**
  * Bench / underwater seat / swimout / tanning ledge.
@@ -172,7 +172,7 @@ export interface Seat {
  * placed objects, and modelling six draggable dots around a 6 ft spa would be
  * precision nobody works to.
  */
-export type AccessoryKind = 'bubbler' | 'deck-jet';
+export type AccessoryKind = "bubbler" | "deck-jet";
 
 export interface Accessory {
   readonly id: string;
@@ -251,7 +251,7 @@ export interface PoolBody {
 }
 
 /** Which edge of the plan as drawn a property line runs along. */
-export type PropertyLineSide = 'left' | 'right' | 'top' | 'bottom';
+export type PropertyLineSide = "left" | "right" | "top" | "bottom";
 
 /**
  * A lot boundary, drawn and dimensioned on the plan.
@@ -338,7 +338,7 @@ export interface ExcavationParams {
 
 export interface Job {
   readonly name: string;
-  readonly jurisdiction: 'Lubbock, TX';
+  readonly jurisdiction: "Lubbock, TX";
   readonly pool: PoolBody;
   readonly spa?: Spa;
   readonly site: SiteGeometry;
@@ -353,15 +353,15 @@ export interface Job {
 // --- hydraulics -------------------------------------------------------------
 
 export type RunRole =
-  | 'suction-branch'
-  | 'suction-trunk'
-  | 'skimmer'
-  | 'return-trunk'
-  | 'return-branch'
-  | 'spa-jet';
+  | "suction-branch"
+  | "suction-trunk"
+  | "skimmer"
+  | "return-trunk"
+  | "return-branch"
+  | "spa-jet";
 
 /** How a run's design flow relates to total system flow. */
-export type FlowBasis = 'full-system' | { readonly dividedBy: number };
+export type FlowBasis = "full-system" | { readonly dividedBy: number };
 
 export interface PlumbingRun {
   readonly id: string;
@@ -369,10 +369,10 @@ export interface PlumbingRun {
   readonly role: RunRole;
   /** Measured developed length of pipe. ft */
   readonly lengthFt: number;
-  readonly fittings: readonly import('./pipe.ts').FittingCount[];
+  readonly fittings: readonly import("./pipe.ts").FittingCount[];
   readonly flowBasis: FlowBasis;
   /** Fixed size, or omit to let the engine size the run to the velocity target. */
-  readonly size?: import('./pipe.ts').NominalSize;
+  readonly size?: import("./pipe.ts").NominalSize;
 }
 
 /**
@@ -403,9 +403,9 @@ export interface HydraulicsParams {
   readonly equipmentLosses: readonly EquipmentLoss[];
   /** Static lift from water level to the highest point in the system. ft */
   readonly staticLiftFt: number;
-  readonly pumpCurve?: import('./pumpCatalog.ts').PumpCurve;
+  readonly pumpCurve?: import("./pumpCatalog.ts").PumpCurve;
   /** Specified pump. Identity and horsepower; a curve may or may not exist for it. */
-  readonly pumpModel?: import('./pumpCatalog.ts').PumpModel;
+  readonly pumpModel?: import("./pumpCatalog.ts").PumpModel;
   /** Hydrostatic relief valves in the shell floor. */
   readonly hydrostaticReliefValves: number;
 }
@@ -486,7 +486,7 @@ export interface CoverParams {
 
 // --- equipment, gas, pad ----------------------------------------------------
 
-export type Fuel = 'natural-gas' | 'propane';
+export type Fuel = "natural-gas" | "propane";
 
 /** One appliance on the shared gas run. Existing appliances count. */
 export interface GasAppliance {
@@ -570,5 +570,5 @@ export interface EquipmentParams {
   /** Manual valves on the pad. */
   readonly manualValves: number;
   /** Candidate pumps to select from. Defaults to the whole catalog. */
-  readonly pumpCandidates?: readonly import('./pumpCatalog.ts').PumpModel[];
+  readonly pumpCandidates?: readonly import("./pumpCatalog.ts").PumpModel[];
 }

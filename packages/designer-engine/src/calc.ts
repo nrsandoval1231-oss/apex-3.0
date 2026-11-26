@@ -50,10 +50,14 @@ export function calc(spec: CalcSpec): Calc {
   const bySymbol: Record<string, number> = {};
   for (const i of spec.inputs) {
     if (i.symbol in bySymbol) {
-      throw new Error(`calc "${spec.id}": duplicate input symbol "${i.symbol}"`);
+      throw new Error(
+        `calc "${spec.id}": duplicate input symbol "${i.symbol}"`,
+      );
     }
     if (!Number.isFinite(i.value)) {
-      throw new Error(`calc "${spec.id}": input "${i.symbol}" is not a finite number`);
+      throw new Error(
+        `calc "${spec.id}": input "${i.symbol}" is not a finite number`,
+      );
     }
     bySymbol[i.symbol] = i.value;
   }
@@ -77,7 +81,12 @@ export function calc(spec: CalcSpec): Calc {
 }
 
 /** Shorthand for declaring an input inline. */
-export function inp(symbol: string, label: string, value: number, unit: string): CalcInput {
+export function inp(
+  symbol: string,
+  label: string,
+  value: number,
+  unit: string,
+): CalcInput {
   return { symbol, label, value, unit };
 }
 
@@ -88,8 +97,10 @@ export function fromCalc(symbol: string, c: Calc): CalcInput {
 
 /** Render a Calc as a single plain-text line: formula, inputs, result. */
 export function renderCalc(c: Calc): string {
-  const inputs = c.inputs.map((i) => `${i.symbol}=${trim(i.value)} ${i.unit}`).join(', ');
-  const src = c.source ? `  [${c.source}]` : '';
+  const inputs = c.inputs
+    .map((i) => `${i.symbol}=${trim(i.value)} ${i.unit}`)
+    .join(", ");
+  const src = c.source ? `  [${c.source}]` : "";
   return `${c.label}: ${c.formula} | ${inputs} => ${trim(c.value)} ${c.unit}${src}`;
 }
 
@@ -108,24 +119,28 @@ export interface NetAndWaste {
   readonly ordered: Calc;
 }
 
-export function withWaste(net: Calc, wastePct: number, idPrefix: string): NetAndWaste {
+export function withWaste(
+  net: Calc,
+  wastePct: number,
+  idPrefix: string,
+): NetAndWaste {
   const waste = calc({
     id: `${idPrefix}.waste`,
     label: `${net.label} — waste allowance`,
-    formula: 'W = Q_net x p',
+    formula: "W = Q_net x p",
     unit: net.unit,
     inputs: [
-      fromCalc('Q_net', net),
-      inp('p', 'Waste factor', wastePct, 'fraction'),
+      fromCalc("Q_net", net),
+      inp("p", "Waste factor", wastePct, "fraction"),
     ],
     compute: ({ Q_net, p }) => Q_net! * p!,
   });
   const ordered = calc({
     id: `${idPrefix}.ordered`,
     label: `${net.label} — order quantity`,
-    formula: 'Q_ord = Q_net + W',
+    formula: "Q_ord = Q_net + W",
     unit: net.unit,
-    inputs: [fromCalc('Q_net', net), fromCalc('W', waste)],
+    inputs: [fromCalc("Q_net", net), fromCalc("W", waste)],
     compute: ({ Q_net, W }) => Q_net! + W!,
   });
   return { net, wastePct, waste, ordered };

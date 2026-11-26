@@ -1,26 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { deriveDesignerEstimateDraft, proposalGeometryFromJobFile } from "./designer-estimate";
+import {
+  deriveDesignerEstimateDraft,
+  proposalGeometryFromJobFile,
+} from "./designer-estimate";
 import { DESIGNER_ENGINE_VERSION } from "../../../packages/designer-engine/src/apexSubmission";
 import { QUANTITY_MODEL_VERSION } from "../../../packages/designer-engine/src/approvedTakeoff";
 import { STANDARD_MODEL } from "../../../packages/designer-engine/src/standardModel";
 import { serializeJob } from "../../../packages/designer-engine/src/jobFile";
-import { sportsPoolProfile, segmentsFromProfile } from "../../../packages/designer-engine/src/profile";
+import {
+  sportsPoolProfile,
+  segmentsFromProfile,
+} from "../../../packages/designer-engine/src/profile";
 import { resizePool } from "../../../packages/designer-engine/src/poolResize";
 import { deckOutlineFromBorder } from "../../../packages/designer-engine/src/deck";
 import type { Job } from "../../../packages/designer-engine/src/types";
 import { GeometryInputError } from "../../../packages/designer-engine/src/geometry";
 import { ExcavationInputError } from "../../../packages/designer-engine/src/excavation";
 
-const envelope = (model: Job = { ...STANDARD_MODEL, equipment: undefined }) => ({
-  schemaVersion: 1 as const,
-  engineVersion: DESIGNER_ENGINE_VERSION,
-  quantityModelVersion: QUANTITY_MODEL_VERSION,
-  jobFile: serializeJob(model),
-} as const);
+const envelope = (model: Job = { ...STANDARD_MODEL, equipment: undefined }) =>
+  ({
+    schemaVersion: 1 as const,
+    engineVersion: DESIGNER_ENGINE_VERSION,
+    quantityModelVersion: QUANTITY_MODEL_VERSION,
+    jobFile: serializeJob(model),
+  }) as const;
 
 describe("Designer estimate adapter", () => {
   it("derives versioned measured quantities tied to the exact saved revision without asserting approval or price", () => {
-    const draft = deriveDesignerEstimateDraft(envelope(), { id: "rev-1", revision: 4 });
+    const draft = deriveDesignerEstimateDraft(envelope(), {
+      id: "rev-1",
+      revision: 4,
+    });
     expect(draft).toMatchObject({
       status: "unapproved",
       designRevision: { id: "rev-1", revision: "4" },
@@ -28,20 +38,53 @@ describe("Designer estimate adapter", () => {
       quantityModelVersion: QUANTITY_MODEL_VERSION,
     });
     expect(draft.quantities.length).toBeGreaterThan(0);
-    expect(draft.quantities.every((q) => q.code && q.unit && q.calcId)).toBe(true);
-    expect(draft.quantities.find((q) => q.code === "pool.water-volume")?.basis).toBe("geometry-derived");
-    expect(draft.quantities.find((q) => q.code === "utilities.bonding-conductor-length")?.basis).toBe("construction-assumption");
-    expect(draft.assumptions.some((item) => item.code === "utilities.bonding-conductor-length" && item.description.includes("24 lf") && item.description.includes("100 lf"))).toBe(true);
-    expect(draft.calcLedger.some((calc) => draft.quantities.some((q) => q.calcId === calc.id))).toBe(true);
+    expect(draft.quantities.every((q) => q.code && q.unit && q.calcId)).toBe(
+      true,
+    );
+    expect(
+      draft.quantities.find((q) => q.code === "pool.water-volume")?.basis,
+    ).toBe("geometry-derived");
+    expect(
+      draft.quantities.find(
+        (q) => q.code === "utilities.bonding-conductor-length",
+      )?.basis,
+    ).toBe("construction-assumption");
+    expect(
+      draft.assumptions.some(
+        (item) =>
+          item.code === "utilities.bonding-conductor-length" &&
+          item.description.includes("24 lf") &&
+          item.description.includes("100 lf"),
+      ),
+    ).toBe(true);
+    expect(
+      draft.calcLedger.some((calc) =>
+        draft.quantities.some((q) => q.calcId === calc.id),
+      ),
+    ).toBe(true);
     expect(draft.quantityPayloadSha256).toMatch(/^[a-f0-9]{64}$/);
     expect("price" in draft).toBe(false);
     expect("approvedBy" in draft).toBe(false);
   });
 
   it("changes the derived evidence when a saved revision has edited geometry", () => {
-    const first = deriveDesignerEstimateDraft(envelope(), { id: "rev-1", revision: 1 });
+    const first = deriveDesignerEstimateDraft(envelope(), {
+      id: "rev-1",
+      revision: 1,
+    });
     const changed = deriveDesignerEstimateDraft(
-      envelope({ ...STANDARD_MODEL, pool: { ...STANDARD_MODEL.pool, lengthFt: STANDARD_MODEL.pool.lengthFt + 1, profile: { ...STANDARD_MODEL.pool.profile, deepRun: STANDARD_MODEL.pool.profile.deepRun + 1 } }, equipment: undefined }),
+      envelope({
+        ...STANDARD_MODEL,
+        pool: {
+          ...STANDARD_MODEL.pool,
+          lengthFt: STANDARD_MODEL.pool.lengthFt + 1,
+          profile: {
+            ...STANDARD_MODEL.pool.profile,
+            deepRun: STANDARD_MODEL.pool.profile.deepRun + 1,
+          },
+        },
+        equipment: undefined,
+      }),
       { id: "rev-2", revision: 2 },
     );
     expect(first.designRevision).toEqual({ id: "rev-1", revision: "1" });
@@ -52,38 +95,94 @@ describe("Designer estimate adapter", () => {
   });
 
   it("refuses unsupported or warning-bearing saved job files instead of guessing", () => {
-    expect(() => deriveDesignerEstimateDraft({ ...envelope(), jobFile: "{}" }, { id: "rev-bad", revision: 1 })).toThrow(/cannot be safely recomputed/);
+    expect(() =>
+      deriveDesignerEstimateDraft(
+        { ...envelope(), jobFile: "{}" },
+        { id: "rev-bad", revision: 1 },
+      ),
+    ).toThrow(/cannot be safely recomputed/);
   });
 
   it("refuses structural details outside the engine envelope instead of exporting quantities", () => {
-    const resized = resizePool({ ...STANDARD_MODEL, equipment: undefined }, "deep", 80);
+    const resized = resizePool(
+      { ...STANDARD_MODEL, equipment: undefined },
+      "deep",
+      80,
+    );
     const outOfEnvelope = {
       ...resized,
-      deck: { ...resized.deck!, outline: deckOutlineFromBorder(resized.pool.lengthFt, resized.pool.widthFt, 4) },
+      deck: {
+        ...resized.deck!,
+        outline: deckOutlineFromBorder(
+          resized.pool.lengthFt,
+          resized.pool.widthFt,
+          4,
+        ),
+      },
     };
-    expect(() => deriveDesignerEstimateDraft(envelope(outOfEnvelope), { id: "rev-outside", revision: 1 }))
-      .toThrow(/in-envelope stored structural detail/);
+    expect(() =>
+      deriveDesignerEstimateDraft(envelope(outOfEnvelope), {
+        id: "rev-outside",
+        revision: 1,
+      }),
+    ).toThrow(/in-envelope stored structural detail/);
   });
 
   it("surfaces named semantic geometry and excavation input errors unchanged", () => {
-    const badProfile = { ...STANDARD_MODEL, pool: { ...STANDARD_MODEL.pool, profile: { ...STANDARD_MODEL.pool.profile, shallowDepth: 5, deepDepth: 3 } }, equipment: undefined };
-    const badExcavation = { ...STANDARD_MODEL, excavation: { ...STANDARD_MODEL.excavation, shellThicknessFt: 0 }, equipment: undefined };
-    expect(() => deriveDesignerEstimateDraft(envelope(badProfile), { id: "rev-profile", revision: 1 })).toThrow(GeometryInputError);
-    expect(() => deriveDesignerEstimateDraft(envelope(badExcavation), { id: "rev-shell", revision: 1 })).toThrow(ExcavationInputError);
+    const badProfile = {
+      ...STANDARD_MODEL,
+      pool: {
+        ...STANDARD_MODEL.pool,
+        profile: {
+          ...STANDARD_MODEL.pool.profile,
+          shallowDepth: 5,
+          deepDepth: 3,
+        },
+      },
+      equipment: undefined,
+    };
+    const badExcavation = {
+      ...STANDARD_MODEL,
+      excavation: { ...STANDARD_MODEL.excavation, shellThicknessFt: 0 },
+      equipment: undefined,
+    };
+    expect(() =>
+      deriveDesignerEstimateDraft(envelope(badProfile), {
+        id: "rev-profile",
+        revision: 1,
+      }),
+    ).toThrow(GeometryInputError);
+    expect(() =>
+      deriveDesignerEstimateDraft(envelope(badExcavation), {
+        id: "rev-shell",
+        revision: 1,
+      }),
+    ).toThrow(ExcavationInputError);
   });
 
   it("maps ordinary and sports profiles using the engine's authoritative profile segments", () => {
     for (const model of [
       { ...STANDARD_MODEL, equipment: undefined },
-      { ...STANDARD_MODEL, pool: { ...STANDARD_MODEL.pool, profile: sportsPoolProfile(STANDARD_MODEL.pool.lengthFt) }, equipment: undefined },
+      {
+        ...STANDARD_MODEL,
+        pool: {
+          ...STANDARD_MODEL.pool,
+          profile: sportsPoolProfile(STANDARD_MODEL.pool.lengthFt),
+        },
+        equipment: undefined,
+      },
     ]) {
       const geometry = proposalGeometryFromJobFile(serializeJob(model));
-      expect(geometry.profile).toEqual(segmentsFromProfile(model.pool.profile).map((segment) => ({
-        length: segment.length,
-        startDepth: segment.d1,
-        endDepth: segment.d2,
-      })));
-      expect(geometry.profile.reduce((sum, segment) => sum + segment.length, 0)).toBe(geometry.length);
+      expect(geometry.profile).toEqual(
+        segmentsFromProfile(model.pool.profile).map((segment) => ({
+          length: segment.length,
+          startDepth: segment.d1,
+          endDepth: segment.d2,
+        })),
+      );
+      expect(
+        geometry.profile.reduce((sum, segment) => sum + segment.length, 0),
+      ).toBe(geometry.length);
     }
   });
 });

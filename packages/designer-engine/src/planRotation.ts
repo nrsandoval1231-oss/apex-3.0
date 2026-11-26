@@ -120,10 +120,14 @@ export function rotatedExtentFt(
 export function contentTransform(turns: QuarterTurns, size: SizePx): string {
   const { widthPx: w, heightPx: h } = size;
   switch (turns) {
-    case 1: return `translate(${round(h)} 0) rotate(90)`;
-    case 2: return `translate(${round(w)} ${round(h)}) rotate(180)`;
-    case 3: return `translate(0 ${round(w)}) rotate(270)`;
-    default: return '';
+    case 1:
+      return `translate(${round(h)} 0) rotate(90)`;
+    case 2:
+      return `translate(${round(w)} ${round(h)}) rotate(180)`;
+    case 3:
+      return `translate(0 ${round(w)}) rotate(270)`;
+    default:
+      return "";
   }
 }
 
@@ -144,10 +148,14 @@ export function inverseContentPoint(
   const { x: px, y: py } = point;
   const { widthPx: w, heightPx: h } = size;
   switch (turns) {
-    case 1: return { x: py, y: h - px };
-    case 2: return { x: w - px, y: h - py };
-    case 3: return { x: w - py, y: px };
-    default: return { x: px, y: py };
+    case 1:
+      return { x: py, y: h - px };
+    case 2:
+      return { x: w - px, y: h - py };
+    case 3:
+      return { x: w - py, y: px };
+    default:
+      return { x: px, y: py };
   }
 }
 
@@ -164,7 +172,7 @@ export function inverseContentPoint(
  * markup it always has, and the existing snapshot-shaped assertions still hold.
  */
 export function textTransform(turns: QuarterTurns, anchor: PointPx): string {
-  if (turns === 0) return '';
+  if (turns === 0) return "";
   return ` transform="rotate(${-rotationDegrees(turns)} ${round(anchor.x)} ${round(anchor.y)})"`;
 }
 
@@ -177,12 +185,20 @@ export function textTransform(turns: QuarterTurns, anchor: PointPx): string {
  * opposite way along the wall. Without this the arrow keys quietly run backwards
  * at half the turns, which reads as the tool being broken.
  */
-export function inverseDirection(turns: QuarterTurns, dx: number, dy: number): PointPx {
+export function inverseDirection(
+  turns: QuarterTurns,
+  dx: number,
+  dy: number,
+): PointPx {
   switch (turns) {
-    case 1: return { x: dy, y: -dx };
-    case 2: return { x: -dx, y: -dy };
-    case 3: return { x: -dy, y: dx };
-    default: return { x: dx, y: dy };
+    case 1:
+      return { x: dy, y: -dx };
+    case 2:
+      return { x: -dx, y: -dy };
+    case 3:
+      return { x: -dy, y: dx };
+    default:
+      return { x: dx, y: dy };
   }
 }
 
@@ -204,19 +220,22 @@ export function inverseDirection(turns: QuarterTurns, dx: number, dy: number): P
  * `baseDegrees` is the rotation the dimension already had at rest — 0 for a
  * horizontal dimension, -90 for a vertical one. Returns the angle to emit.
  */
-export function alignedTextRotation(turns: QuarterTurns, baseDegrees: number): number {
+export function alignedTextRotation(
+  turns: QuarterTurns,
+  baseDegrees: number,
+): number {
   const theta = rotationDegrees(turns);
   const onSheet = theta + baseDegrees;
   // Text orientation is meaningful modulo 180: a line of text rotated 180° is
   // the same line upside down, and one of the two is always the readable one.
-  const folded = (((onSheet % 180) + 180) % 180);
+  const folded = ((onSheet % 180) + 180) % 180;
   const readable = folded >= 90 ? folded - 180 : folded;
   return readable - theta;
 }
 
 /** Human label for the toolbar and the title block. */
 export function rotationLabel(turns: QuarterTurns): string {
-  return turns === 0 ? 'North up' : `Rotated ${rotationDegrees(turns)}°`;
+  return turns === 0 ? "North up" : `Rotated ${rotationDegrees(turns)}°`;
 }
 
 const round = (value: number) => Number(value.toFixed(2));

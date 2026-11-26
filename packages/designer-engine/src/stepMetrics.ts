@@ -12,8 +12,8 @@
  * signed. Promoting any of them later is a deliberate act with a version bump.
  */
 
-import type { Seat, StepSet } from './types.ts';
-import { inToFt } from './units.ts';
+import type { Seat, StepSet } from "./types.ts";
+import { inToFt } from "./units.ts";
 
 export interface StepMetrics {
   readonly id: string;
@@ -46,7 +46,7 @@ export interface StepMetrics {
 
 export interface SeatMetrics {
   readonly id: string;
-  readonly kind: Seat['kind'];
+  readonly kind: Seat["kind"];
   /** Surface depth below the waterline — the "height" a swimmer feels. in */
   readonly depthBelowWaterlineIn: number;
   /** Front to back. in */

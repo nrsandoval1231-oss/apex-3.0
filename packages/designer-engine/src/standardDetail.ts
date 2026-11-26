@@ -13,16 +13,19 @@
  * your standard detail covers, and you decide what to do about it."
  */
 
-import { profileFacts } from './profile.ts';
-import type { Job } from './types.ts';
+import { profileFacts } from "./profile.ts";
+import type { Job } from "./types.ts";
 
 /** #3, #4, #5. Nominal diameter and unit weight are fixed properties of the bar. */
-export type BarSize = '#3' | '#4' | '#5';
+export type BarSize = "#3" | "#4" | "#5";
 
-export const BAR_PROPERTIES: Record<BarSize, { diameterIn: number; lbPerFt: number }> = {
-  '#3': { diameterIn: 0.375, lbPerFt: 0.376 },
-  '#4': { diameterIn: 0.5, lbPerFt: 0.668 },
-  '#5': { diameterIn: 0.625, lbPerFt: 1.043 },
+export const BAR_PROPERTIES: Record<
+  BarSize,
+  { diameterIn: number; lbPerFt: number }
+> = {
+  "#3": { diameterIn: 0.375, lbPerFt: 0.376 },
+  "#4": { diameterIn: 0.5, lbPerFt: 0.668 },
+  "#5": { diameterIn: 0.625, lbPerFt: 1.043 },
 };
 
 export interface Pier {
@@ -100,7 +103,7 @@ export interface StandardDetail {
   readonly piers: readonly Pier[];
 }
 
-export type EnvelopeStatus = 'in-envelope' | 'out-of-envelope';
+export type EnvelopeStatus = "in-envelope" | "out-of-envelope";
 
 export interface EnvelopeMatch {
   readonly status: EnvelopeStatus;
@@ -119,24 +122,27 @@ export interface EnvelopeMatch {
 /** Check one detail's envelope against a job. Every dimension reports, pass or fail. */
 export function matchEnvelope(detail: StandardDetail, job: Job): EnvelopeMatch {
   const e = detail.envelope;
-  const depth = Math.max(profileFacts(job.pool.profile).maxDepthFt, job.spa?.depthFt ?? 0);
+  const depth = Math.max(
+    profileFacts(job.pool.profile).maxDepthFt,
+    job.spa?.depthFt ?? 0,
+  );
   const { lengthFt, widthFt } = job.pool;
 
   const findings = [
     {
-      dimension: 'Depth',
+      dimension: "Depth",
       limit: `${e.minDepthFt}–${e.maxDepthFt} ft`,
       actual: `${depth} ft`,
       ok: depth >= e.minDepthFt && depth <= e.maxDepthFt,
     },
     {
-      dimension: 'Plan length',
+      dimension: "Plan length",
       limit: `max ${e.maxLengthFt} ft`,
       actual: `${lengthFt} ft`,
       ok: lengthFt <= e.maxLengthFt,
     },
     {
-      dimension: 'Plan width',
+      dimension: "Plan width",
       limit: `max ${e.maxWidthFt} ft`,
       actual: `${widthFt} ft`,
       ok: widthFt <= e.maxWidthFt,
@@ -144,7 +150,7 @@ export function matchEnvelope(detail: StandardDetail, job: Job): EnvelopeMatch {
   ];
 
   return {
-    status: findings.every((f) => f.ok) ? 'in-envelope' : 'out-of-envelope',
+    status: findings.every((f) => f.ok) ? "in-envelope" : "out-of-envelope",
     detail,
     findings,
     confirmations: [
@@ -154,10 +160,10 @@ export function matchEnvelope(detail: StandardDetail, job: Job): EnvelopeMatch {
 }
 
 export type DetailSelection =
-  | { readonly outcome: 'no-detail' }
-  | { readonly outcome: 'selected'; readonly match: EnvelopeMatch }
+  | { readonly outcome: "no-detail" }
+  | { readonly outcome: "selected"; readonly match: EnvelopeMatch }
   | {
-      readonly outcome: 'out-of-envelope';
+      readonly outcome: "out-of-envelope";
       /** Every stored detail and why each one does not cover this job. */
       readonly attempts: readonly EnvelopeMatch[];
     };
@@ -167,13 +173,16 @@ export type DetailSelection =
  * job, the one with the narrowest depth band wins — the tighter band is the more
  * specific detail.
  */
-export function selectDetail(details: readonly StandardDetail[], job: Job): DetailSelection {
-  if (details.length === 0) return { outcome: 'no-detail' };
+export function selectDetail(
+  details: readonly StandardDetail[],
+  job: Job,
+): DetailSelection {
+  if (details.length === 0) return { outcome: "no-detail" };
 
   const attempts = details.map((d) => matchEnvelope(d, job));
-  const matching = attempts.filter((m) => m.status === 'in-envelope');
+  const matching = attempts.filter((m) => m.status === "in-envelope");
 
-  if (matching.length === 0) return { outcome: 'out-of-envelope', attempts };
+  if (matching.length === 0) return { outcome: "out-of-envelope", attempts };
 
   const best = [...matching].sort(
     (a, b) =>
@@ -182,7 +191,7 @@ export function selectDetail(details: readonly StandardDetail[], job: Job): Deta
       (b.detail.envelope.maxDepthFt - b.detail.envelope.minDepthFt),
   )[0]!;
 
-  return { outcome: 'selected', match: best };
+  return { outcome: "selected", match: best };
 }
 
 /**
@@ -193,25 +202,26 @@ export function selectDetail(details: readonly StandardDetail[], job: Job): Deta
  * store ships empty on purpose: no detail means no structural quantities.
  */
 export const EXAMPLE_DETAIL: StandardDetail = {
-  id: 'EXAMPLE-DO-NOT-BUILD',
-  name: 'EXAMPLE detail — illustrative only, not a build document',
-  versionDate: '0000-00-00 (placeholder)',
+  id: "EXAMPLE-DO-NOT-BUILD",
+  name: "EXAMPLE detail — illustrative only, not a build document",
+  versionDate: "0000-00-00 (placeholder)",
   envelope: {
     minDepthFt: 3,
     maxDepthFt: 7,
     maxLengthFt: 40,
     maxWidthFt: 20,
-    soilConditions: 'PLACEHOLDER — no soil condition has been declared for this example',
+    soilConditions:
+      "PLACEHOLDER — no soil condition has been declared for this example",
   },
   shellThicknessIn: 6,
-  barSize: '#4',
+  barSize: "#4",
   barSpacingIn: 12,
   stressPointSpacingIn: 8,
   stressPointZoneFt: 2,
   bondBeamWidthIn: 12,
   bondBeamDepthIn: 12,
   bondBeamBarCount: 4,
-  bondBeamBarSize: '#4',
+  bondBeamBarSize: "#4",
   damWallThicknessIn: 6,
   coveLegIn: 6,
   gunitePsi: 4000,
@@ -240,20 +250,20 @@ export const EXAMPLE_DETAIL: StandardDetail = {
  * invented.
  */
 export const APEX_STANDARD_DETAIL: StandardDetail = {
-  id: 'APEX-STD-01',
-  name: 'Apex standard detail — 6 in shell, #3 at 12 in o.c.',
-  versionDate: '2026-07-28 (assembled from builder input; envelope confirmed)',
+  id: "APEX-STD-01",
+  name: "Apex standard detail — 6 in shell, #3 at 12 in o.c.",
+  versionDate: "2026-07-28 (assembled from builder input; envelope confirmed)",
   envelope: {
     minDepthFt: 3,
     maxDepthFt: 8,
     maxLengthFt: 45,
     maxWidthFt: 20,
     soilConditions:
-      'Llano Estacado profile — loam over caliche, caliche within roughly 4 ft of grade, no collapsible fill.',
+      "Llano Estacado profile — loam over caliche, caliche within roughly 4 ft of grade, no collapsible fill.",
   },
 
   shellThicknessIn: 6,
-  barSize: '#3',
+  barSize: "#3",
   barSpacingIn: 12,
   stressPointSpacingIn: 8,
   stressPointZoneFt: 2,
@@ -261,7 +271,7 @@ export const APEX_STANDARD_DETAIL: StandardDetail = {
   bondBeamWidthIn: 12,
   bondBeamDepthIn: 12,
   bondBeamBarCount: 4,
-  bondBeamBarSize: '#4',
+  bondBeamBarSize: "#4",
 
   damWallThicknessIn: 6,
   coveLegIn: 6,
@@ -275,20 +285,20 @@ export const APEX_STANDARD_DETAIL: StandardDetail = {
 
   envelopeConfirmed: true,
   suppliedFields: [
-    'Shell thickness 6 in',
-    'Bar size 3/8 in (#3)',
-    'Bond beam 12 in',
-    'Envelope: depth 3-8 ft, plan up to 45 x 20 ft, loam over caliche — confirmed',
-    'Bond beam reinforcement 4 x #4 continuous',
+    "Shell thickness 6 in",
+    "Bar size 3/8 in (#3)",
+    "Bond beam 12 in",
+    "Envelope: depth 3-8 ft, plan up to 45 x 20 ft, loam over caliche — confirmed",
+    "Bond beam reinforcement 4 x #4 continuous",
   ],
   assumedFields: [
-    'Bar spacing 12 in o.c. each way — the usual pairing with #3, and the PRD reference value',
-    'Bond beam read as 12 in wide x 12 in deep',
-    'Stress-point spacing 8 in over a 2 ft zone at coves and breakover',
-    'Cove leg 6 in, dam wall 6 in',
-    'Gunite 4,000 psi, rebound and overspray 15% counted as a separate line',
-    'Lap and hook allowance 1.5 ft per bar, 20 ft stock, every intersection tied',
-    'No pier schedule — piers are engineer scope and none was given',
+    "Bar spacing 12 in o.c. each way — the usual pairing with #3, and the PRD reference value",
+    "Bond beam read as 12 in wide x 12 in deep",
+    "Stress-point spacing 8 in over a 2 ft zone at coves and breakover",
+    "Cove leg 6 in, dam wall 6 in",
+    "Gunite 4,000 psi, rebound and overspray 15% counted as a separate line",
+    "Lap and hook allowance 1.5 ft per bar, 20 ft stock, every intersection tied",
+    "No pier schedule — piers are engineer scope and none was given",
   ],
 };
 

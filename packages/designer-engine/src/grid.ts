@@ -50,8 +50,14 @@ export function snapToGrid(ft: number, gridFt: number = GRID_FT): number {
 }
 
 /** Nearest lattice point. */
-export function snapPoint(point: PlanPoint, gridFt: number = GRID_FT): PlanPoint {
-  return { xFt: snapToGrid(point.xFt, gridFt), yFt: snapToGrid(point.yFt, gridFt) };
+export function snapPoint(
+  point: PlanPoint,
+  gridFt: number = GRID_FT,
+): PlanPoint {
+  return {
+    xFt: snapToGrid(point.xFt, gridFt),
+    yFt: snapToGrid(point.yFt, gridFt),
+  };
 }
 
 /** A named position worth landing on exactly. */
@@ -84,22 +90,74 @@ export function magnets(
   const h = objectHeightFt;
   return [
     // Outside the corners, clear of the water on both axes.
-    { id: 'corner-out-shallow-house', label: 'outside the shallow/house corner', at: { xFt: -w, yFt: -h } },
-    { id: 'corner-out-deep-house', label: 'outside the deep/house corner', at: { xFt: L, yFt: -h } },
-    { id: 'corner-out-shallow-yard', label: 'outside the shallow/yard corner', at: { xFt: -w, yFt: W } },
-    { id: 'corner-out-deep-yard', label: 'outside the deep/yard corner', at: { xFt: L, yFt: W } },
+    {
+      id: "corner-out-shallow-house",
+      label: "outside the shallow/house corner",
+      at: { xFt: -w, yFt: -h },
+    },
+    {
+      id: "corner-out-deep-house",
+      label: "outside the deep/house corner",
+      at: { xFt: L, yFt: -h },
+    },
+    {
+      id: "corner-out-shallow-yard",
+      label: "outside the shallow/yard corner",
+      at: { xFt: -w, yFt: W },
+    },
+    {
+      id: "corner-out-deep-yard",
+      label: "outside the deep/yard corner",
+      at: { xFt: L, yFt: W },
+    },
     // Flush inside the pool's own corners.
-    { id: 'corner-in-shallow-house', label: 'inside the shallow/house corner', at: { xFt: 0, yFt: 0 } },
-    { id: 'corner-in-deep-house', label: 'inside the deep/house corner', at: { xFt: L - w, yFt: 0 } },
-    { id: 'corner-in-shallow-yard', label: 'inside the shallow/yard corner', at: { xFt: 0, yFt: W - h } },
-    { id: 'corner-in-deep-yard', label: 'inside the deep/yard corner', at: { xFt: L - w, yFt: W - h } },
+    {
+      id: "corner-in-shallow-house",
+      label: "inside the shallow/house corner",
+      at: { xFt: 0, yFt: 0 },
+    },
+    {
+      id: "corner-in-deep-house",
+      label: "inside the deep/house corner",
+      at: { xFt: L - w, yFt: 0 },
+    },
+    {
+      id: "corner-in-shallow-yard",
+      label: "inside the shallow/yard corner",
+      at: { xFt: 0, yFt: W - h },
+    },
+    {
+      id: "corner-in-deep-yard",
+      label: "inside the deep/yard corner",
+      at: { xFt: L - w, yFt: W - h },
+    },
     // Centred on each wall, sitting just outside it.
-    { id: 'centre-deep', label: 'centred off the deep end', at: { xFt: L, yFt: (W - h) / 2 } },
-    { id: 'centre-shallow', label: 'centred off the shallow end', at: { xFt: -w, yFt: (W - h) / 2 } },
-    { id: 'centre-house', label: 'centred on the house side', at: { xFt: (L - w) / 2, yFt: -h } },
-    { id: 'centre-yard', label: 'centred on the yard side', at: { xFt: (L - w) / 2, yFt: W } },
+    {
+      id: "centre-deep",
+      label: "centred off the deep end",
+      at: { xFt: L, yFt: (W - h) / 2 },
+    },
+    {
+      id: "centre-shallow",
+      label: "centred off the shallow end",
+      at: { xFt: -w, yFt: (W - h) / 2 },
+    },
+    {
+      id: "centre-house",
+      label: "centred on the house side",
+      at: { xFt: (L - w) / 2, yFt: -h },
+    },
+    {
+      id: "centre-yard",
+      label: "centred on the yard side",
+      at: { xFt: (L - w) / 2, yFt: W },
+    },
     // The middle of the water.
-    { id: 'pool-centre', label: 'centred in the pool', at: { xFt: (L - w) / 2, yFt: (W - h) / 2 } },
+    {
+      id: "pool-centre",
+      label: "centred in the pool",
+      at: { xFt: (L - w) / 2, yFt: (W - h) / 2 },
+    },
   ];
 }
 
@@ -138,14 +196,46 @@ export function abutMagnets(
     const midX = other.xFt + (other.widthFt - w) / 2;
     const midY = other.yFt + (other.heightFt - h) / 2;
     out.push(
-      { id: `abut:${other.id}:right`, label: `against the deep side of ${other.label}`, at: { xFt: right, yFt: other.yFt } },
-      { id: `abut:${other.id}:right-centred`, label: `centred on the deep side of ${other.label}`, at: { xFt: right, yFt: midY } },
-      { id: `abut:${other.id}:left`, label: `against the shallow side of ${other.label}`, at: { xFt: other.xFt - w, yFt: other.yFt } },
-      { id: `abut:${other.id}:left-centred`, label: `centred on the shallow side of ${other.label}`, at: { xFt: other.xFt - w, yFt: midY } },
-      { id: `abut:${other.id}:below`, label: `against the yard side of ${other.label}`, at: { xFt: other.xFt, yFt: bottom } },
-      { id: `abut:${other.id}:below-centred`, label: `centred on the yard side of ${other.label}`, at: { xFt: midX, yFt: bottom } },
-      { id: `abut:${other.id}:above`, label: `against the house side of ${other.label}`, at: { xFt: other.xFt, yFt: other.yFt - h } },
-      { id: `abut:${other.id}:above-centred`, label: `centred on the house side of ${other.label}`, at: { xFt: midX, yFt: other.yFt - h } },
+      {
+        id: `abut:${other.id}:right`,
+        label: `against the deep side of ${other.label}`,
+        at: { xFt: right, yFt: other.yFt },
+      },
+      {
+        id: `abut:${other.id}:right-centred`,
+        label: `centred on the deep side of ${other.label}`,
+        at: { xFt: right, yFt: midY },
+      },
+      {
+        id: `abut:${other.id}:left`,
+        label: `against the shallow side of ${other.label}`,
+        at: { xFt: other.xFt - w, yFt: other.yFt },
+      },
+      {
+        id: `abut:${other.id}:left-centred`,
+        label: `centred on the shallow side of ${other.label}`,
+        at: { xFt: other.xFt - w, yFt: midY },
+      },
+      {
+        id: `abut:${other.id}:below`,
+        label: `against the yard side of ${other.label}`,
+        at: { xFt: other.xFt, yFt: bottom },
+      },
+      {
+        id: `abut:${other.id}:below-centred`,
+        label: `centred on the yard side of ${other.label}`,
+        at: { xFt: midX, yFt: bottom },
+      },
+      {
+        id: `abut:${other.id}:above`,
+        label: `against the house side of ${other.label}`,
+        at: { xFt: other.xFt, yFt: other.yFt - h },
+      },
+      {
+        id: `abut:${other.id}:above-centred`,
+        label: `centred on the house side of ${other.label}`,
+        at: { xFt: midX, yFt: other.yFt - h },
+      },
     );
   }
   return out;
@@ -200,7 +290,9 @@ export function snapWithMagnets(
       bestDistance = distance;
     }
   }
-  return best ? { at: best.at, magnet: best } : { at: snapPoint(raw), magnet: null };
+  return best
+    ? { at: best.at, magnet: best }
+    : { at: snapPoint(raw), magnet: null };
 }
 
 /**

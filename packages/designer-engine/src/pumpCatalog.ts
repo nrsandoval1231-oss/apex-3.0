@@ -59,12 +59,12 @@ export function headAtFlow(curve: PumpCurve, gpm: number): number | null {
  * curve is entered from a manufacturer chart.
  */
 export const EXAMPLE_CURVE: PumpCurve = {
-  id: 'EXAMPLE-DO-NOT-SPECIFY',
-  manufacturer: 'EXAMPLE',
-  model: 'illustrative curve — not a product',
-  speed: 'n/a',
-  source: 'PLACEHOLDER — no manufacturer chart has been read for this curve',
-  revisionDate: '0000-00-00 (placeholder)',
+  id: "EXAMPLE-DO-NOT-SPECIFY",
+  manufacturer: "EXAMPLE",
+  model: "illustrative curve — not a product",
+  speed: "n/a",
+  source: "PLACEHOLDER — no manufacturer chart has been read for this curve",
+  revisionDate: "0000-00-00 (placeholder)",
   points: [
     { gpm: 0, headFt: 72 },
     { gpm: 20, headFt: 68 },
@@ -109,71 +109,72 @@ export interface PumpModel {
   readonly curves?: readonly PumpCurve[];
 }
 
-const IS3200OX = "Hayward 400/600/800 Series VS Pumps Owner's Manual IS3200OX Rev B";
+const IS3200OX =
+  "Hayward 400/600/800 Series VS Pumps Owner's Manual IS3200OX Rev B";
 
 export const HAYWARD_VS_PUMPS: readonly PumpModel[] = [
   {
-    id: 'VSP32810',
-    manufacturer: 'Hayward',
-    series: 'TriStar VS 800',
+    id: "VSP32810",
+    manufacturer: "Hayward",
+    series: "TriStar VS 800",
     totalHp: 1.25,
-    alternateIds: ['VSX32810PE'],
+    alternateIds: ["VSX32810PE"],
     source: IS3200OX,
-    revisionDate: 'Rev B',
+    revisionDate: "Rev B",
   },
   {
-    id: 'VSP32815',
-    manufacturer: 'Hayward',
-    series: 'TriStar VS 800',
+    id: "VSP32815",
+    manufacturer: "Hayward",
+    series: "TriStar VS 800",
     totalHp: 1.85,
-    alternateIds: ['W3VSP32815', 'VSX32815PE'],
+    alternateIds: ["W3VSP32815", "VSX32815PE"],
     source: IS3200OX,
-    revisionDate: 'Rev B',
+    revisionDate: "Rev B",
   },
   {
-    id: 'VSP32820',
-    manufacturer: 'Hayward',
-    series: 'TriStar VS 800',
+    id: "VSP32820",
+    manufacturer: "Hayward",
+    series: "TriStar VS 800",
     totalHp: 2.25,
-    alternateIds: ['W3VSP32820', 'VSX32820PE'],
+    alternateIds: ["W3VSP32820", "VSX32820PE"],
     source: IS3200OX,
-    revisionDate: 'Rev B',
+    revisionDate: "Rev B",
   },
   {
-    id: 'VSP26615',
-    manufacturer: 'Hayward',
-    series: 'Super Pump VS 600',
+    id: "VSP26615",
+    manufacturer: "Hayward",
+    series: "Super Pump VS 600",
     totalHp: 1.65,
-    alternateIds: ['W3VSP26615', 'VSX26615PE'],
+    alternateIds: ["W3VSP26615", "VSX26615PE"],
     source: IS3200OX,
-    revisionDate: 'Rev B',
+    revisionDate: "Rev B",
   },
   {
-    id: 'VSP26620',
-    manufacturer: 'Hayward',
-    series: 'Super Pump VS 600',
+    id: "VSP26620",
+    manufacturer: "Hayward",
+    series: "Super Pump VS 600",
     totalHp: 2.25,
-    alternateIds: ['W3VSP26620', 'VSX26620PE'],
+    alternateIds: ["W3VSP26620", "VSX26620PE"],
     source: IS3200OX,
-    revisionDate: 'Rev B',
+    revisionDate: "Rev B",
   },
   {
-    id: 'VSP23415',
-    manufacturer: 'Hayward',
-    series: 'MaxFlo VS 400',
+    id: "VSP23415",
+    manufacturer: "Hayward",
+    series: "MaxFlo VS 400",
     totalHp: 1.65,
-    alternateIds: ['W3VSP23415', 'VSX23415PE'],
+    alternateIds: ["W3VSP23415", "VSX23415PE"],
     source: IS3200OX,
-    revisionDate: 'Rev B',
+    revisionDate: "Rev B",
   },
   {
-    id: 'VSP23420',
-    manufacturer: 'Hayward',
-    series: 'MaxFlo VS 400',
+    id: "VSP23420",
+    manufacturer: "Hayward",
+    series: "MaxFlo VS 400",
     totalHp: 2.25,
-    alternateIds: ['W3VSP23420', 'VSX23420PE'],
+    alternateIds: ["W3VSP23420", "VSX23420PE"],
     source: IS3200OX,
-    revisionDate: 'Rev B',
+    revisionDate: "Rev B",
   },
 ];
 
@@ -199,7 +200,8 @@ export function findPumpModel(id: string): PumpModel | undefined {
  * dataset. Treat them as good to roughly half a foot of head, and re-check
  * against a performance data sheet before anything leaves the shop.
  */
-const SELL_SHEET = 'Hayward TriStar VS 900/950 sell sheet LITTS90095026, performance comparison charts';
+const SELL_SHEET =
+  "Hayward TriStar VS 900/950 sell sheet LITTS90095026, performance comparison charts";
 
 function vsCurve(
   model: string,
@@ -208,58 +210,148 @@ function vsCurve(
 ): PumpCurve {
   return {
     id: `${model}@${rpm}`,
-    manufacturer: 'Hayward',
+    manufacturer: "Hayward",
     model,
     speed: `${rpm} rpm`,
     source: `${SELL_SHEET} (curve read from plotted path coordinates)`,
-    revisionDate: 'LITTS90095026',
+    revisionDate: "LITTS90095026",
     points: points.map(([gpm, headFt]) => ({ gpm, headFt })),
   };
 }
 
 export const TRISTAR_VS900_CURVES: readonly PumpCurve[] = [
-  vsCurve('TriStar VS 900 (SP32900VSPX1)', 3450, [
-    [0, 76.5], [14, 76.4], [28, 75.0], [42, 72.7], [56, 69.6], [70, 65.5],
-    [84, 58.7], [98, 49.1], [112, 37.9], [126, 26.2], [140, 4.0],
+  vsCurve("TriStar VS 900 (SP32900VSPX1)", 3450, [
+    [0, 76.5],
+    [14, 76.4],
+    [28, 75.0],
+    [42, 72.7],
+    [56, 69.6],
+    [70, 65.5],
+    [84, 58.7],
+    [98, 49.1],
+    [112, 37.9],
+    [126, 26.2],
+    [140, 4.0],
   ]),
-  vsCurve('TriStar VS 900 (SP32900VSPX1)', 3000, [
-    [0, 58.0], [12.2, 57.9], [24.4, 56.9], [36.5, 55.1], [48.7, 52.8], [60.9, 49.7],
-    [73.1, 44.6], [85.2, 37.2], [97.4, 28.8], [109.6, 20.0], [121.7, 3.2],
+  vsCurve("TriStar VS 900 (SP32900VSPX1)", 3000, [
+    [0, 58.0],
+    [12.2, 57.9],
+    [24.4, 56.9],
+    [36.5, 55.1],
+    [48.7, 52.8],
+    [60.9, 49.7],
+    [73.1, 44.6],
+    [85.2, 37.2],
+    [97.4, 28.8],
+    [109.6, 20.0],
+    [121.7, 3.2],
   ]),
-  vsCurve('TriStar VS 900 (SP32900VSPX1)', 2400, [
-    [0, 37.4], [9.8, 37.0], [19.5, 36.5], [29.2, 35.5], [39.0, 34.0], [48.7, 31.9],
-    [58.4, 28.8], [68.2, 24.5], [77.9, 18.8], [87.7, 11.7], [97.4, 5.1],
+  vsCurve("TriStar VS 900 (SP32900VSPX1)", 2400, [
+    [0, 37.4],
+    [9.8, 37.0],
+    [19.5, 36.5],
+    [29.2, 35.5],
+    [39.0, 34.0],
+    [48.7, 31.9],
+    [58.4, 28.8],
+    [68.2, 24.5],
+    [77.9, 18.8],
+    [87.7, 11.7],
+    [97.4, 5.1],
   ]),
-  vsCurve('TriStar VS 900 (SP32900VSPX1)', 1725, [
-    [0, 19.6], [7.3, 19.8], [14.6, 19.6], [21.9, 19.0], [29.2, 17.9], [36.5, 16.4],
-    [43.8, 14.5], [51.1, 12.0], [58.4, 9.2], [65.7, 5.9], [73.0, 3.0],
+  vsCurve("TriStar VS 900 (SP32900VSPX1)", 1725, [
+    [0, 19.6],
+    [7.3, 19.8],
+    [14.6, 19.6],
+    [21.9, 19.0],
+    [29.2, 17.9],
+    [36.5, 16.4],
+    [43.8, 14.5],
+    [51.1, 12.0],
+    [58.4, 9.2],
+    [65.7, 5.9],
+    [73.0, 3.0],
   ]),
-  vsCurve('TriStar VS 900 (SP32900VSPX1)', 1000, [
-    [0, 6.9], [4.0, 6.9], [8.1, 6.9], [12.1, 6.8], [16.1, 6.5], [20.1, 6.0],
-    [24.2, 5.4], [28.2, 4.6], [32.2, 3.6], [36.3, 2.6], [40.3, 1.6],
+  vsCurve("TriStar VS 900 (SP32900VSPX1)", 1000, [
+    [0, 6.9],
+    [4.0, 6.9],
+    [8.1, 6.9],
+    [12.1, 6.8],
+    [16.1, 6.5],
+    [20.1, 6.0],
+    [24.2, 5.4],
+    [28.2, 4.6],
+    [32.2, 3.6],
+    [36.3, 2.6],
+    [40.3, 1.6],
   ]),
 ];
 
 export const TRISTAR_VS950_CURVES: readonly PumpCurve[] = [
-  vsCurve('TriStar VS 950 (SP32950VSPX1)', 3450, [
-    [0.3, 87.3], [19.9, 86.2], [39.5, 84.5], [59.2, 83.2], [78.8, 80.5], [98.4, 76.1],
-    [118.1, 66.0], [137.7, 54.5], [157.3, 41.0], [177.0, 25.6], [196.6, 6.9],
+  vsCurve("TriStar VS 950 (SP32950VSPX1)", 3450, [
+    [0.3, 87.3],
+    [19.9, 86.2],
+    [39.5, 84.5],
+    [59.2, 83.2],
+    [78.8, 80.5],
+    [98.4, 76.1],
+    [118.1, 66.0],
+    [137.7, 54.5],
+    [157.3, 41.0],
+    [177.0, 25.6],
+    [196.6, 6.9],
   ]),
-  vsCurve('TriStar VS 950 (SP32950VSPX1)', 3000, [
-    [0.2, 66.2], [17.3, 65.3], [34.4, 64.1], [51.5, 63.1], [68.5, 61.0], [85.6, 57.7],
-    [102.7, 50.1], [119.7, 41.4], [136.8, 31.1], [153.9, 19.5], [171.0, 5.4],
+  vsCurve("TriStar VS 950 (SP32950VSPX1)", 3000, [
+    [0.2, 66.2],
+    [17.3, 65.3],
+    [34.4, 64.1],
+    [51.5, 63.1],
+    [68.5, 61.0],
+    [85.6, 57.7],
+    [102.7, 50.1],
+    [119.7, 41.4],
+    [136.8, 31.1],
+    [153.9, 19.5],
+    [171.0, 5.4],
   ]),
-  vsCurve('TriStar VS 950 (SP32950VSPX1)', 2400, [
-    [0.2, 42.6], [13.9, 42.1], [27.5, 41.2], [41.2, 40.6], [54.8, 39.3], [68.5, 37.2],
-    [82.1, 32.3], [95.8, 26.7], [109.5, 20.2], [123.1, 12.7], [136.8, 3.7],
+  vsCurve("TriStar VS 950 (SP32950VSPX1)", 2400, [
+    [0.2, 42.6],
+    [13.9, 42.1],
+    [27.5, 41.2],
+    [41.2, 40.6],
+    [54.8, 39.3],
+    [68.5, 37.2],
+    [82.1, 32.3],
+    [95.8, 26.7],
+    [109.5, 20.2],
+    [123.1, 12.7],
+    [136.8, 3.7],
   ]),
-  vsCurve('TriStar VS 950 (SP32950VSPX1)', 1725, [
-    [0.3, 22.5], [10.0, 22.2], [19.7, 21.9], [29.5, 21.4], [39.2, 20.6], [48.9, 19.4],
-    [58.7, 17.6], [68.4, 13.9], [78.1, 10.3], [87.8, 5.9], [97.6, 2.8],
+  vsCurve("TriStar VS 950 (SP32950VSPX1)", 1725, [
+    [0.3, 22.5],
+    [10.0, 22.2],
+    [19.7, 21.9],
+    [29.5, 21.4],
+    [39.2, 20.6],
+    [48.9, 19.4],
+    [58.7, 17.6],
+    [68.4, 13.9],
+    [78.1, 10.3],
+    [87.8, 5.9],
+    [97.6, 2.8],
   ]),
-  vsCurve('TriStar VS 950 (SP32950VSPX1)', 1000, [
-    [0.1, 8.0], [5.8, 7.9], [11.5, 7.7], [17.2, 7.6], [22.8, 7.4], [28.5, 7.0],
-    [34.2, 6.2], [39.9, 5.2], [45.6, 4.1], [51.3, 2.8], [57.0, 1.2],
+  vsCurve("TriStar VS 950 (SP32950VSPX1)", 1000, [
+    [0.1, 8.0],
+    [5.8, 7.9],
+    [11.5, 7.7],
+    [17.2, 7.6],
+    [22.8, 7.4],
+    [28.5, 7.0],
+    [34.2, 6.2],
+    [39.9, 5.2],
+    [45.6, 4.1],
+    [51.3, 2.8],
+    [57.0, 1.2],
   ]),
 ];
 
@@ -269,23 +361,23 @@ export const TRISTAR_VS950_CURVES: readonly PumpCurve[] = [
  */
 export const TRISTAR_VS_900_950: readonly PumpModel[] = [
   {
-    id: 'SP32900VSPX1',
-    manufacturer: 'Hayward',
-    series: 'TriStar VS 900',
+    id: "SP32900VSPX1",
+    manufacturer: "Hayward",
+    series: "TriStar VS 900",
     totalHp: 1.85,
-    alternateIds: ['TriStar VS 900'],
+    alternateIds: ["TriStar VS 900"],
     source: SELL_SHEET,
-    revisionDate: 'LITTS90095026',
+    revisionDate: "LITTS90095026",
     curves: TRISTAR_VS900_CURVES,
   },
   {
-    id: 'SP32950VSPX1',
-    manufacturer: 'Hayward',
-    series: 'TriStar VS 950',
+    id: "SP32950VSPX1",
+    manufacturer: "Hayward",
+    series: "TriStar VS 950",
     totalHp: 2.7,
-    alternateIds: ['TriStar VS 950'],
+    alternateIds: ["TriStar VS 950"],
     source: SELL_SHEET,
-    revisionDate: 'LITTS90095026',
+    revisionDate: "LITTS90095026",
     curves: TRISTAR_VS950_CURVES,
   },
 ];

@@ -9,14 +9,14 @@
  * or the governing limit — never silently."
  */
 
-import { profileFacts } from './profile.ts';
-import type { Job, Seat, StepSet } from './types.ts';
+import { profileFacts } from "./profile.ts";
+import type { Job, Seat, StepSet } from "./types.ts";
 
-export const CODE_EDITION = '2021 ISPSC';
-export const ORDINANCE = 'City of Lubbock Ord. 2024-O0033 (3/26/2024)';
-export const AMENDMENT_ARTICLE = 'Code of Ordinances Art. 28.18';
+export const CODE_EDITION = "2021 ISPSC";
+export const ORDINANCE = "City of Lubbock Ord. 2024-O0033 (3/26/2024)";
+export const AMENDMENT_ARTICLE = "Code of Ordinances Art. 28.18";
 
-export type CheckStatus = 'pass' | 'fail' | 'flag' | 'not-applicable';
+export type CheckStatus = "pass" | "fail" | "flag" | "not-applicable";
 
 export interface CodeCheck {
   readonly id: string;
@@ -59,17 +59,18 @@ export function checkFoundationSetback(job: Job): SetbackResult {
   const poolDepth = profileFacts(job.pool.profile).maxDepthFt;
   const spaDepth = job.spa ? job.spa.depthFt : 0;
   const governingDepth = Math.max(poolDepth, spaDepth);
-  const deepest = governingDepth === spaDepth && spaDepth > poolDepth ? 'spa' : 'pool';
+  const deepest =
+    governingDepth === spaDepth && spaDepth > poolDepth ? "spa" : "pool";
 
   const maxAllowableDepthFt = setback; // 1:1
   const requiredSetbackFt = governingDepth; // 1:1
   const pass = governingDepth <= setback;
 
   const check: CodeCheck = {
-    id: 'lubbock.307.2.2.2',
-    section: LUBBOCK('307.2.2.2'),
-    title: 'Depth-to-foundation setback, 1:1 ratio',
-    status: pass ? 'pass' : 'fail',
+    id: "lubbock.307.2.2.2",
+    section: LUBBOCK("307.2.2.2"),
+    title: "Depth-to-foundation setback, 1:1 ratio",
+    status: pass ? "pass" : "fail",
     governingLimit: `max depth ${fmt(maxAllowableDepthFt)} ft at ${fmt(setback)} ft setback (1:1)`,
     actual: `${fmt(governingDepth)} ft deep (${deepest}) at ${fmt(setback)} ft to ${job.site.foundationDescription}`,
     message: pass
@@ -79,7 +80,7 @@ export function checkFoundationSetback(job: Job): SetbackResult {
       ? {}
       : {
           compliancePath:
-            'Sealed engineered design drawing submitted for approval. This is the only path closer than the 1:1 ratio, and it is the only place a PE seal is mandatory on a residential job in Lubbock.',
+            "Sealed engineered design drawing submitted for approval. This is the only path closer than the 1:1 ratio, and it is the only place a PE seal is mandatory on a residential job in Lubbock.",
         }),
   };
 
@@ -97,13 +98,14 @@ export function checkSteps(steps: readonly StepSet[]): CodeCheck[] {
 
   if (steps.length === 0) {
     checks.push({
-      id: 'lubbock.411.2.entry',
-      section: LUBBOCK('411.2'),
-      title: 'Means of entry and exit',
-      status: 'fail',
-      governingLimit: 'at least one compliant means of entry and exit',
-      actual: 'no step set entered',
-      message: 'No means of entry and exit is defined. A bench or swimout cannot serve this role (411.5.2).',
+      id: "lubbock.411.2.entry",
+      section: LUBBOCK("411.2"),
+      title: "Means of entry and exit",
+      status: "fail",
+      governingLimit: "at least one compliant means of entry and exit",
+      actual: "no step set entered",
+      message:
+        "No means of entry and exit is defined. A bench or swimout cannot serve this role (411.5.2).",
     });
     return checks;
   }
@@ -111,9 +113,9 @@ export function checkSteps(steps: readonly StepSet[]): CodeCheck[] {
   for (const s of steps) {
     checks.push({
       id: `lubbock.411.2.1.run.${s.id}`,
-      section: LUBBOCK('411.2.1'),
-      title: 'Tread horizontal run',
-      status: s.treadRunIn >= MIN_TREAD_RUN_IN ? 'pass' : 'fail',
+      section: LUBBOCK("411.2.1"),
+      title: "Tread horizontal run",
+      status: s.treadRunIn >= MIN_TREAD_RUN_IN ? "pass" : "fail",
       governingLimit: `min ${MIN_TREAD_RUN_IN} in`,
       actual: `${fmt(s.treadRunIn)} in`,
       message:
@@ -125,9 +127,9 @@ export function checkSteps(steps: readonly StepSet[]): CodeCheck[] {
 
     checks.push({
       id: `lubbock.411.2.1.width.${s.id}`,
-      section: LUBBOCK('411.2.1'),
-      title: 'Tread width',
-      status: s.treadWidthIn >= MIN_TREAD_WIDTH_IN ? 'pass' : 'fail',
+      section: LUBBOCK("411.2.1"),
+      title: "Tread width",
+      status: s.treadWidthIn >= MIN_TREAD_WIDTH_IN ? "pass" : "fail",
       governingLimit: `min ${MIN_TREAD_WIDTH_IN} in`,
       actual: `${fmt(s.treadWidthIn)} in`,
       message:
@@ -153,12 +155,12 @@ function checkRisers(s: StepSet): CodeCheck {
   if (risers.length === 0) {
     return {
       id: `lubbock.411.2.2.${s.id}`,
-      section: LUBBOCK('411.2.2'),
-      title: 'Riser height and uniformity',
-      status: 'fail',
+      section: LUBBOCK("411.2.2"),
+      title: "Riser height and uniformity",
+      status: "fail",
       governingLimit: `max uniform ${MAX_RISER_IN} in; bottom riser may taper to zero`,
-      actual: 'no risers entered',
-      message: 'No riser heights entered for this step set.',
+      actual: "no risers entered",
+      message: "No riser heights entered for this step set.",
       subject: s.id,
     };
   }
@@ -167,29 +169,31 @@ function checkRisers(s: StepSet): CodeCheck {
   const tallest = Math.max(...risers);
   const overMax = risers.filter((r) => r > MAX_RISER_IN);
   const uniformRef = upper[0];
-  const nonUniform = upper.filter((r) => Math.abs(r - (uniformRef ?? r)) > 0.01);
+  const nonUniform = upper.filter(
+    (r) => Math.abs(r - (uniformRef ?? r)) > 0.01,
+  );
 
-  let status: CheckStatus = 'pass';
-  let message = `Risers ${risers.map(fmt).join(' / ')} in (bottom first). Uniform at ${fmt(uniformRef ?? risers[0]!)} in with a tapered bottom riser — compliant.`;
+  let status: CheckStatus = "pass";
+  let message = `Risers ${risers.map(fmt).join(" / ")} in (bottom first). Uniform at ${fmt(uniformRef ?? risers[0]!)} in with a tapered bottom riser — compliant.`;
 
   if (overMax.length > 0) {
-    status = 'fail';
-    message = `VIOLATION. Riser height ${fmt(tallest)} in exceeds the ${MAX_RISER_IN} in Lubbock maximum. Risers entered: ${risers.map(fmt).join(' / ')} in.`;
+    status = "fail";
+    message = `VIOLATION. Riser height ${fmt(tallest)} in exceeds the ${MAX_RISER_IN} in Lubbock maximum. Risers entered: ${risers.map(fmt).join(" / ")} in.`;
   } else if (nonUniform.length > 0) {
-    status = 'fail';
-    message = `VIOLATION. Risers above the bottom must be uniform. Entered: ${risers.map(fmt).join(' / ')} in. Only the bottom riser may taper.`;
+    status = "fail";
+    message = `VIOLATION. Risers above the bottom must be uniform. Entered: ${risers.map(fmt).join(" / ")} in. Only the bottom riser may taper.`;
   } else if ((risers[0] ?? 0) > (uniformRef ?? Infinity) + 0.01) {
-    status = 'fail';
+    status = "fail";
     message = `VIOLATION. Bottom riser ${fmt(risers[0]!)} in is taller than the uniform riser height ${fmt(uniformRef!)} in. The bottom riser may taper down, not up.`;
   }
 
   return {
     id: `lubbock.411.2.2.${s.id}`,
-    section: LUBBOCK('411.2.2'),
-    title: 'Riser height and uniformity',
+    section: LUBBOCK("411.2.2"),
+    title: "Riser height and uniformity",
     status,
     governingLimit: `max uniform ${MAX_RISER_IN} in; bottom riser may taper to zero`,
-    actual: `${risers.map(fmt).join(' / ')} in (bottom first)`,
+    actual: `${risers.map(fmt).join(" / ")} in (bottom first)`,
     message,
     subject: s.id,
   };
@@ -207,22 +211,23 @@ export function checkSeats(seats: readonly Seat[]): CodeCheck[] {
   const checks: CodeCheck[] = [];
 
   for (const s of seats) {
-    const section = s.kind === 'swimout' ? '411.5.1' : '411.5.2';
+    const section = s.kind === "swimout" ? "411.5.1" : "411.5.2";
 
     // Depth below waterline. Tanning ledge used as entry/exit gets the 12" rule.
-    const isLedgeEntry = s.kind === 'tanningLedge' && s.isRequiredEntryExit;
+    const isLedgeEntry = s.kind === "tanningLedge" && s.isRequiredEntryExit;
     const depthLimit = isLedgeEntry
       ? MAX_TANNING_LEDGE_ENTRY_DEPTH_IN
       : MAX_SEAT_BELOW_WATERLINE_IN;
-    const depthOk = s.depthBelowWaterlineIn <= depthLimit && s.depthBelowWaterlineIn >= 0;
+    const depthOk =
+      s.depthBelowWaterlineIn <= depthLimit && s.depthBelowWaterlineIn >= 0;
 
     checks.push({
       id: `lubbock.${section}.depth.${s.id}`,
       section: LUBBOCK(section),
       title: isLedgeEntry
-        ? 'Tanning ledge used as entry/exit — depth below waterline'
-        : 'Horizontal surface depth below waterline',
-      status: depthOk ? 'pass' : 'fail',
+        ? "Tanning ledge used as entry/exit — depth below waterline"
+        : "Horizontal surface depth below waterline",
+      status: depthOk ? "pass" : "fail",
       governingLimit: `max ${depthLimit} in below waterline, at or below the waterline`,
       actual: `${fmt(s.depthBelowWaterlineIn)} in below waterline`,
       message: depthOk
@@ -232,15 +237,15 @@ export function checkSeats(seats: readonly Seat[]): CodeCheck[] {
     });
 
     // Unobstructed surface dimensions.
-    if (s.kind === 'bench') {
+    if (s.kind === "bench") {
       const dimOk =
         s.surfaceDepthIn >= MIN_BENCH_SURFACE_DEPTH_IN &&
         s.surfaceWidthIn >= MIN_BENCH_SURFACE_WIDTH_IN;
       checks.push({
         id: `lubbock.411.5.2.surface.${s.id}`,
-        section: LUBBOCK('411.5.2'),
-        title: 'Unobstructed bench surface',
-        status: dimOk ? 'pass' : 'fail',
+        section: LUBBOCK("411.5.2"),
+        title: "Unobstructed bench surface",
+        status: dimOk ? "pass" : "fail",
         governingLimit: `min ${MIN_BENCH_SURFACE_DEPTH_IN} in deep x ${MIN_BENCH_SURFACE_WIDTH_IN} in wide`,
         actual: `${fmt(s.surfaceDepthIn)} in x ${fmt(s.surfaceWidthIn)} in`,
         message: dimOk
@@ -252,11 +257,14 @@ export function checkSeats(seats: readonly Seat[]): CodeCheck[] {
       // A bench cannot be the required entry/exit.
       checks.push({
         id: `lubbock.411.5.2.entry.${s.id}`,
-        section: LUBBOCK('411.5.2'),
-        title: 'Bench may not serve as required entry/exit',
-        status: s.isRequiredEntryExit ? 'fail' : 'pass',
-        governingLimit: 'bench cannot serve as the required means of entry and exit',
-        actual: s.isRequiredEntryExit ? 'flagged as required entry/exit' : 'not the required entry/exit',
+        section: LUBBOCK("411.5.2"),
+        title: "Bench may not serve as required entry/exit",
+        status: s.isRequiredEntryExit ? "fail" : "pass",
+        governingLimit:
+          "bench cannot serve as the required means of entry and exit",
+        actual: s.isRequiredEntryExit
+          ? "flagged as required entry/exit"
+          : "not the required entry/exit",
         message: s.isRequiredEntryExit
           ? `VIOLATION. Bench ${s.id} is flagged as the required means of entry and exit. 411.5.2 does not permit that — a compliant step set, ladder, or tanning ledge within 12 in of the waterline must provide it.`
           : `Bench ${s.id} is not serving as the required entry/exit.`,
@@ -264,16 +272,17 @@ export function checkSeats(seats: readonly Seat[]): CodeCheck[] {
       });
     }
 
-    if (s.kind === 'swimout') {
+    if (s.kind === "swimout") {
       // Amended 411.5.1: unobstructed surface at least equal to the top tread
       // requirement, i.e. the 411.2.1 tread minimums.
       const dimOk =
-        s.surfaceDepthIn >= MIN_TREAD_RUN_IN && s.surfaceWidthIn >= MIN_TREAD_WIDTH_IN;
+        s.surfaceDepthIn >= MIN_TREAD_RUN_IN &&
+        s.surfaceWidthIn >= MIN_TREAD_WIDTH_IN;
       checks.push({
         id: `lubbock.411.5.1.surface.${s.id}`,
-        section: LUBBOCK('411.5.1'),
-        title: 'Unobstructed swimout surface (top tread requirement)',
-        status: dimOk ? 'pass' : 'fail',
+        section: LUBBOCK("411.5.1"),
+        title: "Unobstructed swimout surface (top tread requirement)",
+        status: dimOk ? "pass" : "fail",
         governingLimit: `min ${MIN_TREAD_RUN_IN} in deep x ${MIN_TREAD_WIDTH_IN} in wide (per 411.2.1 tread)`,
         actual: `${fmt(s.surfaceDepthIn)} in x ${fmt(s.surfaceWidthIn)} in`,
         message: dimOk
@@ -285,11 +294,11 @@ export function checkSeats(seats: readonly Seat[]): CodeCheck[] {
       if (s.isRequiredEntryExit) {
         checks.push({
           id: `lubbock.411.5.1.stair.${s.id}`,
-          section: LUBBOCK('411.5.1'),
-          title: 'Swimout used for entry/exit must meet stair requirements',
-          status: 'flag',
-          governingLimit: 'full 411.2.1 / 411.2.2 stair compliance',
-          actual: 'swimout flagged as entry/exit',
+          section: LUBBOCK("411.5.1"),
+          title: "Swimout used for entry/exit must meet stair requirements",
+          status: "flag",
+          governingLimit: "full 411.2.1 / 411.2.2 stair compliance",
+          actual: "swimout flagged as entry/exit",
           message: `Swimout ${s.id} is being used for entry and exit, so it must satisfy the step tread and riser rules in full. Enter it as a step set as well so those checks run.`,
           subject: s.id,
         });
@@ -300,8 +309,8 @@ export function checkSeats(seats: readonly Seat[]): CodeCheck[] {
     checks.push({
       id: `lubbock.${section}.stripe.${s.id}`,
       section: LUBBOCK(section),
-      title: 'Leading-edge contrasting slip-resistant stripe',
-      status: s.leadingEdgeLengthFt > 0 ? 'pass' : 'fail',
+      title: "Leading-edge contrasting slip-resistant stripe",
+      status: s.leadingEdgeLengthFt > 0 ? "pass" : "fail",
       governingLimit: `min ${MIN_CONTRAST_STRIPE_IN} in contrasting, slip-resistant stripe on the leading edge`,
       actual: `${fmt(s.leadingEdgeLengthFt)} ft of leading edge`,
       message:
@@ -325,12 +334,16 @@ export function runGeometryCodeChecks(job: Job): CodeCheck[] {
 }
 
 export function hasFailure(checks: readonly CodeCheck[]): boolean {
-  return checks.some((c) => c.status === 'fail');
+  return checks.some((c) => c.status === "fail");
 }
 
 function label(s: Seat): string {
   const kind =
-    s.kind === 'tanningLedge' ? 'Tanning ledge' : s.kind === 'swimout' ? 'Swimout' : 'Bench';
+    s.kind === "tanningLedge"
+      ? "Tanning ledge"
+      : s.kind === "swimout"
+        ? "Swimout"
+        : "Bench";
   return `${kind} ${s.id}`;
 }
 

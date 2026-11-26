@@ -124,12 +124,13 @@ describe("deterministic proposal PDF", () => {
         x2: Number(match[3]),
         y2: Number(match[4]),
       }),
-    ).filter((line) =>
-      Math.abs(line.y1 - line.y2) < 0.01 &&
-      line.x1 <= 48.01 &&
-      line.x2 >= 547.27 &&
-      line.y1 > 84 &&
-      line.y1 < 700,
+    ).filter(
+      (line) =>
+        Math.abs(line.y1 - line.y2) < 0.01 &&
+        line.x1 <= 48.01 &&
+        line.x2 >= 547.27 &&
+        line.y1 > 84 &&
+        line.y1 < 700,
     );
 
     expect(textBaselines.length).toBeGreaterThan(10);

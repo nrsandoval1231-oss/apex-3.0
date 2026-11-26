@@ -18,19 +18,30 @@
  * one of them is marked in the source it came from as a placeholder to replace.
  */
 
-import { deckOutlineFromBorder } from '../deck.ts';
-import { STANDARD_MODEL } from '../standardModel.ts';
-import type { DepthProfile, Job } from '../types.ts';
+import { deckOutlineFromBorder } from "../deck.ts";
+import { STANDARD_MODEL } from "../standardModel.ts";
+import type { DepthProfile, Job } from "../types.ts";
 
 /** The confirmed Apex depth profile, fitted to a length. */
-function profileFor(lengthFt: number, runs: readonly [number, number, number]): DepthProfile {
+function profileFor(
+  lengthFt: number,
+  runs: readonly [number, number, number],
+): DepthProfile {
   const [shallowRun, transitionRun, deepRun] = runs;
   if (shallowRun + transitionRun + deepRun !== lengthFt) {
     // The engine checks this too. Failing here means the table below is wrong,
     // which is worth catching at the source rather than as a takeoff refusal.
-    throw new Error(`Runs for the ${lengthFt} ft pool do not sum to its length.`);
+    throw new Error(
+      `Runs for the ${lengthFt} ft pool do not sum to its length.`,
+    );
   }
-  return { shallowRun, transitionRun, deepRun, shallowDepth: 3.5, deepDepth: 6 };
+  return {
+    shallowRun,
+    transitionRun,
+    deepRun,
+    shallowDepth: 3.5,
+    deepDepth: 6,
+  };
 }
 
 /**
@@ -60,7 +71,7 @@ function profileFor(lengthFt: number, runs: readonly [number, number, number]): 
 function shallowLedgeAndStair(
   widthFt: number,
   shallowRunFt: number,
-): Pick<Job['pool'], 'steps' | 'seats'> {
+): Pick<Job["pool"], "steps" | "seats"> {
   const SPA_FT = 6;
   const STAIR_RUN_FT = 4; // 4 treads at the 12 in Lubbock minimum
   const acrossFt = widthFt - SPA_FT;
@@ -69,8 +80,8 @@ function shallowLedgeAndStair(
     seats: [
       {
         ...STANDARD_MODEL.pool.seats[0]!,
-        id: 'TL1',
-        kind: 'tanningLedge',
+        id: "TL1",
+        kind: "tanningLedge",
         // The Apex standard: always 10 in of water over the surface.
         depthBelowWaterlineIn: 10,
         surfaceWidthIn: Math.round(acrossFt * 12),
@@ -81,7 +92,7 @@ function shallowLedgeAndStair(
         // Wall placement, not a free position: on the shallow wall the ledge's
         // width runs ACROSS the pool and its depth reaches into it, which is
         // the orientation a wall placement gives and a free one does not.
-        placement: { wall: 'shallow', alongFt: SPA_FT },
+        placement: { wall: "shallow", alongFt: SPA_FT },
       },
     ],
     steps: [
@@ -104,31 +115,33 @@ function lubbockStandard(
 ): Job {
   return {
     ...STANDARD_MODEL,
-    name: `${widthFt} x ${lengthFt} — corner spa, spillover${options.shallowLedge ? ', tanning ledge' : ''}`,
+    name: `${widthFt} x ${lengthFt} — corner spa, spillover${options.shallowLedge ? ", tanning ledge" : ""}`,
     pool: {
       ...STANDARD_MODEL.pool,
       lengthFt,
       widthFt,
       profile: profileFor(lengthFt, runs),
       ...(options.shallowLedge ? shallowLedgeAndStair(widthFt, runs[0]) : {}),
-      ...(options.shallowLedge ? {} : {
-      steps: [
-        {
-          ...STANDARD_MODEL.pool.steps[0]!,
-          // Clear of the spa. The spa is set into the shallow-end corner at
-          // (0,0), so a stair on the same wall starting at 0 sits directly on
-          // top of it — which is exactly what it did, and the tread lines read
-          // as mystery lines through the spa. Start where the spa ends.
-          placement: { wall: 'shallow', alongFt: 6 },
-        },
-      ],
-      seats: [
-        {
-          ...STANDARD_MODEL.pool.seats[0]!,
-          placement: { wall: 'bottom', alongFt: lengthFt * 0.55 },
-        },
-      ],
-      }),
+      ...(options.shallowLedge
+        ? {}
+        : {
+            steps: [
+              {
+                ...STANDARD_MODEL.pool.steps[0]!,
+                // Clear of the spa. The spa is set into the shallow-end corner at
+                // (0,0), so a stair on the same wall starting at 0 sits directly on
+                // top of it — which is exactly what it did, and the tread lines read
+                // as mystery lines through the spa. Start where the spa ends.
+                placement: { wall: "shallow", alongFt: 6 },
+              },
+            ],
+            seats: [
+              {
+                ...STANDARD_MODEL.pool.seats[0]!,
+                placement: { wall: "bottom", alongFt: lengthFt * 0.55 },
+              },
+            ],
+          }),
     },
     /*
      * NO PUMP AND NO GAS ON A PRESET.
@@ -165,19 +178,19 @@ function lubbockStandard(
         // the approved-quantity digest is pinned against, and developed run
         // length is one of the seventeen signed quantities.
         {
-          id: 'SPA-SUCTION',
-          label: 'Spa suction',
-          role: 'suction-branch',
+          id: "SPA-SUCTION",
+          label: "Spa suction",
+          role: "suction-branch",
           lengthFt: 22,
-          fittings: [{ kind: '90-ell', count: 3 }],
+          fittings: [{ kind: "90-ell", count: 3 }],
           flowBasis: { dividedBy: 2 },
         },
         {
-          id: 'SPA-RETURN',
-          label: 'Spa return',
-          role: 'return-branch',
+          id: "SPA-RETURN",
+          label: "Spa return",
+          role: "return-branch",
           lengthFt: 20,
-          fittings: [{ kind: '90-ell', count: 2 }],
+          fittings: [{ kind: "90-ell", count: 2 }],
           flowBasis: { dividedBy: 4 },
         },
       ],
@@ -235,11 +248,20 @@ export const LUBBOCK_15X30 = lubbockStandard(30, 15, [10, 14, 6]);
 export const LUBBOCK_20X40 = lubbockStandard(40, 20, [12, 20, 8]);
 
 /** The same three, with a shallow-end tanning ledge and the stair off it. */
-export const LUBBOCK_12X24_LEDGE = lubbockStandard(24, 12, [8, 11, 5], { shallowLedge: true });
-export const LUBBOCK_15X30_LEDGE = lubbockStandard(30, 15, [10, 14, 6], { shallowLedge: true });
-export const LUBBOCK_20X40_LEDGE = lubbockStandard(40, 20, [12, 20, 8], { shallowLedge: true });
+export const LUBBOCK_12X24_LEDGE = lubbockStandard(24, 12, [8, 11, 5], {
+  shallowLedge: true,
+});
+export const LUBBOCK_15X30_LEDGE = lubbockStandard(30, 15, [10, 14, 6], {
+  shallowLedge: true,
+});
+export const LUBBOCK_20X40_LEDGE = lubbockStandard(40, 20, [12, 20, 8], {
+  shallowLedge: true,
+});
 
-export const LUBBOCK_STANDARDS: readonly { readonly label: string; readonly job: Job }[] = [
+export const LUBBOCK_STANDARDS: readonly {
+  readonly label: string;
+  readonly job: Job;
+}[] = [
   { label: `12' × 24'`, job: LUBBOCK_12X24 },
   { label: `15' × 30'`, job: LUBBOCK_15X30 },
   { label: `20' × 40'`, job: LUBBOCK_20X40 },

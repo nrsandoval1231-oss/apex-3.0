@@ -6,8 +6,8 @@
  * with test coverage, not a side effect of pointer arithmetic.
  */
 
-import type { DepthProfile, Job, PoolWall } from './types.ts';
-import { isStationDepthProfile } from './profile.ts';
+import type { DepthProfile, Job, PoolWall } from "./types.ts";
+import { isStationDepthProfile } from "./profile.ts";
 
 /** Half-foot snap for plan dimensions; nobody lays out a shell to the inch. */
 export const snapHalfFt = (ft: number) => Math.round(ft * 2) / 2;
@@ -28,7 +28,10 @@ export const MAX_POOL_WIDTH_FT = 40;
  * rethought when a lot forces them shorter — the shallow play area is the part
  * the customer bought, and it is the last thing to give.
  */
-export function fitProfileToLength(profile: DepthProfile, lengthFt: number): DepthProfile {
+export function fitProfileToLength(
+  profile: DepthProfile,
+  lengthFt: number,
+): DepthProfile {
   if (isStationDepthProfile(profile)) {
     const oldLength = profile.stations.at(-1)!.stationFt;
     const scale = oldLength > 0 ? lengthFt / oldLength : 1;
@@ -36,7 +39,10 @@ export function fitProfileToLength(profile: DepthProfile, lengthFt: number): Dep
       ...profile,
       stations: profile.stations.map((station, index) => ({
         ...station,
-        stationFt: index === profile.stations.length - 1 ? lengthFt : station.stationFt * scale,
+        stationFt:
+          index === profile.stations.length - 1
+            ? lengthFt
+            : station.stationFt * scale,
       })),
       shallowRun: profile.shallowRun * scale,
       transitionRun: profile.transitionRun * scale,
@@ -64,7 +70,7 @@ export function fitProfileToLength(profile: DepthProfile, lengthFt: number): Dep
 export function resizePool(job: Job, wall: PoolWall, targetFt: number): Job {
   if (!Number.isFinite(targetFt)) return job;
 
-  if (wall === 'shallow' || wall === 'deep') {
+  if (wall === "shallow" || wall === "deep") {
     const lengthFt = Math.min(
       Math.max(snapHalfFt(targetFt), MIN_POOL_LENGTH_FT),
       MAX_POOL_LENGTH_FT,
@@ -90,7 +96,8 @@ export function resizePool(job: Job, wall: PoolWall, targetFt: number): Job {
 }
 
 /** The four things the section lets you grab. */
-export type SectionHandle = 'shallow-floor' | 'deep-floor' | 'breakover' | 'deep-start';
+export type SectionHandle =
+  "shallow-floor" | "deep-floor" | "breakover" | "deep-start";
 
 /**
  * Drag decision for the section: a handle and a pointer position in section
@@ -109,31 +116,34 @@ export function resolveSectionDrag(
   pointDepthFt: number,
 ): DepthProfile {
   switch (handle) {
-    case 'shallow-floor': {
+    case "shallow-floor": {
       const shallowDepth = Math.min(
         Math.max(snapQuarterFt(pointDepthFt), 1),
         profile.deepDepth,
       );
       return { ...profile, shallowDepth };
     }
-    case 'deep-floor': {
+    case "deep-floor": {
       const deepDepth = Math.min(
         Math.max(snapQuarterFt(pointDepthFt), profile.shallowDepth),
         12,
       );
       return { ...profile, deepDepth };
     }
-    case 'breakover': {
+    case "breakover": {
       // Moves the end of the shallow flat; the transition gives or takes so the
       // deep-floor station stays where it was.
       const deepStart = profile.shallowRun + profile.transitionRun;
       const shallowRun = Math.min(Math.max(snapHalfFt(pointXFt), 0), deepStart);
       return { ...profile, shallowRun, transitionRun: deepStart - shallowRun };
     }
-    case 'deep-start':
+    case "deep-start":
     default: {
       // Moves where the deep flat begins; the deep run absorbs the change.
-      const deepStart = Math.min(Math.max(snapHalfFt(pointXFt), profile.shallowRun), lengthFt);
+      const deepStart = Math.min(
+        Math.max(snapHalfFt(pointXFt), profile.shallowRun),
+        lengthFt,
+      );
       return {
         ...profile,
         transitionRun: deepStart - profile.shallowRun,

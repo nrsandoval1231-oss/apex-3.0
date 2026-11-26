@@ -16,7 +16,13 @@
  * drawn faintly and labelled indicative.
  */
 
-import { averageFloorDepthUnder, depthStations, maxDepth, segmentsFromProfile, isStationDepthProfile } from './profile.ts';
+import {
+  averageFloorDepthUnder,
+  depthStations,
+  maxDepth,
+  segmentsFromProfile,
+  isStationDepthProfile,
+} from "./profile.ts";
 import {
   contentTransform,
   normalizeTurns,
@@ -25,11 +31,15 @@ import {
   rotationLabel,
   textTransform,
   type QuarterTurns,
-} from './planRotation.ts';
-import { seatFootprint, stepFootprint } from './placement.ts';
-import type { Job } from './types.ts';
-import { inToFt } from './units.ts';
-import { ELEVEN_BY_SEVENTEEN, choosePrintScale, type PrintScale } from './planView.ts';
+} from "./planRotation.ts";
+import { seatFootprint, stepFootprint } from "./placement.ts";
+import type { Job } from "./types.ts";
+import { inToFt } from "./units.ts";
+import {
+  ELEVEN_BY_SEVENTEEN,
+  choosePrintScale,
+  type PrintScale,
+} from "./planView.ts";
 
 export interface SectionViewResult {
   readonly svg: string;
@@ -85,15 +95,18 @@ export function sectionPrintScale(section: SectionViewResult): PrintScale {
 const n = (v: number) => Number(v.toFixed(2));
 
 const escText = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** Feet to a builder's feet and inches. Mirrors planView.feetInches. */
 function feetInches(ft: number): string {
-  const sign = ft < 0 ? '-' : '';
+  const sign = ft < 0 ? "-" : "";
   const abs = Math.abs(ft);
   let f = Math.floor(abs + 1e-9);
   let i = Math.round((abs - f) * 12);
-  if (i === 12) { f += 1; i = 0; }
+  if (i === 12) {
+    f += 1;
+    i = 0;
+  }
   return `${sign}${f}'-${i}"`;
 }
 
@@ -134,7 +147,8 @@ export function renderSectionView(
   // Above water: whichever reaches higher — the bond beam at freeboard, or a spa
   // raised on its dam wall — plus its own shell and room for the grade label.
   // Below: the deep floor, the shell under it, and two dimension rows.
-  const topExtent = Math.max(freeboard, spaRunsRight ? spaRise + shell : 0) + 3.5;
+  const topExtent =
+    Math.max(freeboard, spaRunsRight ? spaRise + shell : 0) + 3.5;
   const bottomExtent = shell + 5.5;
 
   const contentW = leftExtent + L + rightExtent;
@@ -178,8 +192,8 @@ export function renderSectionView(
     `M ${n(x(0))} ${n(y(0))}`,
     ...floor.map(([fx, fd]) => `L ${n(x(fx))} ${n(y(fd))}`),
     `L ${n(x(L))} ${n(y(0))}`,
-    'Z',
-  ].join(' ');
+    "Z",
+  ].join(" ");
   parts.push(`<path class="pv-water sec-water" d="${waterPath}"/>`);
 
   // Shell, offset outside the water envelope. Drawn as a band so the section
@@ -195,15 +209,17 @@ export function renderSectionView(
     ...[...floor].reverse().map(([fx, fd]) => `L ${n(x(fx))} ${n(y(fd))}`),
     `L ${n(x(0))} ${n(y(0))}`,
     `L ${n(x(0))} ${n(y(-freeboard))}`,
-    'Z',
-  ].join(' ');
+    "Z",
+  ].join(" ");
   parts.push(`<path class="sec-shell" d="${shellPath}"/>`);
 
   // --- water surface and grade ----------------------------------------------
   parts.push(
     `<line class="sec-waterline" x1="${n(x(-shell - 1.5))}" y1="${n(y(0))}" x2="${n(x(L + shell + 1.5))}" y2="${n(y(0))}"/>`,
   );
-  parts.push(txt(ctx, -shell - 1.6, -0.55, 'WATERLINE', 'pv-station-label', 'start'));
+  parts.push(
+    txt(ctx, -shell - 1.6, -0.55, "WATERLINE", "pv-station-label", "start"),
+  );
 
   // Grade sits at the top of the bond beam: freeboard above the water.
   parts.push(
@@ -212,7 +228,16 @@ export function renderSectionView(
   parts.push(
     `<line class="sec-grade" x1="${n(x(L + shell))}" y1="${n(y(-freeboard))}" x2="${n(x(L + rightExtent - 1))}" y2="${n(y(-freeboard))}"/>`,
   );
-  parts.push(txt(ctx, -leftExtent + 1.3, -freeboard - 0.8, 'GRADE / DECK', 'pv-station-label', 'start'));
+  parts.push(
+    txt(
+      ctx,
+      -leftExtent + 1.3,
+      -freeboard - 0.8,
+      "GRADE / DECK",
+      "pv-station-label",
+      "start",
+    ),
+  );
 
   // --- attached spa ----------------------------------------------------------
   // Raised by the dam wall; water spills over it into the pool. Only drawn when
@@ -232,26 +257,84 @@ export function renderSectionView(
     parts.push(
       `<path class="sec-spill" d="M ${n(x(L))} ${n(y(spaSurface))} Q ${n(x(L - 0.35))} ${n(y(spaSurface + spa.damWallHeightFt * 0.5))} ${n(x(L - 0.15))} ${n(y(0))}"/>`,
     );
-    parts.push(txt(ctx, L + spa.lengthFt / 2, spaSurface + spa.depthFt / 2, 'SPA', 'pv-label', 'middle'));
-    parts.push(dimV(ctx, spaSurface, spaFloor, L + spa.lengthFt + 3.2, `${feetInches(spa.depthFt)} spa`, 'pv-dim-soft'));
-    parts.push(dimV(ctx, spaSurface, 0, L + spa.lengthFt + 6, `${feetInches(spa.damWallHeightFt)} dam`, 'pv-dim-soft'));
+    parts.push(
+      txt(
+        ctx,
+        L + spa.lengthFt / 2,
+        spaSurface + spa.depthFt / 2,
+        "SPA",
+        "pv-label",
+        "middle",
+      ),
+    );
+    parts.push(
+      dimV(
+        ctx,
+        spaSurface,
+        spaFloor,
+        L + spa.lengthFt + 3.2,
+        `${feetInches(spa.depthFt)} spa`,
+        "pv-dim-soft",
+      ),
+    );
+    parts.push(
+      dimV(
+        ctx,
+        spaSurface,
+        0,
+        L + spa.lengthFt + 6,
+        `${feetInches(spa.damWallHeightFt)} dam`,
+        "pv-dim-soft",
+      ),
+    );
   }
 
   // --- depth dimensions — what this view exists for --------------------------
-  parts.push(dimV(ctx, 0, profileStations[0]!.depthFt, -3.2, feetInches(profileStations[0]!.depthFt)));
+  parts.push(
+    dimV(
+      ctx,
+      0,
+      profileStations[0]!.depthFt,
+      -3.2,
+      feetInches(profileStations[0]!.depthFt),
+    ),
+  );
   parts.push(dimV(ctx, 0, deepest, -6.4, feetInches(deepest)));
-  parts.push(dimV(ctx, -freeboard, 0, L + (spaRunsRight ? 0 : 3.2), `${feetInches(freeboard)} freeboard`, 'pv-dim-soft'));
+  parts.push(
+    dimV(
+      ctx,
+      -freeboard,
+      0,
+      L + (spaRunsRight ? 0 : 3.2),
+      `${feetInches(freeboard)} freeboard`,
+      "pv-dim-soft",
+    ),
+  );
 
   // --- run dimensions along the bottom ---------------------------------------
   const dimRow = deepest + shell + 2.2;
   let cursor = 0;
   for (const segment of profileSegments) {
     const len = segment.length;
-    const label = segment.d1 === segment.d2
-      ? (segment.d1 === deepest && deepest > profileStations[0]!.depthFt ? (p.preset === 'sports-3-5-3' ? 'middle deep' : 'deep') : 'shallow')
-      : 'transition';
+    const label =
+      segment.d1 === segment.d2
+        ? segment.d1 === deepest && deepest > profileStations[0]!.depthFt
+          ? p.preset === "sports-3-5-3"
+            ? "middle deep"
+            : "deep"
+          : "shallow"
+        : "transition";
     if (len > 0) {
-      parts.push(dimH(ctx, cursor, cursor + len, dimRow, `${feetInches(len)} ${label}`, 'pv-dim-soft'));
+      parts.push(
+        dimH(
+          ctx,
+          cursor,
+          cursor + len,
+          dimRow,
+          `${feetInches(len)} ${label}`,
+          "pv-dim-soft",
+        ),
+      );
       cursor += len;
     }
   }
@@ -262,8 +345,20 @@ export function renderSectionView(
     parts.push(
       `<line class="pv-station" x1="${n(x(station.stationFt))}" y1="${n(y(-freeboard - 0.8))}" x2="${n(x(station.stationFt))}" y2="${n(y(station.depthFt))}"/>`,
     );
-    const label = station.depthFt === deepest && deepest > profileStations[0]!.depthFt ? 'MIDDLE DEEP' : 'BREAKOVER';
-    parts.push(txt(ctx, station.stationFt, -freeboard - 1.4, label, 'pv-station-label', 'middle'));
+    const label =
+      station.depthFt === deepest && deepest > profileStations[0]!.depthFt
+        ? "MIDDLE DEEP"
+        : "BREAKOVER";
+    parts.push(
+      txt(
+        ctx,
+        station.stationFt,
+        -freeboard - 1.4,
+        label,
+        "pv-station-label",
+        "middle",
+      ),
+    );
   }
 
   // --- steps ----------------------------------------------------------------
@@ -299,10 +394,17 @@ export function renderSectionView(
     }
     // Down the riser face and back along the floor closes the stair mass.
     const stepFloor = averageFloorDepthUnder(p, fromX, fromX + spanFt);
-    poly.push(`L ${n(x(atX))} ${n(y(stepFloor))}`, 'Z');
-    parts.push(`<path class="sec-step" d="${poly.join(' ')}"/>`);
+    poly.push(`L ${n(x(atX))} ${n(y(stepFloor))}`, "Z");
+    parts.push(`<path class="sec-step" d="${poly.join(" ")}"/>`);
     parts.push(
-      txt(ctx, fromX + spanFt + 0.4, stepFloor - 0.5, `${step.treadCount} treads @ ${step.treadRunIn}"`, 'pv-station-label', 'start'),
+      txt(
+        ctx,
+        fromX + spanFt + 0.4,
+        stepFloor - 0.5,
+        `${step.treadCount} treads @ ${step.treadRunIn}"`,
+        "pv-station-label",
+        "start",
+      ),
     );
   }
 
@@ -318,7 +420,7 @@ export function renderSectionView(
    * the right order: ledge first, then the treads going down past it.
    */
   for (const seat of job.pool.seats) {
-    if (seat.kind !== 'tanningLedge') continue;
+    if (seat.kind !== "tanningLedge") continue;
     const top = inToFt(seat.depthBelowWaterlineIn);
     const foot = seatFootprint(seat, L, W);
     const fromX = Math.max(0, Math.min(foot.x, L - foot.widthFt));
@@ -327,11 +429,27 @@ export function renderSectionView(
     parts.push(
       `<path class="sec-seat" d="M ${n(x(fromX))} ${n(y(floorUnder))} L ${n(x(fromX))} ${n(y(top))} L ${n(x(toX))} ${n(y(top))} L ${n(x(toX))} ${n(y(floorUnder))} Z"/>`,
     );
-    parts.push(txt(ctx, (fromX + toX) / 2, top - 0.55, `${feetInches(toX - fromX)} ledge · ${feetInches(top)} below WL`, 'pv-station-label', 'middle'));
+    parts.push(
+      txt(
+        ctx,
+        (fromX + toX) / 2,
+        top - 0.55,
+        `${feetInches(toX - fromX)} ledge · ${feetInches(top)} below WL`,
+        "pv-station-label",
+        "middle",
+      ),
+    );
   }
 
   parts.push(
-    txt(ctx, L / 2, deepest + shell + 4.6, 'LONGITUDINAL SECTION ON POOL CENTRELINE · INDICATIVE POSITIONS, DIMENSIONED DEPTHS', 'pv-station-label', 'middle'),
+    txt(
+      ctx,
+      L / 2,
+      deepest + shell + 4.6,
+      "LONGITUDINAL SECTION ON POOL CENTRELINE · INDICATIVE POSITIONS, DIMENSIONED DEPTHS",
+      "pv-station-label",
+      "middle",
+    ),
   );
 
   // --- grab handles ----------------------------------------------------------
@@ -341,35 +459,63 @@ export function renderSectionView(
   if (options.interactive && !isStationDepthProfile(p)) {
     const shallowEndX = p.shallowRun;
     const deepStartX = p.shallowRun + p.transitionRun;
-    const grab = (handle: string, x1f: number, y1f: number, x2f: number, y2f: number) =>
-      `<line class="sec-grab" data-sec-handle="${handle}"`
-      + ` x1="${n(x(x1f))}" y1="${n(y(y1f))}" x2="${n(x(x2f))}" y2="${n(y(y2f))}"/>`;
-    if (p.shallowRun > 0) parts.push(grab('shallow-floor', 0, p.shallowDepth, shallowEndX, p.shallowDepth));
-    if (p.deepRun > 0 || p.transitionRun > 0) parts.push(grab('deep-floor', deepStartX, p.deepDepth, L, p.deepDepth));
-    parts.push(grab('breakover', shallowEndX, -freeboard, shallowEndX, p.shallowDepth));
-    parts.push(grab('deep-start', deepStartX, -freeboard, deepStartX, p.deepDepth));
+    const grab = (
+      handle: string,
+      x1f: number,
+      y1f: number,
+      x2f: number,
+      y2f: number,
+    ) =>
+      `<line class="sec-grab" data-sec-handle="${handle}"` +
+      ` x1="${n(x(x1f))}" y1="${n(y(y1f))}" x2="${n(x(x2f))}" y2="${n(y(y2f))}"/>`;
+    if (p.shallowRun > 0)
+      parts.push(
+        grab("shallow-floor", 0, p.shallowDepth, shallowEndX, p.shallowDepth),
+      );
+    if (p.deepRun > 0 || p.transitionRun > 0)
+      parts.push(grab("deep-floor", deepStartX, p.deepDepth, L, p.deepDepth));
+    parts.push(
+      grab("breakover", shallowEndX, -freeboard, shallowEndX, p.shallowDepth),
+    );
+    parts.push(
+      grab("deep-start", deepStartX, -freeboard, deepStartX, p.deepDepth),
+    );
   }
 
   // Generalized profiles are edited at their actual calculation stations.
   // This opt-in layer is used by the interactive editor only; exports and the
   // default engineering drawing remain byte-for-byte unchanged.
-  if (options.interactive && options.stationHandles && isStationDepthProfile(p)) {
+  if (
+    options.interactive &&
+    options.stationHandles &&
+    isStationDepthProfile(p)
+  ) {
     profileStations.forEach((station, index) => {
-      parts.push(`<circle class="sec-station-depth-hit" data-sec-station-depth="${index}"`
-        + ` cx="${n(x(station.stationFt))}" cy="${n(y(station.depthFt))}" r="12"/>`);
-      parts.push(`<circle class="sec-station-depth-dot"`
-        + ` cx="${n(x(station.stationFt))}" cy="${n(y(station.depthFt))}" r="4"/>`);
+      parts.push(
+        `<circle class="sec-station-depth-hit" data-sec-station-depth="${index}"` +
+          ` cx="${n(x(station.stationFt))}" cy="${n(y(station.depthFt))}" r="12"/>`,
+      );
+      parts.push(
+        `<circle class="sec-station-depth-dot"` +
+          ` cx="${n(x(station.stationFt))}" cy="${n(y(station.depthFt))}" r="4"/>`,
+      );
       if (index > 0 && index < profileStations.length - 1) {
-        parts.push(`<line class="sec-station-position-grab" data-sec-station-position="${index}"`
-          + ` x1="${n(x(station.stationFt))}" y1="${n(y(-freeboard - 0.8))}"`
-          + ` x2="${n(x(station.stationFt))}" y2="${n(y(station.depthFt))}"/>`);
+        parts.push(
+          `<line class="sec-station-position-grab" data-sec-station-position="${index}"` +
+            ` x1="${n(x(station.stationFt))}" y1="${n(y(-freeboard - 0.8))}"` +
+            ` x2="${n(x(station.stationFt))}" y2="${n(y(station.depthFt))}"/>`,
+        );
       }
     });
   }
 
   const transform = contentTransform(turns, { widthPx, heightPx });
-  const body = transform === '' ? parts.join('') : `<g transform="${transform}">${parts.join('')}</g>`;
-  const rotationNote = turns === 0 ? '' : `, ${rotationLabel(turns).toLowerCase()}`;
+  const body =
+    transform === ""
+      ? parts.join("")
+      : `<g transform="${transform}">${parts.join("")}</g>`;
+  const rotationNote =
+    turns === 0 ? "" : `, ${rotationLabel(turns).toLowerCase()}`;
   const svg = `<svg class="sectionview" viewBox="0 0 ${sheet.widthPx} ${sheet.heightPx}" width="100%" role="img" aria-label="Dimensioned longitudinal section of ${escText(job.name)}${escText(rotationNote)}" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
 
   const extents = rotatedExtentFt(turns, contentW, contentH);
@@ -391,13 +537,27 @@ export function renderSectionView(
 
 // --- primitives -------------------------------------------------------------
 
-function txt(ctx: Ctx, xf: number, yf: number, label: string, cls: string, anchor: string): string {
+function txt(
+  ctx: Ctx,
+  xf: number,
+  yf: number,
+  label: string,
+  cls: string,
+  anchor: string,
+): string {
   const px = ctx.x(xf);
   const py = ctx.y(yf);
   return `<text class="${cls}" x="${n(px)}" y="${n(py)}" text-anchor="${anchor}" dominant-baseline="middle"${textTransform(ctx.turns, { x: px, y: py })}>${escText(label)}</text>`;
 }
 
-function dimH(ctx: Ctx, x1: number, x2: number, atY: number, label: string, cls = 'pv-dim'): string {
+function dimH(
+  ctx: Ctx,
+  x1: number,
+  x2: number,
+  atY: number,
+  label: string,
+  cls = "pv-dim",
+): string {
   const yy = ctx.y(atY);
   return `<g class="${cls}">
     <line class="pv-witness" x1="${n(ctx.x(x1))}" y1="${n(ctx.y(atY - 0.6))}" x2="${n(ctx.x(x1))}" y2="${n(yy)}"/>
@@ -407,7 +567,14 @@ function dimH(ctx: Ctx, x1: number, x2: number, atY: number, label: string, cls 
   </g>`;
 }
 
-function dimV(ctx: Ctx, y1: number, y2: number, atX: number, label: string, cls = 'pv-dim'): string {
+function dimV(
+  ctx: Ctx,
+  y1: number,
+  y2: number,
+  atX: number,
+  label: string,
+  cls = "pv-dim",
+): string {
   const xx = ctx.x(atX);
   const mid = (ctx.y(y1) + ctx.y(y2)) / 2;
   return `<g class="${cls}">

@@ -10,7 +10,7 @@
  * any test that only looked at one of them.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 import {
   contentTransform,
   inverseContentPoint,
@@ -24,7 +24,7 @@ import {
   type PointPx,
   type QuarterTurns,
   type SizePx,
-} from './planRotation.ts';
+} from "./planRotation.ts";
 
 const SIZE: SizePx = { widthPx: 800, heightPx: 500 };
 const TURNS: readonly QuarterTurns[] = [0, 1, 2, 3];
@@ -38,13 +38,17 @@ const TURNS: readonly QuarterTurns[] = [0, 1, 2, 3];
  * with the bug.
  */
 function applyTransform(transform: string, point: PointPx): PointPx {
-  if (transform === '') return point;
+  if (transform === "") return point;
   const ops = [...transform.matchAll(/(translate|rotate)\(([^)]*)\)/g)];
   // SVG composes left to right as matrices, which means the RIGHTMOST operation
   // is applied to the point first.
   return ops.reduceRight((p, [, op, argText]) => {
-    const args = argText!.trim().split(/[\s,]+/).map(Number);
-    if (op === 'translate') return { x: p.x + args[0]!, y: p.y + (args[1] ?? 0) };
+    const args = argText!
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number);
+    if (op === "translate")
+      return { x: p.x + args[0]!, y: p.y + (args[1] ?? 0) };
     // rotate takes either one argument (about the origin) or three (about a
     // named centre, which is what the label counter-rotation uses).
     const [angle, cx = 0, cy = 0] = args as [number, number?, number?];
@@ -57,9 +61,10 @@ function applyTransform(transform: string, point: PointPx): PointPx {
   }, point);
 }
 
-const near = (actual: number, expected: number) => expect(actual).toBeCloseTo(expected, 6);
+const near = (actual: number, expected: number) =>
+  expect(actual).toBeCloseTo(expected, 6);
 
-describe('counting turns', () => {
+describe("counting turns", () => {
   it('folds any integer onto 0..3, so "rotate right" can add forever', () => {
     expect(normalizeTurns(0)).toBe(0);
     expect(normalizeTurns(4)).toBe(0);
@@ -68,7 +73,7 @@ describe('counting turns', () => {
     expect(normalizeTurns(-8)).toBe(0);
   });
 
-  it('collapses corrupt stored values to unrotated rather than throwing', () => {
+  it("collapses corrupt stored values to unrotated rather than throwing", () => {
     // This value comes back from localStorage, where anything can be written.
     // An unrotated plan is a recoverable state; a crash on load is not.
     expect(normalizeTurns(Number.NaN)).toBe(0);
@@ -76,31 +81,37 @@ describe('counting turns', () => {
     expect(normalizeTurns(1.7)).toBe(1);
   });
 
-  it('reports degrees and which turns swap the axes', () => {
+  it("reports degrees and which turns swap the axes", () => {
     expect(TURNS.map(rotationDegrees)).toEqual([0, 90, 180, 270]);
     expect(TURNS.map(swapsAxes)).toEqual([false, true, false, true]);
   });
 });
 
-describe('the sheet changes shape', () => {
-  it('swaps width and height on the quarter turns and not on the half', () => {
+describe("the sheet changes shape", () => {
+  it("swaps width and height on the quarter turns and not on the half", () => {
     expect(rotatedSize(0, SIZE)).toEqual({ widthPx: 800, heightPx: 500 });
     expect(rotatedSize(1, SIZE)).toEqual({ widthPx: 500, heightPx: 800 });
     expect(rotatedSize(2, SIZE)).toEqual({ widthPx: 800, heightPx: 500 });
     expect(rotatedSize(3, SIZE)).toEqual({ widthPx: 500, heightPx: 800 });
   });
 
-  it('swaps the foot extents too, which is what the print scale reads', () => {
+  it("swaps the foot extents too, which is what the print scale reads", () => {
     // A 48 ft drawing that will not fit landscape at any standard scale may fit
     // once turned. If this swap were missing, rotation would change the picture
     // and not the scale it prints at — which is most of the point of rotating.
-    expect(rotatedExtentFt(1, 48, 26)).toEqual({ contentWidthFt: 26, contentHeightFt: 48 });
-    expect(rotatedExtentFt(2, 48, 26)).toEqual({ contentWidthFt: 48, contentHeightFt: 26 });
+    expect(rotatedExtentFt(1, 48, 26)).toEqual({
+      contentWidthFt: 26,
+      contentHeightFt: 48,
+    });
+    expect(rotatedExtentFt(2, 48, 26)).toEqual({
+      contentWidthFt: 48,
+      contentHeightFt: 26,
+    });
   });
 });
 
-describe('the drawing lands on the sheet', () => {
-  it('maps the content box onto the rotated box, corner at the origin', () => {
+describe("the drawing lands on the sheet", () => {
+  it("maps the content box onto the rotated box, corner at the origin", () => {
     for (const turns of TURNS) {
       const transform = contentTransform(turns, SIZE);
       const out = rotatedSize(turns, SIZE);
@@ -120,17 +131,17 @@ describe('the drawing lands on the sheet', () => {
     }
   });
 
-  it('emits nothing at all when the plan is not rotated', () => {
+  it("emits nothing at all when the plan is not rotated", () => {
     // An unrotated sheet must produce byte-identical markup to before rotation
     // existed, or every drawing in the repository changes to add a feature
     // nobody used.
-    expect(contentTransform(0, SIZE)).toBe('');
-    expect(textTransform(0, { x: 10, y: 20 })).toBe('');
+    expect(contentTransform(0, SIZE)).toBe("");
+    expect(textTransform(0, { x: 10, y: 20 })).toBe("");
   });
 });
 
-describe('a drag maps through the inverse', () => {
-  it('undoes the transform exactly, at every turn', () => {
+describe("a drag maps through the inverse", () => {
+  it("undoes the transform exactly, at every turn", () => {
     const samples: PointPx[] = [
       { x: 0, y: 0 },
       { x: 800, y: 500 },
@@ -151,32 +162,53 @@ describe('a drag maps through the inverse', () => {
     }
   });
 
-  it('sends the sheet corner to the layout corner it came from', () => {
+  it("sends the sheet corner to the layout corner it came from", () => {
     // Spot-checks with the answer written out, so a sign error cannot hide
     // behind a round trip that is self-consistently wrong in both directions.
-    expect(inverseContentPoint(1, { x: 0, y: 0 }, SIZE)).toEqual({ x: 0, y: 500 });
-    expect(inverseContentPoint(2, { x: 0, y: 0 }, SIZE)).toEqual({ x: 800, y: 500 });
-    expect(inverseContentPoint(3, { x: 0, y: 0 }, SIZE)).toEqual({ x: 800, y: 0 });
+    expect(inverseContentPoint(1, { x: 0, y: 0 }, SIZE)).toEqual({
+      x: 0,
+      y: 500,
+    });
+    expect(inverseContentPoint(2, { x: 0, y: 0 }, SIZE)).toEqual({
+      x: 800,
+      y: 500,
+    });
+    expect(inverseContentPoint(3, { x: 0, y: 0 }, SIZE)).toEqual({
+      x: 800,
+      y: 0,
+    });
   });
 });
 
-describe('labels stay readable', () => {
-  it('counter-rotates each label about its own anchor', () => {
-    expect(textTransform(1, { x: 100, y: 40 })).toBe(' transform="rotate(-90 100 40)"');
-    expect(textTransform(2, { x: 100, y: 40 })).toBe(' transform="rotate(-180 100 40)"');
-    expect(textTransform(3, { x: 100, y: 40 })).toBe(' transform="rotate(-270 100 40)"');
+describe("labels stay readable", () => {
+  it("counter-rotates each label about its own anchor", () => {
+    expect(textTransform(1, { x: 100, y: 40 })).toBe(
+      ' transform="rotate(-90 100 40)"',
+    );
+    expect(textTransform(2, { x: 100, y: 40 })).toBe(
+      ' transform="rotate(-180 100 40)"',
+    );
+    expect(textTransform(3, { x: 100, y: 40 })).toBe(
+      ' transform="rotate(-270 100 40)"',
+    );
   });
 
-  it('leaves text horizontal at every turn, and leaves its anchor alone', () => {
+  it("leaves text horizontal at every turn, and leaves its anchor alone", () => {
     const anchor: PointPx = { x: 260, y: 130 };
     for (const turns of TURNS) {
       const group = contentTransform(turns, SIZE);
-      const counter = textTransform(turns, anchor).replace(/^ transform="|"$/g, '');
+      const counter = textTransform(turns, anchor).replace(
+        /^ transform="|"$/g,
+        "",
+      );
 
       // The anchor must not move: the label has to stay where the drawing put
       // it, only turned. Rotating about the anchor is what guarantees that.
       const anchorOnSheet = applyTransform(group, anchor);
-      const anchorWithCounter = applyTransform(group, applyTransform(counter, anchor));
+      const anchorWithCounter = applyTransform(
+        group,
+        applyTransform(counter, anchor),
+      );
       near(anchorWithCounter.x, anchorOnSheet.x);
       near(anchorWithCounter.y, anchorOnSheet.y);
 
@@ -185,17 +217,20 @@ describe('labels stay readable', () => {
       // and it is the assertion that would fail if the counter-rotation had the
       // wrong sign.
       const rightOfAnchor = { x: anchor.x + 1, y: anchor.y };
-      const rightOnSheet = applyTransform(group, applyTransform(counter, rightOfAnchor));
+      const rightOnSheet = applyTransform(
+        group,
+        applyTransform(counter, rightOfAnchor),
+      );
       near(rightOnSheet.x - anchorWithCounter.x, 1);
       near(rightOnSheet.y - anchorWithCounter.y, 0);
     }
   });
 });
 
-describe('what the sheet is called', () => {
-  it('names the rotation rather than showing a bare number', () => {
-    expect(rotationLabel(0)).toBe('North up');
-    expect(rotationLabel(1)).toBe('Rotated 90°');
-    expect(rotationLabel(3)).toBe('Rotated 270°');
+describe("what the sheet is called", () => {
+  it("names the rotation rather than showing a bare number", () => {
+    expect(rotationLabel(0)).toBe("North up");
+    expect(rotationLabel(1)).toBe("Rotated 90°");
+    expect(rotationLabel(3)).toBe("Rotated 270°");
   });
 });

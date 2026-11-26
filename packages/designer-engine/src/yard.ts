@@ -11,18 +11,18 @@
  * band and reports which path the job is using.
  */
 
-import { calc, inp, type Calc } from './calc.ts';
-import type { CodeCheck } from './codeChecks.ts';
-import type { GeometryResult } from './geometry.ts';
-import type { DeckParams, Job } from './types.ts';
-import { placementRect } from './placement.ts';
+import { calc, inp, type Calc } from "./calc.ts";
+import type { CodeCheck } from "./codeChecks.ts";
+import type { GeometryResult } from "./geometry.ts";
+import type { DeckParams, Job } from "./types.ts";
+import { placementRect } from "./placement.ts";
 import {
   assertDeckOutlineContainsPool,
   deckNetArea,
   longestDeckRunFt,
   rectArea,
   type DeckRect,
-} from './deck.ts';
+} from "./deck.ts";
 
 /** ISPSC 306.5, non-wood surfaces. */
 export const MAX_DECK_SLOPE_IN_PER_FT = 0.5;
@@ -40,7 +40,10 @@ export interface YardResult {
   readonly notes: readonly string[];
 }
 
-export function computeYard(job: Job, geometry: GeometryResult): YardResult | null {
+export function computeYard(
+  job: Job,
+  geometry: GeometryResult,
+): YardResult | null {
   const d: DeckParams | undefined = job.deck;
   if (!d) return null;
 
@@ -61,41 +64,56 @@ export function computeYard(job: Job, geometry: GeometryResult): YardResult | nu
    * twice. This is the correction that moves the number: the old formula
    * counted an attached spa's footprint as deck.
    */
-  const obstructions: DeckRect[] = [{ xFt: 0, yFt: 0, widthFt: L, heightFt: W }];
+  const obstructions: DeckRect[] = [
+    { xFt: 0, yFt: 0, widthFt: L, heightFt: W },
+  ];
   const spa = job.spa;
   if (spa && !spa.insetIntoPool) {
-    const place = spa.placement ?? { wall: 'deep' as const, alongFt: (W - spa.widthFt) / 2 };
+    const place = spa.placement ?? {
+      wall: "deep" as const,
+      alongFt: (W - spa.widthFt) / 2,
+    };
     const r = placementRect(place, spa.widthFt, spa.lengthFt, L, W, true);
-    obstructions.push({ xFt: r.x, yFt: r.y, widthFt: r.widthFt, heightFt: r.heightFt });
+    obstructions.push({
+      xFt: r.x,
+      yFt: r.y,
+      widthFt: r.widthFt,
+      heightFt: r.heightFt,
+    });
   }
 
   const grossArea = rectArea(outline);
   const removedArea = grossArea - deckNetArea(outline, obstructions);
 
   const deckArea = calc({
-    id: 'yard.deckArea',
-    label: 'Deck area',
-    formula: 'A_deck = A_slab - A_standing-in-it',
-    unit: 'sf',
+    id: "yard.deckArea",
+    label: "Deck area",
+    formula: "A_deck = A_slab - A_standing-in-it",
+    unit: "sf",
     inputs: [
-      inp('A_slab', 'Slab as drawn', grossArea, 'sf'),
-      inp('A_standing-in-it', 'Water and attached spa inside the slab', removedArea, 'sf'),
+      inp("A_slab", "Slab as drawn", grossArea, "sf"),
+      inp(
+        "A_standing-in-it",
+        "Water and attached spa inside the slab",
+        removedArea,
+        "sf",
+      ),
     ],
-    compute: ({ A_slab, 'A_standing-in-it': removed }) => A_slab! - removed!,
+    compute: ({ A_slab, "A_standing-in-it": removed }) => A_slab! - removed!,
     notes: [
-      'The slab as drawn, less everything standing in it. Each obstruction is clipped to the slab first, so a spa that overhangs the concrete only removes the part actually inside it.',
-      'Patios, walks and pad slabs outside this outline are separate takeoffs.',
+      "The slab as drawn, less everything standing in it. Each obstruction is clipped to the slab first, so a spa that overhangs the concrete only removes the part actually inside it.",
+      "Patios, walks and pad slabs outside this outline are separate takeoffs.",
     ],
   });
 
   const deckPerimeterCalc = calc({
-    id: 'yard.deckPerimeter',
-    label: 'Deck outer perimeter',
-    formula: 'P_out = 2 x (w_slab + h_slab)',
-    unit: 'ft',
+    id: "yard.deckPerimeter",
+    label: "Deck outer perimeter",
+    formula: "P_out = 2 x (w_slab + h_slab)",
+    unit: "ft",
     inputs: [
-      inp('w_slab', 'Slab width as drawn', outline.widthFt, 'ft'),
-      inp('h_slab', 'Slab depth as drawn', outline.heightFt, 'ft'),
+      inp("w_slab", "Slab width as drawn", outline.widthFt, "ft"),
+      inp("h_slab", "Slab depth as drawn", outline.heightFt, "ft"),
     ],
     compute: ({ w_slab, h_slab }) => 2 * (w_slab! + h_slab!),
   });
@@ -109,32 +127,39 @@ export function computeYard(job: Job, geometry: GeometryResult): YardResult | nu
    */
   const runFt = longestDeckRunFt(outline, L, W);
   const fallAcrossDeck = calc({
-    id: 'yard.fall',
-    label: 'Fall across the deck at the entered slope',
-    formula: 'f = s x r',
-    unit: 'in',
+    id: "yard.fall",
+    label: "Fall across the deck at the entered slope",
+    formula: "f = s x r",
+    unit: "in",
     inputs: [
-      inp('s', 'Deck slope', d.slopeInPerFt, 'in/ft'),
-      inp('r', 'Longest run from the water to the slab edge', runFt, 'ft'),
+      inp("s", "Deck slope", d.slopeInPerFt, "in/ft"),
+      inp("r", "Longest run from the water to the slab edge", runFt, "ft"),
     ],
     compute: ({ s, r }) => s! * r!,
   });
 
   const deckDrainLf = calc({
-    id: 'yard.deckDrain',
-    label: 'Deck drain run',
-    formula: 'LF = as laid out',
-    unit: 'lf',
-    inputs: [inp('LF', 'Deck drain length', d.deckDrainLengthFt, 'ft')],
+    id: "yard.deckDrain",
+    label: "Deck drain run",
+    formula: "LF = as laid out",
+    unit: "lf",
+    inputs: [inp("LF", "Deck drain length", d.deckDrainLengthFt, "ft")],
     compute: ({ LF }) => LF!,
   });
 
   const gradeTransitions = calc({
-    id: 'yard.gradeTransitions',
-    label: 'Grade transitions',
-    formula: 'N = as laid out',
-    unit: 'ea',
-    inputs: [inp('N', 'Steps, ramps and retaining around the deck', d.gradeTransitions, 'ea')],
+    id: "yard.gradeTransitions",
+    label: "Grade transitions",
+    formula: "N = as laid out",
+    unit: "ea",
+    inputs: [
+      inp(
+        "N",
+        "Steps, ramps and retaining around the deck",
+        d.gradeTransitions,
+        "ea",
+      ),
+    ],
     compute: ({ N }) => N!,
   });
 
@@ -145,10 +170,10 @@ export function computeYard(job: Job, geometry: GeometryResult): YardResult | nu
   const underMin = d.slopeInPerFt < d.tableMinimumSlopeInPerFt;
 
   checks.push({
-    id: 'ispsc.306.5.max',
-    section: 'ISPSC 306.5',
-    title: 'Maximum deck slope, non-wood surface',
-    status: overMax ? 'fail' : 'pass',
+    id: "ispsc.306.5.max",
+    section: "ISPSC 306.5",
+    title: "Maximum deck slope, non-wood surface",
+    status: overMax ? "fail" : "pass",
     governingLimit: `max ${MAX_DECK_SLOPE_IN_PER_FT} in per ft`,
     actual: `${d.slopeInPerFt} in per ft (${d.deckMaterial})`,
     message: overMax
@@ -158,21 +183,21 @@ export function computeYard(job: Job, geometry: GeometryResult): YardResult | nu
 
   if (d.usesPerformancePath) {
     checks.push({
-      id: 'ispsc.306.5.performance',
-      section: 'ISPSC 306.5 alternative',
-      title: 'Performance path in place of the minimum slope',
-      status: 'flag',
+      id: "ispsc.306.5.performance",
+      section: "ISPSC 306.5 alternative",
+      title: "Performance path in place of the minimum slope",
+      status: "flag",
       governingLimit: `no standing water deeper than ${PERFORMANCE_PATH_DEPTH_IN} in, 20 minutes after the water stops`,
       actual: `${d.slopeInPerFt} in per ft, accepted on the performance path`,
       message:
-        'This deck is being accepted on the performance path, so the Table 306.5 minimum does not govern. The test is a field observation and has to be made after the deck is poured — the tool cannot predict it.',
+        "This deck is being accepted on the performance path, so the Table 306.5 minimum does not govern. The test is a field observation and has to be made after the deck is poured — the tool cannot predict it.",
     });
   } else {
     checks.push({
-      id: 'ispsc.306.5.min',
-      section: 'ISPSC 306.5 / Table 306.5',
-      title: 'Minimum deck slope',
-      status: underMin ? 'fail' : 'pass',
+      id: "ispsc.306.5.min",
+      section: "ISPSC 306.5 / Table 306.5",
+      title: "Minimum deck slope",
+      status: underMin ? "fail" : "pass",
       governingLimit: `min ${d.tableMinimumSlopeInPerFt} in per ft (Table 306.5, ${d.deckMaterial})`,
       actual: `${d.slopeInPerFt} in per ft`,
       message: underMin
@@ -190,7 +215,7 @@ export function computeYard(job: Job, geometry: GeometryResult): YardResult | nu
   }
 
   const compliancePath = d.usesPerformancePath
-    ? 'Performance path — no standing water deeper than 1/8 in, 20 minutes after the water stops'
+    ? "Performance path — no standing water deeper than 1/8 in, 20 minutes after the water stops"
     : `Slope band — Table 306.5 minimum to ${MAX_DECK_SLOPE_IN_PER_FT} in per ft maximum`;
 
   notes.push(

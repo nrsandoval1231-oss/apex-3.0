@@ -15,7 +15,13 @@ export interface DesignerEstimateDraft {
   jobInputSha256: string;
   quantityPayloadSha256: string;
   calcLedgerSha256: string;
-  quantities: { code: string; value: number; unit: string; calcId: string; basis: "geometry-derived" | "construction-assumption" }[];
+  quantities: {
+    code: string;
+    value: number;
+    unit: string;
+    calcId: string;
+    basis: "geometry-derived" | "construction-assumption";
+  }[];
   assumptions: { code: string; description: string }[];
   calcLedger: ReturnType<typeof exportDesignerQuantityPayload>["calcLedger"];
 }
@@ -28,7 +34,8 @@ export interface DesignerProposalGeometry {
   profile: { length: number; startDepth: number; endDepth: number }[];
 }
 
-const sha256 = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const sha256 = (value: unknown) =>
+  createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 /** Recompute measured quantities from one immutable saved design revision. */
 export function deriveDesignerEstimateDraft(
@@ -37,9 +44,13 @@ export function deriveDesignerEstimateDraft(
 ): DesignerEstimateDraft {
   const parsed = parseJob(envelope.jobFile);
   if (!parsed.ok)
-    throw new TypeError(`Saved Designer job cannot be safely recomputed: ${parsed.errors.join(" ")}`);
+    throw new TypeError(
+      `Saved Designer job cannot be safely recomputed: ${parsed.errors.join(" ")}`,
+    );
   if (parsed.warnings.length)
-    throw new TypeError(`Saved Designer job cannot be safely recomputed: ${parsed.warnings.join(" ")}`);
+    throw new TypeError(
+      `Saved Designer job cannot be safely recomputed: ${parsed.warnings.join(" ")}`,
+    );
   const jobModel: Job = parsed.job;
   const payload = exportDesignerQuantityPayload(runTakeoff(jobModel));
   return {
@@ -52,15 +63,18 @@ export function deriveDesignerEstimateDraft(
     calcLedgerSha256: sha256(payload.calcLedger),
     quantities: payload.quantities.map((quantity) => ({
       ...quantity,
-      basis: constructionAssumptionCodes.has(quantity.code) ? "construction-assumption" : "geometry-derived",
+      basis: constructionAssumptionCodes.has(quantity.code)
+        ? "construction-assumption"
+        : "geometry-derived",
     })),
     assumptions: payload.quantities
       .filter((quantity) => constructionAssumptionCodes.has(quantity.code))
       .map((quantity) => ({
         code: quantity.code,
-        description: quantity.code === "utilities.bonding-conductor-length"
-          ? "Includes fixed 24 lf perimeter-offset and 100 lf equipment/component jumper allowances; verify the actual bonding layout before use."
-          : `Planning quantity ${quantity.code} depends on construction, waste, structural detail, or ordering assumptions in its calculation ledger; review those inputs before use.`,
+        description:
+          quantity.code === "utilities.bonding-conductor-length"
+            ? "Includes fixed 24 lf perimeter-offset and 100 lf equipment/component jumper allowances; verify the actual bonding layout before use."
+            : `Planning quantity ${quantity.code} depends on construction, waste, structural detail, or ordering assumptions in its calculation ledger; review those inputs before use.`,
       })),
     calcLedger: payload.calcLedger,
   };
@@ -79,15 +93,29 @@ const constructionAssumptionCodes = new Set([
   "utilities.bonding-conductor-length",
 ]);
 
-export function proposalGeometryFromJobFile(jobFile: string): DesignerProposalGeometry {
+export function proposalGeometryFromJobFile(
+  jobFile: string,
+): DesignerProposalGeometry {
   const parsed = parseJob(jobFile);
-  if (!parsed.ok) throw new TypeError(`Saved Designer job is invalid: ${parsed.errors.join(" ")}`);
-  if (parsed.warnings.length) throw new TypeError(`Saved Designer job requires review: ${parsed.warnings.join(" ")}`);
+  if (!parsed.ok)
+    throw new TypeError(
+      `Saved Designer job is invalid: ${parsed.errors.join(" ")}`,
+    );
+  if (parsed.warnings.length)
+    throw new TypeError(
+      `Saved Designer job requires review: ${parsed.warnings.join(" ")}`,
+    );
   const pool = parsed.job.pool;
   const profile = segmentsFromProfile(pool.profile).map((segment) => ({
     length: segment.length,
     startDepth: segment.d1,
     endDepth: segment.d2,
   }));
-  return { schemaVersion: 1, unit: "ft", length: pool.lengthFt, width: pool.widthFt, profile };
+  return {
+    schemaVersion: 1,
+    unit: "ft",
+    length: pool.lengthFt,
+    width: pool.widthFt,
+    profile,
+  };
 }

@@ -16,7 +16,7 @@
  *   - The required SOFA cover rating is reported for the installer to confirm.
  */
 
-import { calc, fromCalc, inp, type Calc } from './calc.ts';
+import { calc, fromCalc, inp, type Calc } from "./calc.ts";
 import {
   fittingEquivalentLengthFt,
   frictionLossPer100Ft,
@@ -28,9 +28,9 @@ import {
   smallestSizeForVelocity,
   velocityFps,
   type NominalSize,
-} from './pipe.ts';
-import { headAtFlow, type PumpCurve, type PumpModel } from './pumpCatalog.ts';
-import type { HydraulicsParams, Job, PlumbingRun } from './types.ts';
+} from "./pipe.ts";
+import { headAtFlow, type PumpCurve, type PumpModel } from "./pumpCatalog.ts";
+import type { HydraulicsParams, Job, PlumbingRun } from "./types.ts";
 
 export class HydraulicsInputError extends Error {}
 
@@ -57,7 +57,7 @@ export const MIN_FLOW_GPM = 36;
  * the segment, because auto-sizing to the 6 fps target will sit above 5 fps by
  * construction and a permanent flag on every run would mean nothing.
  */
-export type VelocityStatus = 'pass' | 'fail' | 'flag' | 'guidance';
+export type VelocityStatus = "pass" | "fail" | "flag" | "guidance";
 
 export interface VelocityCheck {
   readonly standard: string;
@@ -79,66 +79,75 @@ export interface FlowResult {
   readonly notes: readonly string[];
 }
 
-export function computeDesignFlow(volumeGal: number, turnoverHours: number): FlowResult {
+export function computeDesignFlow(
+  volumeGal: number,
+  turnoverHours: number,
+): FlowResult {
   const notes: string[] = [];
 
   const maxFlow = calc({
-    id: 'hyd.flow.max',
-    label: 'Maximum filtration flow (6 h turnover)',
-    formula: 'Q_max = V / t_min',
-    unit: 'gpm',
+    id: "hyd.flow.max",
+    label: "Maximum filtration flow (6 h turnover)",
+    formula: "Q_max = V / t_min",
+    unit: "gpm",
     inputs: [
-      inp('V', 'Total water volume', volumeGal, 'gal'),
-      inp('t_min', 'Fastest permitted turnover', MAX_TURNOVER_MINUTES, 'min'),
+      inp("V", "Total water volume", volumeGal, "gal"),
+      inp("t_min", "Fastest permitted turnover", MAX_TURNOVER_MINUTES, "min"),
     ],
     compute: ({ V, t_min }) => V! / t_min!,
-    source: 'Federal energy provisions prohibit turnover faster than 6 h for residential',
+    source:
+      "Federal energy provisions prohibit turnover faster than 6 h for residential",
   });
 
   const minFlow = calc({
-    id: 'hyd.flow.min',
-    label: 'Minimum filtration flow (12 h turnover)',
-    formula: 'Q_min = V / t_max',
-    unit: 'gpm',
+    id: "hyd.flow.min",
+    label: "Minimum filtration flow (12 h turnover)",
+    formula: "Q_min = V / t_max",
+    unit: "gpm",
     inputs: [
-      inp('V', 'Total water volume', volumeGal, 'gal'),
-      inp('t_max', 'Slowest permitted turnover', MIN_TURNOVER_MINUTES, 'min'),
+      inp("V", "Total water volume", volumeGal, "gal"),
+      inp("t_max", "Slowest permitted turnover", MIN_TURNOVER_MINUTES, "min"),
     ],
     compute: ({ V, t_max }) => V! / t_max!,
-    source: 'PHTA-5 2024',
+    source: "PHTA-5 2024",
   });
 
   const turnoverFlow = calc({
-    id: 'hyd.flow.turnover',
+    id: "hyd.flow.turnover",
     label: `Flow at the ${turnoverHours} h design turnover`,
-    formula: 'Q_t = V / (h x 60)',
-    unit: 'gpm',
+    formula: "Q_t = V / (h x 60)",
+    unit: "gpm",
     inputs: [
-      inp('V', 'Total water volume', volumeGal, 'gal'),
-      inp('h', 'Design turnover', turnoverHours, 'h'),
+      inp("V", "Total water volume", volumeGal, "gal"),
+      inp("h", "Design turnover", turnoverHours, "h"),
     ],
     compute: ({ V, h }) => V! / (h! * 60),
   });
 
   const designFlow = calc({
-    id: 'hyd.flow.design',
-    label: 'Design flow',
-    formula: 'Q = MAX(Q_t, Q_floor)',
-    unit: 'gpm',
+    id: "hyd.flow.design",
+    label: "Design flow",
+    formula: "Q = MAX(Q_t, Q_floor)",
+    unit: "gpm",
     inputs: [
-      fromCalc('Q_t', turnoverFlow),
-      inp('Q_floor', 'Absolute minimum filtration rate', MIN_FLOW_GPM, 'gpm'),
+      fromCalc("Q_t", turnoverFlow),
+      inp("Q_floor", "Absolute minimum filtration rate", MIN_FLOW_GPM, "gpm"),
     ],
     compute: ({ Q_t, Q_floor }) => Math.max(Q_t!, Q_floor!),
-    notes: ['The 36 gpm floor applies regardless of what the turnover math says.'],
+    notes: [
+      "The 36 gpm floor applies regardless of what the turnover math says.",
+    ],
   });
 
   const achievedTurnover = calc({
-    id: 'hyd.flow.achievedTurnover',
-    label: 'Turnover achieved at the design flow',
-    formula: 'h = V / (Q x 60)',
-    unit: 'h',
-    inputs: [inp('V', 'Total water volume', volumeGal, 'gal'), fromCalc('Q', designFlow)],
+    id: "hyd.flow.achievedTurnover",
+    label: "Turnover achieved at the design flow",
+    formula: "h = V / (Q x 60)",
+    unit: "h",
+    inputs: [
+      inp("V", "Total water volume", volumeGal, "gal"),
+      fromCalc("Q", designFlow),
+    ],
     compute: ({ V, Q }) => V! / (Q! * 60),
   });
 
@@ -146,15 +155,15 @@ export function computeDesignFlow(volumeGal: number, turnoverHours: number): Flo
 
   if (designFlow.value > maxFlow.value + 1e-9) {
     checks.push({
-      standard: 'Federal energy provisions / PHTA-5 2024',
+      standard: "Federal energy provisions / PHTA-5 2024",
       limitFps: maxFlow.value,
       actualFps: designFlow.value,
-      status: 'flag',
+      status: "flag",
       note:
         `The 36 gpm floor (${designFlow.value.toFixed(1)} gpm) turns this pool over in ` +
         `${achievedTurnover.value.toFixed(2)} h, faster than the 6 h maximum (${maxFlow.value.toFixed(1)} gpm). ` +
-        'Two rules conflict on a pool this small: the absolute minimum filtration rate and the ' +
-        'maximum turnover rate. The tool reports both and resolves neither — that is a design call.',
+        "Two rules conflict on a pool this small: the absolute minimum filtration rate and the " +
+        "maximum turnover rate. The tool reports both and resolves neither — that is a design call.",
     });
   }
 
@@ -164,7 +173,15 @@ export function computeDesignFlow(volumeGal: number, turnoverHours: number): Flo
     );
   }
 
-  return { maxFlow, minFlow, turnoverFlow, designFlow, achievedTurnover, checks, notes };
+  return {
+    maxFlow,
+    minFlow,
+    turnoverFlow,
+    designFlow,
+    achievedTurnover,
+    checks,
+    notes,
+  };
 }
 
 // --- runs -------------------------------------------------------------------
@@ -185,7 +202,7 @@ export interface RunResult {
 }
 
 function flowFor(run: PlumbingRun, systemGpm: number): number {
-  if (run.flowBasis === 'full-system') return systemGpm;
+  if (run.flowBasis === "full-system") return systemGpm;
   return systemGpm / run.flowBasis.dividedBy;
 }
 
@@ -195,22 +212,26 @@ function flowFor(run: PlumbingRun, systemGpm: number): number {
  * stricter than anything the velocity tables say and is what actually sizes
  * main drain branch lines.
  */
-function governingFlowFor(run: PlumbingRun, systemGpm: number): { gpm: number; condition: string } {
-  if (run.role === 'suction-branch') {
+function governingFlowFor(
+  run: PlumbingRun,
+  systemGpm: number,
+): { gpm: number; condition: string } {
+  if (run.role === "suction-branch") {
     return {
       gpm: systemGpm,
-      condition: 'one of the pair blocked — branch carries full system flow',
+      condition: "one of the pair blocked — branch carries full system flow",
     };
   }
-  if (run.role === 'skimmer') {
-    return { gpm: systemGpm, condition: 'valved as the only open suction' };
+  if (run.role === "skimmer") {
+    return { gpm: systemGpm, condition: "valved as the only open suction" };
   }
-  return { gpm: flowFor(run, systemGpm), condition: 'normal operation' };
+  return { gpm: flowFor(run, systemGpm), condition: "normal operation" };
 }
 
 function targetVelocityFor(run: PlumbingRun): number {
-  if (run.role === 'suction-branch') return BLOCKED_BRANCH_FPS;
-  if (run.role === 'suction-trunk' || run.role === 'skimmer') return ENERGY_SUCTION_FPS;
+  if (run.role === "suction-branch") return BLOCKED_BRANCH_FPS;
+  if (run.role === "suction-trunk" || run.role === "skimmer")
+    return ENERGY_SUCTION_FPS;
   return ENERGY_SUCTION_FPS; // 6 fps is the design target on both sides
 }
 
@@ -222,44 +243,46 @@ function checksFor(
   governingGpm: number,
 ): VelocityCheck[] {
   const suction =
-    run.role === 'suction-branch' || run.role === 'suction-trunk' || run.role === 'skimmer';
+    run.role === "suction-branch" ||
+    run.role === "suction-trunk" ||
+    run.role === "skimmer";
   const out: VelocityCheck[] = [];
 
   out.push({
-    standard: 'ISPSC 311.3 residential (as adopted by Lubbock)',
+    standard: "ISPSC 311.3 residential (as adopted by Lubbock)",
     limitFps: CODE_MAX_FPS,
     actualFps: velocityAtGoverning,
-    status: velocityAtGoverning > CODE_MAX_FPS ? 'fail' : 'pass',
+    status: velocityAtGoverning > CODE_MAX_FPS ? "fail" : "pass",
     note:
       velocityAtGoverning > CODE_MAX_FPS
-        ? 'Hard fail. 8 fps is the code limit in both suction and return.'
-        : 'Within the 8 fps code limit.',
+        ? "Hard fail. 8 fps is the code limit in both suction and return."
+        : "Within the 8 fps code limit.",
   });
 
   if (suction) {
     out.push({
-      standard: 'ANSI/PHTA/ICC-15 residential energy (filtration piping only)',
+      standard: "ANSI/PHTA/ICC-15 residential energy (filtration piping only)",
       limitFps: ENERGY_SUCTION_FPS,
       actualFps: velocityAtGoverning,
-      status: velocityAtGoverning > ENERGY_SUCTION_FPS ? 'flag' : 'pass',
-      note: 'Design flag, not a code failure. Applies to filtration piping only.',
+      status: velocityAtGoverning > ENERGY_SUCTION_FPS ? "flag" : "pass",
+      note: "Design flag, not a code failure. Applies to filtration piping only.",
     });
   } else {
     out.push({
-      standard: 'ANSI/PHTA/ICC-15 residential energy, discharge',
+      standard: "ANSI/PHTA/ICC-15 residential energy, discharge",
       limitFps: ENERGY_DISCHARGE_FPS,
       actualFps: velocityAtGoverning,
-      status: velocityAtGoverning > ENERGY_DISCHARGE_FPS ? 'flag' : 'pass',
-      note: 'Design flag, not a code failure.',
+      status: velocityAtGoverning > ENERGY_DISCHARGE_FPS ? "flag" : "pass",
+      note: "Design flag, not a code failure.",
     });
   }
 
-  if (run.role === 'suction-branch') {
+  if (run.role === "suction-branch") {
     out.push({
-      standard: 'ANSI/PHTA/ICC-7 branch suction, one of a pair blocked',
+      standard: "ANSI/PHTA/ICC-7 branch suction, one of a pair blocked",
       limitFps: BLOCKED_BRANCH_FPS,
       actualFps: velocityAtGoverning,
-      status: velocityAtGoverning > BLOCKED_BRANCH_FPS ? 'fail' : 'pass',
+      status: velocityAtGoverning > BLOCKED_BRANCH_FPS ? "fail" : "pass",
       note:
         `Governs this branch. With both outlets open the branch runs at about ` +
         `${velocityNormal.toFixed(2)} fps; the blocked case is what sizes it.`,
@@ -274,7 +297,7 @@ function checksFor(
     standard: `Hayward maximum recommended system flow, ${size} in (${HAYWARD_SOURCE})`,
     limitFps: mfgLimit,
     actualFps: governingGpm,
-    status: governingGpm > mfgLimit ? 'flag' : 'pass',
+    status: governingGpm > mfgLimit ? "flag" : "pass",
     note:
       governingGpm > mfgLimit
         ? `${governingGpm.toFixed(1)} gpm through ${size} in exceeds Hayward's ${mfgLimit} gpm recommendation for that size. Pump manufacturer guidance, not a code limit.`
@@ -282,14 +305,14 @@ function checksFor(
   });
 
   out.push({
-    standard: 'GENESIS design guidance',
+    standard: "GENESIS design guidance",
     limitFps: GENESIS_FPS,
     actualFps: velocityAtGoverning,
-    status: velocityAtGoverning > GENESIS_FPS ? 'guidance' : 'pass',
+    status: velocityAtGoverning > GENESIS_FPS ? "guidance" : "pass",
     note:
       velocityAtGoverning > GENESIS_FPS
-        ? 'Over the 5 fps GENESIS recommendation. Neither code nor energy standard — advisory only. Sizing to 5 fps instead of 6 would move this run up a pipe size.'
-        : 'Within the 5 fps GENESIS recommendation.',
+        ? "Over the 5 fps GENESIS recommendation. Neither code nor energy standard — advisory only. Sizing to 5 fps instead of 6 would move this run up a pipe size."
+        : "Within the 5 fps GENESIS recommendation.",
   });
 
   return out;
@@ -317,7 +340,11 @@ export function sizeRuns(params: HydraulicsParams, gpm: number): SizeMap {
   return sizes;
 }
 
-function evaluateRun(run: PlumbingRun, systemGpm: number, sizes?: SizeMap): RunResult {
+function evaluateRun(
+  run: PlumbingRun,
+  systemGpm: number,
+  sizes?: SizeMap,
+): RunResult {
   const governing = governingFlowFor(run, systemGpm);
   const normalFlowGpm = flowFor(run, systemGpm);
 
@@ -332,11 +359,11 @@ function evaluateRun(run: PlumbingRun, systemGpm: number, sizes?: SizeMap): RunR
   const velocity = calc({
     id: `hyd.run.${run.id}.velocity`,
     label: `${run.label} — velocity (${governing.condition})`,
-    formula: 'v = 0.4085 x Q / d^2',
-    unit: 'fps',
+    formula: "v = 0.4085 x Q / d^2",
+    unit: "fps",
     inputs: [
-      inp('Q', 'Flow in this run', governing.gpm, 'gpm'),
-      inp('d', `Sch 40 ID, ${size} in nominal`, idIn, 'in'),
+      inp("Q", "Flow in this run", governing.gpm, "gpm"),
+      inp("d", `Sch 40 ID, ${size} in nominal`, idIn, "in"),
     ],
     compute: ({ Q, d }) => (0.4085 * Q!) / (d! * d!),
   });
@@ -345,28 +372,32 @@ function evaluateRun(run: PlumbingRun, systemGpm: number, sizes?: SizeMap): RunR
   const equivalentLength = calc({
     id: `hyd.run.${run.id}.eqLength`,
     label: `${run.label} — equivalent length`,
-    formula: 'L_eq = L_pipe + SUM( (L/D) x d / 12 )',
-    unit: 'ft',
+    formula: "L_eq = L_pipe + SUM( (L/D) x d / 12 )",
+    unit: "ft",
     inputs: [
-      inp('L_pipe', 'Measured pipe length', run.lengthFt, 'ft'),
-      inp('d', 'Pipe ID', idIn, 'in'),
-      ...run.fittings.map((f) => inp(f.kind.replace(/-/g, '_'), `${f.kind} x ${f.count}`, f.count, 'ea')),
+      inp("L_pipe", "Measured pipe length", run.lengthFt, "ft"),
+      inp("d", "Pipe ID", idIn, "in"),
+      ...run.fittings.map((f) =>
+        inp(f.kind.replace(/-/g, "_"), `${f.kind} x ${f.count}`, f.count, "ea"),
+      ),
     ],
     compute: () => run.lengthFt + eqLen,
-    notes: [`Fittings add ${eqLen.toFixed(2)} ft by the equivalent-length-in-diameters method.`],
+    notes: [
+      `Fittings add ${eqLen.toFixed(2)} ft by the equivalent-length-in-diameters method.`,
+    ],
   });
 
   const per100 = frictionLossPer100Ft(normalFlowGpm, idIn);
   const frictionLoss = calc({
     id: `hyd.run.${run.id}.friction`,
     label: `${run.label} — friction loss at normal flow`,
-    formula: 'h = 0.2083 x (100/C)^1.852 x Q^1.852 / d^4.8655 x L_eq / 100',
-    unit: 'ft',
+    formula: "h = 0.2083 x (100/C)^1.852 x Q^1.852 / d^4.8655 x L_eq / 100",
+    unit: "ft",
     inputs: [
-      inp('Q', 'Flow in normal operation', normalFlowGpm, 'gpm'),
-      inp('d', 'Pipe ID', idIn, 'in'),
-      inp('C', 'Hazen-Williams coefficient, PVC', 150, '-'),
-      fromCalc('L_eq', equivalentLength),
+      inp("Q", "Flow in normal operation", normalFlowGpm, "gpm"),
+      inp("d", "Pipe ID", idIn, "in"),
+      inp("C", "Hazen-Williams coefficient, PVC", 150, "-"),
+      fromCalc("L_eq", equivalentLength),
     ],
     compute: ({ L_eq }) => (per100 * L_eq!) / 100,
   });
@@ -381,18 +412,32 @@ function evaluateRun(run: PlumbingRun, systemGpm: number, sizes?: SizeMap): RunR
     velocity,
     equivalentLength,
     frictionLoss,
-    checks: checksFor(run, velocity.value, velocityFps(normalFlowGpm, idIn), size, governing.gpm),
+    checks: checksFor(
+      run,
+      velocity.value,
+      velocityFps(normalFlowGpm, idIn),
+      size,
+      governing.gpm,
+    ),
   };
 }
 
 // --- system curve and operating point --------------------------------------
 
-function systemHeadAt(gpm: number, params: HydraulicsParams, sizes: SizeMap): number {
+function systemHeadAt(
+  gpm: number,
+  params: HydraulicsParams,
+  sizes: SizeMap,
+): number {
   const runs = params.runs.map((r) => evaluateRun(r, gpm, sizes));
 
   const lossOf = (rs: RunResult[]) =>
     rs.reduce(
-      (a, r) => a + (frictionLossPer100Ft(r.normalFlowGpm, r.idIn) * r.equivalentLength.value) / 100,
+      (a, r) =>
+        a +
+        (frictionLossPer100Ft(r.normalFlowGpm, r.idIn) *
+          r.equivalentLength.value) /
+          100,
       0,
     );
   const maxLossOf = (rs: RunResult[]) =>
@@ -400,16 +445,22 @@ function systemHeadAt(gpm: number, params: HydraulicsParams, sizes: SizeMap): nu
       ? 0
       : Math.max(
           ...rs.map(
-            (r) => (frictionLossPer100Ft(r.normalFlowGpm, r.idIn) * r.equivalentLength.value) / 100,
+            (r) =>
+              (frictionLossPer100Ft(r.normalFlowGpm, r.idIn) *
+                r.equivalentLength.value) /
+              100,
           ),
         );
 
   const byRole = (role: string) => runs.filter((r) => r.run.role === role);
 
   const suction =
-    Math.max(maxLossOf(byRole('suction-branch')), maxLossOf(byRole('skimmer'))) +
-    lossOf(byRole('suction-trunk'));
-  const ret = maxLossOf(byRole('return-branch')) + lossOf(byRole('return-trunk'));
+    Math.max(
+      maxLossOf(byRole("suction-branch")),
+      maxLossOf(byRole("skimmer")),
+    ) + lossOf(byRole("suction-trunk"));
+  const ret =
+    maxLossOf(byRole("return-branch")) + lossOf(byRole("return-trunk"));
 
   const equipment = params.equipmentLosses.reduce(
     (a, e) => a + e.headFt * Math.pow(gpm / e.atGpm, 2),
@@ -436,7 +487,10 @@ export interface OperatingPoint {
 export function findOperatingPoint(
   params: HydraulicsParams,
   curve: PumpCurve,
-  sizes: SizeMap = sizeRuns(params, curve.points[Math.floor(curve.points.length / 2)]!.gpm),
+  sizes: SizeMap = sizeRuns(
+    params,
+    curve.points[Math.floor(curve.points.length / 2)]!.gpm,
+  ),
 ): OperatingPoint | null {
   const lo = curve.points[0]!.gpm;
   const hi = curve.points[curve.points.length - 1]!.gpm;
@@ -502,7 +556,10 @@ export interface HydraulicsResult {
   readonly notes: readonly string[];
 }
 
-export function computeHydraulics(job: Job, volumeGal: number): HydraulicsResult | null {
+export function computeHydraulics(
+  job: Job,
+  volumeGal: number,
+): HydraulicsResult | null {
   const params = job.hydraulics;
   if (!params) return null;
 
@@ -511,7 +568,7 @@ export function computeHydraulics(job: Job, volumeGal: number): HydraulicsResult
   if (params.mainDrains.count < 2) {
     throw new HydraulicsInputError(
       `Suction outlets: ${params.mainDrains.count} entered. ANSI/PHTA/ICC-7 requires dual outlets. ` +
-        'The tool does not produce a single-suction-outlet configuration.',
+        "The tool does not produce a single-suction-outlet configuration.",
     );
   }
 
@@ -529,7 +586,7 @@ export function computeHydraulics(job: Job, volumeGal: number): HydraulicsResult
   let speedOptions: SpeedOption[] = [];
   let chosenCurve: PumpCurve | null = params.pumpCurve ?? null;
   let selectedSpeed: SpeedOption | null = null;
-  let speedSelectionNote = '';
+  let speedSelectionNote = "";
 
   const pickSpeed = (sizes: SizeMap) => {
     const options: SpeedOption[] = [];
@@ -565,7 +622,7 @@ export function computeHydraulics(job: Job, volumeGal: number): HydraulicsResult
           `Lowest published speed that makes the ${flow.designFlow.value.toFixed(1)} gpm design flow ` +
           `against this plumbing: ${selected.rpm} rpm, delivering ` +
           `${selected.operatingPoint!.gpm.toFixed(1)} gpm at ${selected.operatingPoint!.headFt.toFixed(1)} ft. ` +
-          'Running a variable-speed pump at the lowest speed that meets turnover is the point of specifying one.',
+          "Running a variable-speed pump at the lowest speed that meets turnover is the point of specifying one.",
       };
     }
     const best = [...options].reverse().find((o) => o.operatingPoint);
@@ -576,8 +633,8 @@ export function computeHydraulics(job: Job, volumeGal: number): HydraulicsResult
       note: best
         ? `No published speed makes the ${flow.designFlow.value.toFixed(1)} gpm design flow against this plumbing. ` +
           `The highest, ${best.rpm} rpm, delivers ${best.operatingPoint!.gpm.toFixed(1)} gpm. ` +
-          'Either the plumbing is too restrictive or the pump is too small for this pool.'
-        : 'No published speed produces an operating point against this plumbing.',
+          "Either the plumbing is too restrictive or the pump is too small for this pool."
+        : "No published speed produces an operating point against this plumbing.",
     };
   };
 
@@ -620,7 +677,7 @@ export function computeHydraulics(job: Job, volumeGal: number): HydraulicsResult
     }
   } else {
     convergenceLog.push(
-      'No pump curve available, so no operating point was converged. Flow, velocity and TDH below stand on the design flow.',
+      "No pump curve available, so no operating point was converged. Flow, velocity and TDH below stand on the design flow.",
     );
   }
 
@@ -660,45 +717,80 @@ export function computeHydraulics(job: Job, volumeGal: number): HydraulicsResult
     }
   }
 
-  const systemFlowGpm = operatingPoint ? operatingPoint.gpm : flow.designFlow.value;
+  const systemFlowGpm = operatingPoint
+    ? operatingPoint.gpm
+    : flow.designFlow.value;
   const systemFlowBasis = operatingPoint
     ? `converged operating point, system curve x ${operatingPoint.curve.manufacturer} ${operatingPoint.curve.model}`
-    : 'design flow (no pump curve entered)';
+    : "design flow (no pump curve entered)";
 
   // Final velocity re-check happens here, at the flow the system actually runs.
   const finalSizes = sizeRuns(params, systemFlowGpm);
-  const runs = params.runs.map((r) => evaluateRun(r, systemFlowGpm, finalSizes));
+  const runs = params.runs.map((r) =>
+    evaluateRun(r, systemFlowGpm, finalSizes),
+  );
 
   const suctionRuns = runs.filter((r) =>
-    ['suction-branch', 'suction-trunk', 'skimmer'].includes(r.run.role),
+    ["suction-branch", "suction-trunk", "skimmer"].includes(r.run.role),
   );
-  const returnRuns = runs.filter((r) => ['return-trunk', 'return-branch'].includes(r.run.role));
+  const returnRuns = runs.filter((r) =>
+    ["return-trunk", "return-branch"].includes(r.run.role),
+  );
 
-  const suctionLoss = Math.max(
-    ...[0, ...runs.filter((r) => r.run.role === 'suction-branch').map((r) => r.frictionLoss.value)],
-    ...[0, ...runs.filter((r) => r.run.role === 'skimmer').map((r) => r.frictionLoss.value)],
-  ) + runs.filter((r) => r.run.role === 'suction-trunk').reduce((a, r) => a + r.frictionLoss.value, 0);
+  const suctionLoss =
+    Math.max(
+      ...[
+        0,
+        ...runs
+          .filter((r) => r.run.role === "suction-branch")
+          .map((r) => r.frictionLoss.value),
+      ],
+      ...[
+        0,
+        ...runs
+          .filter((r) => r.run.role === "skimmer")
+          .map((r) => r.frictionLoss.value),
+      ],
+    ) +
+    runs
+      .filter((r) => r.run.role === "suction-trunk")
+      .reduce((a, r) => a + r.frictionLoss.value, 0);
 
   const returnLoss =
-    Math.max(...[0, ...runs.filter((r) => r.run.role === 'return-branch').map((r) => r.frictionLoss.value)]) +
-    runs.filter((r) => r.run.role === 'return-trunk').reduce((a, r) => a + r.frictionLoss.value, 0);
+    Math.max(
+      ...[
+        0,
+        ...runs
+          .filter((r) => r.run.role === "return-branch")
+          .map((r) => r.frictionLoss.value),
+      ],
+    ) +
+    runs
+      .filter((r) => r.run.role === "return-trunk")
+      .reduce((a, r) => a + r.frictionLoss.value, 0);
 
   const suctionHead = calc({
-    id: 'hyd.tdh.suction',
-    label: 'Suction side friction, governing path',
-    formula: 'h_s = MAX(branch, skimmer) + SUM(trunk)',
-    unit: 'ft',
-    inputs: suctionRuns.map((r) => inp(r.run.id, r.run.label, r.frictionLoss.value, 'ft')),
+    id: "hyd.tdh.suction",
+    label: "Suction side friction, governing path",
+    formula: "h_s = MAX(branch, skimmer) + SUM(trunk)",
+    unit: "ft",
+    inputs: suctionRuns.map((r) =>
+      inp(r.run.id, r.run.label, r.frictionLoss.value, "ft"),
+    ),
     compute: () => suctionLoss,
-    notes: ['Parallel branches do not add. The worst branch plus the trunk it feeds is the path that governs.'],
+    notes: [
+      "Parallel branches do not add. The worst branch plus the trunk it feeds is the path that governs.",
+    ],
   });
 
   const returnHead = calc({
-    id: 'hyd.tdh.return',
-    label: 'Return side friction, governing path',
-    formula: 'h_r = MAX(branch) + SUM(trunk)',
-    unit: 'ft',
-    inputs: returnRuns.map((r) => inp(r.run.id, r.run.label, r.frictionLoss.value, 'ft')),
+    id: "hyd.tdh.return",
+    label: "Return side friction, governing path",
+    formula: "h_r = MAX(branch) + SUM(trunk)",
+    unit: "ft",
+    inputs: returnRuns.map((r) =>
+      inp(r.run.id, r.run.label, r.frictionLoss.value, "ft"),
+    ),
     compute: () => returnLoss,
   });
 
@@ -707,42 +799,56 @@ export function computeHydraulics(job: Job, volumeGal: number): HydraulicsResult
     0,
   );
   const equipmentHead = calc({
-    id: 'hyd.tdh.equipment',
-    label: 'Equipment head loss',
-    formula: 'h_e = SUM( h_i x (Q / Q_i)^2 )',
-    unit: 'ft',
+    id: "hyd.tdh.equipment",
+    label: "Equipment head loss",
+    formula: "h_e = SUM( h_i x (Q / Q_i)^2 )",
+    unit: "ft",
     inputs: [
       ...params.equipmentLosses.map((e) =>
-        inp(e.label.replace(/\s+/g, '_'), `${e.label} (${e.headFt} ft at ${e.atGpm} gpm) — ${e.source}`, e.headFt, 'ft'),
+        inp(
+          e.label.replace(/\s+/g, "_"),
+          `${e.label} (${e.headFt} ft at ${e.atGpm} gpm) — ${e.source}`,
+          e.headFt,
+          "ft",
+        ),
       ),
-      inp('Q', 'System flow', systemFlowGpm, 'gpm'),
+      inp("Q", "System flow", systemFlowGpm, "gpm"),
     ],
     compute: () => equipmentTotal,
-    notes: ['Manufacturer losses are read at a stated flow and scaled as the square of flow.'],
+    notes: [
+      "Manufacturer losses are read at a stated flow and scaled as the square of flow.",
+    ],
   });
 
   const staticHead = calc({
-    id: 'hyd.tdh.static',
-    label: 'Static lift',
-    formula: 'h_z = z',
-    unit: 'ft',
-    inputs: [inp('z', 'Water level to the highest point in the system', params.staticLiftFt, 'ft')],
+    id: "hyd.tdh.static",
+    label: "Static lift",
+    formula: "h_z = z",
+    unit: "ft",
+    inputs: [
+      inp(
+        "z",
+        "Water level to the highest point in the system",
+        params.staticLiftFt,
+        "ft",
+      ),
+    ],
     compute: ({ z }) => z!,
   });
 
   const tdh = calc({
-    id: 'hyd.tdh',
-    label: 'Total dynamic head',
-    formula: 'TDH = h_s + h_r + h_e + h_z',
-    unit: 'ft',
+    id: "hyd.tdh",
+    label: "Total dynamic head",
+    formula: "TDH = h_s + h_r + h_e + h_z",
+    unit: "ft",
     inputs: [
-      fromCalc('h_s', suctionHead),
-      fromCalc('h_r', returnHead),
-      fromCalc('h_e', equipmentHead),
-      fromCalc('h_z', staticHead),
+      fromCalc("h_s", suctionHead),
+      fromCalc("h_r", returnHead),
+      fromCalc("h_e", equipmentHead),
+      fromCalc("h_z", staticHead),
     ],
     compute: ({ h_s, h_r, h_e, h_z }) => h_s! + h_r! + h_e! + h_z!,
-    source: 'Equivalent-length method',
+    source: "Equivalent-length method",
   });
 
   const systemCurve: { gpm: number; headFt: number }[] = [];
@@ -751,46 +857,52 @@ export function computeHydraulics(job: Job, volumeGal: number): HydraulicsResult
   }
 
   const sofaRequirement = calc({
-    id: 'hyd.sofa',
-    label: 'Required certified flow rating per suction outlet cover',
-    formula: 'R >= Q_max,system',
-    unit: 'gpm',
-    inputs: [inp('Q_max,system', 'Maximum system flow', systemFlowGpm, 'gpm')],
-    compute: ({ 'Q_max,system': q }) => q!,
-    source: 'ANSI/PHTA/ICC-7 and ANSI/APSP-16',
+    id: "hyd.sofa",
+    label: "Required certified flow rating per suction outlet cover",
+    formula: "R >= Q_max,system",
+    unit: "gpm",
+    inputs: [inp("Q_max,system", "Maximum system flow", systemFlowGpm, "gpm")],
+    compute: ({ "Q_max,system": q }) => q!,
+    source: "ANSI/PHTA/ICC-7 and ANSI/APSP-16",
     notes: [
-      'Each installed cover has to be certified for at least this flow, because either outlet can see the whole system flow when its pair is blocked.',
-      'This is a lookup against the cover the installer actually fits. The tool reports the requirement and does not select a cover.',
+      "Each installed cover has to be certified for at least this flow, because either outlet can see the whole system flow when its pair is blocked.",
+      "This is a lookup against the cover the installer actually fits. The tool reports the requirement and does not select a cover.",
     ],
   });
 
   const outletChecks: VelocityCheck[] = [
     {
-      standard: 'ANSI/PHTA/ICC-7 dual outlets',
+      standard: "ANSI/PHTA/ICC-7 dual outlets",
       limitFps: 2,
       actualFps: params.mainDrains.count,
-      status: params.mainDrains.count >= 2 ? 'pass' : 'fail',
+      status: params.mainDrains.count >= 2 ? "pass" : "fail",
       note: `${params.mainDrains.count} suction outlets. Dual outlets are mandatory; the tool never emits a single-outlet configuration.`,
     },
     {
-      standard: 'ANSI/PHTA/ICC-7 outlet separation',
+      standard: "ANSI/PHTA/ICC-7 outlet separation",
       limitFps: 3,
       actualFps: params.mainDrains.separationFt,
       status:
-        params.mainDrains.separationFt >= 3 || params.mainDrains.onDifferentSurfaces ? 'pass' : 'fail',
+        params.mainDrains.separationFt >= 3 ||
+        params.mainDrains.onDifferentSurfaces
+          ? "pass"
+          : "fail",
       note: params.mainDrains.onDifferentSurfaces
-        ? 'Outlets are on two different surfaces, which satisfies the rule independently of separation.'
+        ? "Outlets are on two different surfaces, which satisfies the rule independently of separation."
         : `Minimum 3 ft separation, or two different surfaces. Entered separation ${params.mainDrains.separationFt} ft.`,
     },
   ];
 
   if (params.mainDrains.intendedCoverRatingGpm !== undefined) {
     outletChecks.push({
-      standard: 'ANSI/APSP-16 cover rating vs maximum system flow',
+      standard: "ANSI/APSP-16 cover rating vs maximum system flow",
       limitFps: sofaRequirement.value,
       actualFps: params.mainDrains.intendedCoverRatingGpm,
-      status: params.mainDrains.intendedCoverRatingGpm >= sofaRequirement.value ? 'pass' : 'fail',
-      note: 'Confirm against the cover actually installed, not the one specified.',
+      status:
+        params.mainDrains.intendedCoverRatingGpm >= sofaRequirement.value
+          ? "pass"
+          : "fail",
+      note: "Confirm against the cover actually installed, not the one specified.",
     });
   }
 
@@ -802,33 +914,33 @@ export function computeHydraulics(job: Job, volumeGal: number): HydraulicsResult
     const operatingTurnoverH = volumeGal / (systemFlowGpm * 60);
     if (systemFlowGpm > flow.maxFlow.value + 1e-9) {
       operatingChecks.push({
-        standard: 'Federal energy provisions / 6 h maximum turnover',
+        standard: "Federal energy provisions / 6 h maximum turnover",
         limitFps: flow.maxFlow.value,
         actualFps: systemFlowGpm,
-        status: 'fail',
+        status: "fail",
         note:
           `The pump delivers ${systemFlowGpm.toFixed(1)} gpm against this system, turning the water over in ` +
           `${operatingTurnoverH.toFixed(2)} h — faster than the 6 h maximum (${flow.maxFlow.value.toFixed(1)} gpm). ` +
-          'The system was sized for ' +
+          "The system was sized for " +
           `${flow.designFlow.value.toFixed(1)} gpm. This pump is oversized for this plumbing, or it needs to run at a lower speed. ` +
-          'Sizing to the design flow does not make the installed flow compliant.',
+          "Sizing to the design flow does not make the installed flow compliant.",
       });
     } else if (systemFlowGpm < flow.minFlow.value - 1e-9) {
       operatingChecks.push({
-        standard: 'PHTA-5 2024 / 12 h minimum turnover',
+        standard: "PHTA-5 2024 / 12 h minimum turnover",
         limitFps: flow.minFlow.value,
         actualFps: systemFlowGpm,
-        status: 'fail',
+        status: "fail",
         note:
           `The pump delivers only ${systemFlowGpm.toFixed(1)} gpm, turning the water over in ` +
           `${operatingTurnoverH.toFixed(2)} h — slower than the 12 h minimum.`,
       });
     } else {
       operatingChecks.push({
-        standard: 'Turnover at the operating point',
+        standard: "Turnover at the operating point",
         limitFps: flow.maxFlow.value,
         actualFps: systemFlowGpm,
-        status: 'pass',
+        status: "pass",
         note: `${systemFlowGpm.toFixed(1)} gpm turns the water over in ${operatingTurnoverH.toFixed(2)} h, inside the 6 h to 12 h band.`,
       });
     }
@@ -838,41 +950,58 @@ export function computeHydraulics(job: Job, volumeGal: number): HydraulicsResult
   // setting, not a problem — but the tool has to say which setting.
   const speedNotes: string[] = [];
   let recommendedRpm: number | null = null;
-  if (selectedSpeed?.operatingPoint && selectedSpeed.operatingPoint.gpm > flow.maxFlow.value) {
+  if (
+    selectedSpeed?.operatingPoint &&
+    selectedSpeed.operatingPoint.gpm > flow.maxFlow.value
+  ) {
     const below = [...speedOptions]
       .filter((o) => o.operatingPoint && o.rpm < selectedSpeed!.rpm)
       .sort((a, b) => b.rpm - a.rpm)[0];
     if (below?.operatingPoint) {
       const qLo = below.operatingPoint.gpm;
       const qHi = selectedSpeed.operatingPoint.gpm;
-      const target = Math.min(flow.maxFlow.value, Math.max(flow.designFlow.value, qLo));
+      const target = Math.min(
+        flow.maxFlow.value,
+        Math.max(flow.designFlow.value, qLo),
+      );
       const t = qHi === qLo ? 0 : (target - qLo) / (qHi - qLo);
-      recommendedRpm = Math.round(below.rpm + (selectedSpeed.rpm - below.rpm) * t);
+      recommendedRpm = Math.round(
+        below.rpm + (selectedSpeed.rpm - below.rpm) * t,
+      );
       speedNotes.push(
         `At ${selectedSpeed.rpm} rpm this pump delivers ${qHi.toFixed(1)} gpm, over the ${flow.maxFlow.value.toFixed(1)} gpm that a 6 h turnover allows. ` +
           `At ${below.rpm} rpm it delivers ${qLo.toFixed(1)} gpm. A variable-speed pump runs at any speed, so set it near ` +
           `${recommendedRpm} rpm to land inside the turnover band. That figure is interpolated between two published curves, ` +
-          'not read off one — set it, then verify the actual flow with a meter.',
+          "not read off one — set it, then verify the actual flow with a meter.",
       );
     }
   }
 
   const hydrostaticValves = calc({
-    id: 'hyd.hydrostatic',
-    label: 'Hydrostatic relief valves',
-    formula: 'N = as scheduled',
-    unit: 'ea',
-    inputs: [inp('N', 'Valves in the shell floor', params.hydrostaticReliefValves, 'ea')],
+    id: "hyd.hydrostatic",
+    label: "Hydrostatic relief valves",
+    formula: "N = as scheduled",
+    unit: "ea",
+    inputs: [
+      inp(
+        "N",
+        "Valves in the shell floor",
+        params.hydrostaticReliefValves,
+        "ea",
+      ),
+    ],
     compute: ({ N }) => N!,
     notes: [
-      'Relieves uplift when the shell is drained against a high water table. West Texas failure mode is collapsible, hydro-compactive soil wetted by irrigation or a leak rather than perched groundwater, but the valve is cheap and the shell is not.',
+      "Relieves uplift when the shell is drained against a high water table. West Texas failure mode is collapsible, hydro-compactive soil wetted by irrigation or a leak rather than perched groundwater, but the valve is cheap and the shell is not.",
     ],
   });
 
   // Minimum straight pipe before the pump suction inlet, from the same Hayward
   // chart. Reported rather than checked: the tool has no pad layout geometry yet.
   const suctionSizes = new Set(
-    runs.filter((r) => r.run.role === 'suction-trunk' || r.run.role === 'skimmer').map((r) => r.size),
+    runs
+      .filter((r) => r.run.role === "suction-trunk" || r.run.role === "skimmer")
+      .map((r) => r.size),
   );
   const installationRequirements = [...suctionSizes].map(
     (sz) =>
@@ -890,17 +1019,17 @@ export function computeHydraulics(job: Job, volumeGal: number): HydraulicsResult
   }
   if (!chosenCurve) {
     notes.push(
-      'No pump curve entered. Equipment selection (step 6) needs the converged operating point, so it cannot run until a curve is read off the manufacturer chart and entered with its revision date.',
+      "No pump curve entered. Equipment selection (step 6) needs the converged operating point, so it cannot run until a curve is read off the manufacturer chart and entered with its revision date.",
     );
   }
   const autoSized = runs.filter((r) => !r.run.size);
-  if (autoSized.length > 0 && autoSized.every((r) => r.size === '1.5')) {
+  if (autoSized.length > 0 && autoSized.every((r) => r.size === "1.5")) {
     notes.push(
-      'Every auto-sized run landed on 1.5 in, because at this flow that is the smallest size meeting the 6 fps target. The tool applies the velocity rule and nothing else — it carries no shop minimum pipe size. If you plumb 2 in as a standard regardless of velocity, set the size on the run rather than letting it size itself.',
+      "Every auto-sized run landed on 1.5 in, because at this flow that is the smallest size meeting the 6 fps target. The tool applies the velocity rule and nothing else — it carries no shop minimum pipe size. If you plumb 2 in as a standard regardless of velocity, set the size on the run rather than letting it size itself.",
     );
   }
   notes.push(
-    'Spa jet runs are reported but are not in the pool TDH: spa mode is a separate operating condition and is not converged in v1.',
+    "Spa jet runs are reported but are not in the pool TDH: spa mode is a separate operating condition and is not converged in v1.",
   );
 
   return {
@@ -914,7 +1043,7 @@ export function computeHydraulics(job: Job, volumeGal: number): HydraulicsResult
     operatingPoint,
     operatingPointNote: operatingPoint
       ? `Operating point is where the system curve crosses the pump curve, which is how ANSI/PHTA/ICC-7 s4.4.5.1 defines maximum system flow rate. Curve source: ${operatingPoint.curve.source}, rev ${operatingPoint.curve.revisionDate}.`
-      : 'No operating point. Velocities and TDH below are at the design flow, not at a converged flow.',
+      : "No operating point. Velocities and TDH below are at the design flow, not at a converged flow.",
     iterations,
     convergenceLog,
     sofaRequirement,

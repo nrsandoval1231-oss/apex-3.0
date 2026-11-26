@@ -12,7 +12,10 @@
       "types": "./src/*.ts",
       "default": "./src/*.ts"
     },
-    "./workbook": { "types": "./src/orderWorkbook.ts", "default": "./src/orderWorkbook.ts" },
+    "./workbook": {
+      "types": "./src/orderWorkbook.ts",
+      "default": "./src/orderWorkbook.ts"
+    },
     "./jobs/*": {
       "types": "./src/jobs/*.ts",
       "default": "./src/jobs/*.ts"

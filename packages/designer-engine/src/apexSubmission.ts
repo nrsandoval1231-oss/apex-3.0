@@ -1,6 +1,6 @@
-import { exportDesignerQuantityPayload } from './approvedTakeoff.ts';
-import type { TakeoffResult } from './index.ts';
-import type { Job } from './types.ts';
+import { exportDesignerQuantityPayload } from "./approvedTakeoff.ts";
+import type { TakeoffResult } from "./index.ts";
+import type { Job } from "./types.ts";
 
 /**
  * The handover to Apex OS.
@@ -21,14 +21,18 @@ import type { Job } from './types.ts';
  * sending a summary or a hash computed here would defeat it.
  */
 
-export const DESIGNER_ENGINE_VERSION = 'designer-0.1.0';
+export const DESIGNER_ENGINE_VERSION = "designer-0.1.0";
 
 export interface ApexTakeoffSubmission {
   readonly engineVersion: string;
   readonly quantityModelVersion: string;
   readonly jobModel: Job;
-  readonly quantities: ReturnType<typeof exportDesignerQuantityPayload>['quantities'];
-  readonly calcLedger: ReturnType<typeof exportDesignerQuantityPayload>['calcLedger'];
+  readonly quantities: ReturnType<
+    typeof exportDesignerQuantityPayload
+  >["quantities"];
+  readonly calcLedger: ReturnType<
+    typeof exportDesignerQuantityPayload
+  >["calcLedger"];
 }
 
 /**
@@ -36,7 +40,10 @@ export interface ApexTakeoffSubmission {
  * failure, or a structural detail outside the stored envelope, is not something
  * to hand anyone as authority.
  */
-export function buildApexSubmission(job: Job, takeoff: TakeoffResult): ApexTakeoffSubmission {
+export function buildApexSubmission(
+  job: Job,
+  takeoff: TakeoffResult,
+): ApexTakeoffSubmission {
   const payload = exportDesignerQuantityPayload(takeoff);
   return {
     engineVersion: DESIGNER_ENGINE_VERSION,
@@ -65,8 +72,8 @@ export function draftEstimateStorageKey(leadId: string): string {
 export function submissionFileName(job: Job): string {
   const slug = job.name
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
     .slice(0, 60);
-  return `apex-takeoff-${slug === '' ? 'design' : slug}.json`;
+  return `apex-takeoff-${slug === "" ? "design" : slug}.json`;
 }

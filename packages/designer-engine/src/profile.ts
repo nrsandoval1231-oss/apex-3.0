@@ -13,31 +13,51 @@ export interface ProfileSegment {
   readonly d2: number;
 }
 
-import type { DepthProfile, DepthStation, LegacyDepthProfile, StationDepthProfile } from './types.ts';
+import type {
+  DepthProfile,
+  DepthStation,
+  LegacyDepthProfile,
+  StationDepthProfile,
+} from "./types.ts";
 
-export function isStationDepthProfile(profile: DepthProfile): profile is StationDepthProfile {
-  return profile.kind === 'linear-stations' && Array.isArray(profile.stations);
+export function isStationDepthProfile(
+  profile: DepthProfile,
+): profile is StationDepthProfile {
+  return profile.kind === "linear-stations" && Array.isArray(profile.stations);
 }
 
-export function legacyProfileToStations(profile: LegacyDepthProfile): StationDepthProfile {
+export function legacyProfileToStations(
+  profile: LegacyDepthProfile,
+): StationDepthProfile {
   return {
     shallowRun: profile.shallowRun,
     transitionRun: profile.transitionRun,
     deepRun: profile.deepRun,
     shallowDepth: profile.shallowDepth,
     deepDepth: profile.deepDepth,
-    kind: 'linear-stations',
+    kind: "linear-stations",
     stations: [
       { stationFt: 0, depthFt: profile.shallowDepth },
       { stationFt: profile.shallowRun, depthFt: profile.shallowDepth },
-      { stationFt: profile.shallowRun + profile.transitionRun, depthFt: profile.deepDepth },
-      { stationFt: profile.shallowRun + profile.transitionRun + profile.deepRun, depthFt: profile.deepDepth },
-    ].filter((station, index, all) => index === 0 || station.stationFt !== all[index - 1]!.stationFt),
+      {
+        stationFt: profile.shallowRun + profile.transitionRun,
+        depthFt: profile.deepDepth,
+      },
+      {
+        stationFt: profile.shallowRun + profile.transitionRun + profile.deepRun,
+        depthFt: profile.deepDepth,
+      },
+    ].filter(
+      (station, index, all) =>
+        index === 0 || station.stationFt !== all[index - 1]!.stationFt,
+    ),
   };
 }
 
 export function depthStations(profile: DepthProfile): readonly DepthStation[] {
-  return isStationDepthProfile(profile) ? profile.stations : legacyProfileToStations(profile).stations;
+  return isStationDepthProfile(profile)
+    ? profile.stations
+    : legacyProfileToStations(profile).stations;
 }
 
 /** Authoritative depths: an end wall need not be the deepest part of the pool. */
@@ -47,13 +67,23 @@ export function profileFacts(profile: DepthProfile): {
   readonly maxDepthFt: number;
 } {
   const stations = depthStations(profile);
-  if (stations.length < 2 || stations.some((station) => !Number.isFinite(station.depthFt) || station.depthFt <= 0)) {
-    throw new RangeError('Profile facts require at least two stations with positive finite depths.');
+  if (
+    stations.length < 2 ||
+    stations.some(
+      (station) => !Number.isFinite(station.depthFt) || station.depthFt <= 0,
+    )
+  ) {
+    throw new RangeError(
+      "Profile facts require at least two stations with positive finite depths.",
+    );
   }
   return {
     firstDepthFt: stations[0]!.depthFt,
     endDepthFt: stations[stations.length - 1]!.depthFt,
-    maxDepthFt: stations.reduce((maximum, station) => Math.max(maximum, station.depthFt), 0),
+    maxDepthFt: stations.reduce(
+      (maximum, station) => Math.max(maximum, station.depthFt),
+      0,
+    ),
   };
 }
 
@@ -65,8 +95,8 @@ export function sportsPoolProfile(lengthFt: number): StationDepthProfile {
     deepRun: lengthFt - fifth * 2,
     shallowDepth: 3,
     deepDepth: 5,
-    kind: 'linear-stations',
-    preset: 'sports-3-5-3',
+    kind: "linear-stations",
+    preset: "sports-3-5-3",
     stations: [
       { stationFt: 0, depthFt: 3 },
       { stationFt: fifth, depthFt: 3 },
@@ -84,7 +114,7 @@ export function segmentsFromProfile(profile: DepthProfile): ProfileSegment[] {
     const next = stations[index + 1]!;
     const flat = station.depthFt === next.depthFt;
     return {
-      name: flat ? `${station.depthFt} ft flat` : 'Slope',
+      name: flat ? `${station.depthFt} ft flat` : "Slope",
       length: next.stationFt - station.stationFt,
       d1: station.depthFt,
       d2: next.depthFt,
@@ -92,20 +122,33 @@ export function segmentsFromProfile(profile: DepthProfile): ProfileSegment[] {
   });
 }
 
-export function validateDepthStations(profile: DepthProfile, lengthFt: number): string[] {
+export function validateDepthStations(
+  profile: DepthProfile,
+  lengthFt: number,
+): string[] {
   const stations = depthStations(profile);
   const errors: string[] = [];
-  if (stations.length < 2) errors.push('Depth profile requires at least two stations.');
-  if (stations[0]?.stationFt !== 0) errors.push('Depth profile must start at station 0.');
+  if (stations.length < 2)
+    errors.push("Depth profile requires at least two stations.");
+  if (stations[0]?.stationFt !== 0)
+    errors.push("Depth profile must start at station 0.");
   if (Math.abs((stations.at(-1)?.stationFt ?? -1) - lengthFt) > 0.01) {
-    errors.push(`Depth profile must end at pool length ${lengthFt.toFixed(2)} ft.`);
+    errors.push(
+      `Depth profile must end at pool length ${lengthFt.toFixed(2)} ft.`,
+    );
   }
   stations.forEach((station, index) => {
-    if (!Number.isFinite(station.stationFt) || !Number.isFinite(station.depthFt) || station.depthFt <= 0) {
-      errors.push(`Depth station ${index + 1} must have a finite station and positive depth.`);
+    if (
+      !Number.isFinite(station.stationFt) ||
+      !Number.isFinite(station.depthFt) ||
+      station.depthFt <= 0
+    ) {
+      errors.push(
+        `Depth station ${index + 1} must have a finite station and positive depth.`,
+      );
     }
     if (index > 0 && station.stationFt <= stations[index - 1]!.stationFt) {
-      errors.push('Depth stations must be in strictly increasing order.');
+      errors.push("Depth stations must be in strictly increasing order.");
     }
   });
   return errors;
@@ -200,7 +243,8 @@ export function depthAtStation(
   stationFt: number,
 ): number {
   const stations = depthStations(profile);
-  if (!Number.isFinite(stationFt) || stationFt <= stations[0]!.stationFt) return stations[0]!.depthFt;
+  if (!Number.isFinite(stationFt) || stationFt <= stations[0]!.stationFt)
+    return stations[0]!.depthFt;
   const last = stations.at(-1)!;
   if (stationFt >= last.stationFt) return last.depthFt;
   const right = stations.findIndex((station) => station.stationFt >= stationFt);
@@ -230,8 +274,16 @@ export function floorDepthUnder(
 ): number {
   const a = Math.min(fromFt, toFt);
   const b = Math.max(fromFt, toFt);
-  const candidates = [a, b, ...depthStations(profile).map((station) => station.stationFt).filter((x) => x > a && x < b)];
-  return Math.max(...candidates.map((station) => depthAtStation(profile, station)));
+  const candidates = [
+    a,
+    b,
+    ...depthStations(profile)
+      .map((station) => station.stationFt)
+      .filter((x) => x > a && x < b),
+  ];
+  return Math.max(
+    ...candidates.map((station) => depthAtStation(profile, station)),
+  );
 }
 
 /**
@@ -256,7 +308,11 @@ export function averageFloorDepthUnder(
 
   // Break the span on the profile's own vertices, then integrate each piece as a
   // trapezoid — exact, because depth is linear between vertices.
-  const cuts = [a, b, ...depthStations(profile).map((station) => station.stationFt)]
+  const cuts = [
+    a,
+    b,
+    ...depthStations(profile).map((station) => station.stationFt),
+  ]
     .filter((x) => x >= a && x <= b)
     .sort((x, y) => x - y);
 
@@ -265,7 +321,9 @@ export function averageFloorDepthUnder(
     const x0 = cuts[i]!;
     const x1 = cuts[i + 1]!;
     if (x1 <= x0) continue;
-    area += ((depthAtStation(profile, x0) + depthAtStation(profile, x1)) / 2) * (x1 - x0);
+    area +=
+      ((depthAtStation(profile, x0) + depthAtStation(profile, x1)) / 2) *
+      (x1 - x0);
   }
   return area / (b - a);
 }

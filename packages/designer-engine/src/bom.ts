@@ -15,8 +15,8 @@
  * because a short BOM that looks complete is how a job gets under-ordered.
  */
 
-import type { TakeoffResult } from './index.ts';
-import type { Job } from './types.ts';
+import type { TakeoffResult } from "./index.ts";
+import type { Job } from "./types.ts";
 
 export interface BomLine {
   /** What to order. */
@@ -52,57 +52,119 @@ export function buildBom(job: Job, takeoff: TakeoffResult): Bom {
   // --- dig -------------------------------------------------------------------
   const x = takeoff.excavation;
   groups.push({
-    title: 'Dig and haul',
+    title: "Dig and haul",
     lines: [
-      { item: 'Excavation, bank measure', quantity: round(x.totalBankCy.value, 1), unit: 'CY', basis: 'cut to the over-dig line' },
-      { item: 'Spoil to haul, loose', quantity: round(x.spoilHaulLooseCy.value, 1), unit: 'LCY', basis: 'after swell' },
+      {
+        item: "Excavation, bank measure",
+        quantity: round(x.totalBankCy.value, 1),
+        unit: "CY",
+        basis: "cut to the over-dig line",
+      },
+      {
+        item: "Spoil to haul, loose",
+        quantity: round(x.spoilHaulLooseCy.value, 1),
+        unit: "LCY",
+        basis: "after swell",
+      },
       {
         item: `Truck loads at ${job.excavation.truckCapacityLcy} LCY`,
-        quantity: Math.ceil(x.spoilHaulLooseCy.value / job.excavation.truckCapacityLcy),
-        unit: 'loads',
-        basis: 'always rounds up',
+        quantity: Math.ceil(
+          x.spoilHaulLooseCy.value / job.excavation.truckCapacityLcy,
+        ),
+        unit: "loads",
+        basis: "always rounds up",
       },
     ],
   });
 
   // --- shell -----------------------------------------------------------------
   const structure = takeoff.structure;
-  if (structure.outcome === 'quantities') {
+  if (structure.outcome === "quantities") {
     const q = structure.quantities;
     const bar = q.detail.barSize;
     groups.push({
-      title: 'Shell',
+      title: "Shell",
       lines: [
-        { item: `Gunite, ordered`, quantity: round(q.guniteCy.value, 1), unit: 'CY', basis: 'shell, cove, bond beam plus rebound', includesWaste: true },
-        { item: `${bar} rebar`, quantity: round(q.barLinearFeet.value), unit: 'ft', basis: `${q.detail.barSpacingIn}" o.c. each way, laps included` },
-        { item: `${bar} stock bars at ${q.cutPlan.stockLengthFt} ft`, quantity: q.cutPlan.stockBars, unit: 'bars', basis: `cut plan, ${round(q.cutPlan.dropPct, 1)}% drop` },
-        { item: 'Rebar ties', quantity: round(q.tieCount.value), unit: 'ea', basis: 'one per intersection' },
+        {
+          item: `Gunite, ordered`,
+          quantity: round(q.guniteCy.value, 1),
+          unit: "CY",
+          basis: "shell, cove, bond beam plus rebound",
+          includesWaste: true,
+        },
+        {
+          item: `${bar} rebar`,
+          quantity: round(q.barLinearFeet.value),
+          unit: "ft",
+          basis: `${q.detail.barSpacingIn}" o.c. each way, laps included`,
+        },
+        {
+          item: `${bar} stock bars at ${q.cutPlan.stockLengthFt} ft`,
+          quantity: q.cutPlan.stockBars,
+          unit: "bars",
+          basis: `cut plan, ${round(q.cutPlan.dropPct, 1)}% drop`,
+        },
+        {
+          item: "Rebar ties",
+          quantity: round(q.tieCount.value),
+          unit: "ea",
+          basis: "one per intersection",
+        },
       ],
     });
     if (q.cutPlan.splices > 0) {
       groups[groups.length - 1] = {
-        title: 'Shell',
+        title: "Shell",
         lines: [
           ...groups[groups.length - 1]!.lines,
-          { item: 'Bar splices', quantity: q.cutPlan.splices, unit: 'ea', basis: 'bars longer than a stock length' },
+          {
+            item: "Bar splices",
+            quantity: q.cutPlan.splices,
+            unit: "ea",
+            basis: "bars longer than a stock length",
+          },
         ],
       };
     }
   } else {
-    missing.push(`Shell steel and gunite: ${structure.outcome === 'no-detail' ? 'no standard detail stored' : 'job is outside every stored detail envelope'}.`);
+    missing.push(
+      `Shell steel and gunite: ${structure.outcome === "no-detail" ? "no standard detail stored" : "job is outside every stored detail envelope"}.`,
+    );
   }
 
   // --- plumbing --------------------------------------------------------------
   const hyd = takeoff.hydraulics;
   if (hyd) {
-    const byRole = (role: string) => hyd.runs.filter((r) => r.run.role === role).length;
+    const byRole = (role: string) =>
+      hyd.runs.filter((r) => r.run.role === role).length;
     const lines: BomLine[] = [
-      { item: 'Suction outlets (main drains)', quantity: job.hydraulics?.mainDrains.count ?? 0, unit: 'ea', basis: 'dual outlets are mandatory' },
-      { item: 'Skimmers', quantity: byRole('skimmer'), unit: 'ea', basis: 'one run each' },
-      { item: 'Return inlets', quantity: byRole('return-branch'), unit: 'ea', basis: 'one run each' },
+      {
+        item: "Suction outlets (main drains)",
+        quantity: job.hydraulics?.mainDrains.count ?? 0,
+        unit: "ea",
+        basis: "dual outlets are mandatory",
+      },
+      {
+        item: "Skimmers",
+        quantity: byRole("skimmer"),
+        unit: "ea",
+        basis: "one run each",
+      },
+      {
+        item: "Return inlets",
+        quantity: byRole("return-branch"),
+        unit: "ea",
+        basis: "one run each",
+      },
     ];
-    const spaJets = byRole('spa-jet');
-    if (spaJets > 0) lines.push({ item: 'Spa jet supply runs', quantity: spaJets, unit: 'ea', basis: 'from the pad' });
+    const spaJets = byRole("spa-jet");
+    if (spaJets > 0)
+      lines.push({
+        item: "Spa jet supply runs",
+        quantity: spaJets,
+        unit: "ea",
+        basis: "from the pad",
+      });
 
     // Pipe grouped by the size the engine actually selected, not by nominal
     // guess: two runs of the same role can size differently.
@@ -111,40 +173,67 @@ export function buildBom(job: Job, takeoff: TakeoffResult): Bom {
       pipe.set(run.size, (pipe.get(run.size) ?? 0) + run.run.lengthFt);
     }
     for (const [size, lengthFt] of [...pipe].sort()) {
-      lines.push({ item: `${size}" PVC pipe`, quantity: round(lengthFt), unit: 'ft', basis: 'measured run lengths, fittings not included' });
+      lines.push({
+        item: `${size}" PVC pipe`,
+        quantity: round(lengthFt),
+        unit: "ft",
+        basis: "measured run lengths, fittings not included",
+      });
     }
 
     if (hyd.pumpModel) {
       const pump = hyd.pumpModel;
       lines.push({
-        item: `Pump — ${pump.manufacturer} ${pump.series}, ${pump.totalHp} hp${hyd.speedOptions.length > 1 ? ' variable speed' : ''}`,
+        item: `Pump — ${pump.manufacturer} ${pump.series}, ${pump.totalHp} hp${hyd.speedOptions.length > 1 ? " variable speed" : ""}`,
         quantity: 1,
-        unit: 'ea',
+        unit: "ea",
         basis: hyd.selectedSpeed
-          ? `runs at ${hyd.selectedSpeed.rpm} rpm${hyd.selectedSpeed.operatingPoint ? `, ${round(hyd.selectedSpeed.operatingPoint.gpm)} gpm` : ''}`
-          : 'no operating point selected',
+          ? `runs at ${hyd.selectedSpeed.rpm} rpm${hyd.selectedSpeed.operatingPoint ? `, ${round(hyd.selectedSpeed.operatingPoint.gpm)} gpm` : ""}`
+          : "no operating point selected",
       });
     } else {
-      missing.push('Pump: no pump model is specified on the job.');
+      missing.push("Pump: no pump model is specified on the job.");
     }
     // Water features. Spa jets are a count in the wall; bubblers and deck jets
     // are placed objects. All three are plumbed and all three get ordered.
-    const spaWallJets = job.spa ? job.spa.jetCount ?? 6 : 0;
+    const spaWallJets = job.spa ? (job.spa.jetCount ?? 6) : 0;
     if (spaWallJets > 0) {
-      lines.push({ item: 'Spa jets', quantity: spaWallJets, unit: 'ea', basis: 'in the spa wall' });
+      lines.push({
+        item: "Spa jets",
+        quantity: spaWallJets,
+        unit: "ea",
+        basis: "in the spa wall",
+      });
     }
     const accessories = job.pool.accessories ?? [];
-    const bubblers = accessories.filter((a) => a.kind === 'bubbler').length;
-    const deckJets = accessories.filter((a) => a.kind === 'deck-jet').length;
-    if (bubblers > 0) lines.push({ item: 'Bubblers', quantity: bubblers, unit: 'ea', basis: 'in a shallow surface' });
-    if (deckJets > 0) lines.push({ item: 'Deck jets', quantity: deckJets, unit: 'ea', basis: 'on the deck, arcing in' });
+    const bubblers = accessories.filter((a) => a.kind === "bubbler").length;
+    const deckJets = accessories.filter((a) => a.kind === "deck-jet").length;
+    if (bubblers > 0)
+      lines.push({
+        item: "Bubblers",
+        quantity: bubblers,
+        unit: "ea",
+        basis: "in a shallow surface",
+      });
+    if (deckJets > 0)
+      lines.push({
+        item: "Deck jets",
+        quantity: deckJets,
+        unit: "ea",
+        basis: "on the deck, arcing in",
+      });
 
     if (job.hydraulics?.hydrostaticReliefValves) {
-      lines.push({ item: 'Hydrostatic relief valve', quantity: job.hydraulics.hydrostaticReliefValves, unit: 'ea', basis: 'job input' });
+      lines.push({
+        item: "Hydrostatic relief valve",
+        quantity: job.hydraulics.hydrostaticReliefValves,
+        unit: "ea",
+        basis: "job input",
+      });
     }
-    groups.push({ title: 'Plumbing', lines });
+    groups.push({ title: "Plumbing", lines });
   } else {
-    missing.push('Plumbing: the job carries no hydraulics inputs.');
+    missing.push("Plumbing: the job carries no hydraulics inputs.");
   }
 
   // --- equipment pad ---------------------------------------------------------
@@ -153,46 +242,91 @@ export function buildBom(job: Job, takeoff: TakeoffResult): Bom {
     const lines: BomLine[] = (job.equipment?.padItems ?? []).map((item) => ({
       item: item.label,
       quantity: 1,
-      unit: 'ea',
+      unit: "ea",
       basis: `${item.widthFt} × ${item.depthFt} ft on the pad`,
     }));
-    if (job.equipment?.actuatedValves) lines.push({ item: 'Actuated valves', quantity: job.equipment.actuatedValves, unit: 'ea', basis: 'job input' });
-    if (job.equipment?.manualValves) lines.push({ item: 'Manual valves', quantity: job.equipment.manualValves, unit: 'ea', basis: 'job input' });
+    if (job.equipment?.actuatedValves)
+      lines.push({
+        item: "Actuated valves",
+        quantity: job.equipment.actuatedValves,
+        unit: "ea",
+        basis: "job input",
+      });
+    if (job.equipment?.manualValves)
+      lines.push({
+        item: "Manual valves",
+        quantity: job.equipment.manualValves,
+        unit: "ea",
+        basis: "job input",
+      });
     if (equipment.gas) {
       lines.push({
-        item: `Gas line, ${equipment.gas.intendedSize.label ?? 'size unresolved'}`,
+        item: `Gas line, ${equipment.gas.intendedSize.label ?? "size unresolved"}`,
         quantity: round(job.equipment?.gas?.runLengthFt ?? 0),
-        unit: 'ft',
-        basis: 'measured run, fittings added as equivalent length',
+        unit: "ft",
+        basis: "measured run, fittings added as equivalent length",
       });
     }
-    if (lines.length > 0) groups.push({ title: 'Equipment pad', lines });
+    if (lines.length > 0) groups.push({ title: "Equipment pad", lines });
   }
 
   // --- finishes --------------------------------------------------------------
   const finishes = takeoff.finishes;
   if (finishes) {
     groups.push({
-      title: 'Finishes',
+      title: "Finishes",
       lines: [
-        { item: 'Plaster / pebble', quantity: round(finishes.plasterSf.ordered.value), unit: 'sf', basis: 'wetted area', includesWaste: true },
-        { item: 'Waterline tile', quantity: round(finishes.waterlineTileLf.ordered.value), unit: 'ft', basis: `${job.finishes?.waterlineBandHeightIn ?? 0}" band`, includesWaste: true },
-        { item: 'Coping', quantity: round(finishes.copingLf.ordered.value), unit: 'ft', basis: 'perimeter', includesWaste: true },
-        { item: 'Coping pieces', quantity: round(finishes.copingPieces.value), unit: 'ea', basis: `${job.finishes?.copingUnitLengthIn ?? 0}" units` },
+        {
+          item: "Plaster / pebble",
+          quantity: round(finishes.plasterSf.ordered.value),
+          unit: "sf",
+          basis: "wetted area",
+          includesWaste: true,
+        },
+        {
+          item: "Waterline tile",
+          quantity: round(finishes.waterlineTileLf.ordered.value),
+          unit: "ft",
+          basis: `${job.finishes?.waterlineBandHeightIn ?? 0}" band`,
+          includesWaste: true,
+        },
+        {
+          item: "Coping",
+          quantity: round(finishes.copingLf.ordered.value),
+          unit: "ft",
+          basis: "perimeter",
+          includesWaste: true,
+        },
+        {
+          item: "Coping pieces",
+          quantity: round(finishes.copingPieces.value),
+          unit: "ea",
+          basis: `${job.finishes?.copingUnitLengthIn ?? 0}" units`,
+        },
       ],
     });
   } else {
-    missing.push('Finishes: the job carries no finishes inputs.');
+    missing.push("Finishes: the job carries no finishes inputs.");
   }
 
   // --- deck ------------------------------------------------------------------
   const yard = takeoff.yard;
   if (yard) {
     groups.push({
-      title: 'Deck',
+      title: "Deck",
       lines: [
-        { item: job.deck?.deckMaterial ?? 'Deck', quantity: round(yard.deckArea.value), unit: 'sf', basis: 'slab as drawn, less water and attached spa' },
-        { item: 'Deck drain', quantity: round(yard.deckDrainLf.value), unit: 'ft', basis: 'job input' },
+        {
+          item: job.deck?.deckMaterial ?? "Deck",
+          quantity: round(yard.deckArea.value),
+          unit: "sf",
+          basis: "slab as drawn, less water and attached spa",
+        },
+        {
+          item: "Deck drain",
+          quantity: round(yard.deckDrainLf.value),
+          unit: "ft",
+          basis: "job input",
+        },
       ],
     });
   }
