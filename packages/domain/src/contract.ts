@@ -424,3 +424,53 @@ export function adjustedContractTotalMinor(
     );
   return Number(total);
 }
+
+export type ChangeOrderApprovalDuties =
+  | { ok: true; selfApproved: boolean }
+  | { ok: false; status: 400 | 403; message: string };
+/**
+ * Separation of duties on change-order approval, the same rule as proposal and marketing approval:
+ * the person who proposed it cannot approve it; a workspace administrator may approve their own as a
+ * recorded owner exception; managers never can. Rejection is open to any manager or administrator.
+ */
+export function changeOrderApprovalDuties(input: {
+  decision: "approve" | "reject";
+  deciderId: string;
+  deciderRole: "admin" | "manager" | "member";
+  proposerId: string;
+  selfApproval: boolean;
+}): ChangeOrderApprovalDuties {
+  if (input.decision === "reject")
+    return input.selfApproval
+      ? {
+          ok: false,
+          status: 400,
+          message:
+            "An owner exception applies only to approving a change order",
+        }
+      : { ok: true, selfApproved: false };
+  const own = input.deciderId === input.proposerId;
+  if (input.selfApproval && !own)
+    return {
+      ok: false,
+      status: 400,
+      message: "A self-approval applies only to a change order you proposed",
+    };
+  if (own && !input.selfApproval)
+    return {
+      ok: false,
+      status: 403,
+      message:
+        input.deciderRole === "admin"
+          ? "You proposed this change order. Approve it as an owner exception, or ask another manager or administrator to approve it"
+          : "Another manager or administrator must approve a change order you proposed",
+    };
+  if (input.selfApproval && input.deciderRole !== "admin")
+    return {
+      ok: false,
+      status: 403,
+      message:
+        "Only a workspace administrator may approve their own change order",
+    };
+  return { ok: true, selfApproved: input.selfApproval };
+}

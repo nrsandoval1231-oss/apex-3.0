@@ -193,7 +193,23 @@ test("a manager records the executed contract and gets exactly one linked job an
   await expect(
     page.getByText("Change order 1: Add an attached spa"),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Approve change order 1" }).click();
+  // The proposer cannot approve their own change order; the administrator approves it.
+  await expect(
+    page.getByRole("button", { name: "Approve change order 1" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText("Another manager or administrator must approve it."),
+  ).toBeVisible();
+  const approverContext = await browser.newContext();
+  const approverPage = await approverContext.newPage();
+  await signIn(approverPage, "admin@apex.local");
+  await approverPage.goto(`/contracts/${recorded.contract.id}`);
+  await approverPage
+    .getByRole("button", { name: "Approve change order 1", exact: true })
+    .click();
+  await expect(approverPage.getByText("USD 3,930.50").first()).toBeVisible();
+  await approverContext.close();
+  await page.reload();
   await expect(page.getByText("USD 3,930.50").first()).toBeVisible();
   await expect(changeOrder).toHaveCount(1);
   expect(

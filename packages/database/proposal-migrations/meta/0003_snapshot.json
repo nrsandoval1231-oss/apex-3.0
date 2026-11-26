@@ -1,5 +1,5 @@
 {
-  "id": "ff68dfc0-3f69-4b44-9932-8347407c567d",
+  "id": "3c121597-c9fd-44e6-b4ff-67e1a8dcc2b0",
   "prevId": "79da07d8-3be8-4e70-8f0c-40b0ffbbac01",
   "version": "7",
   "dialect": "postgresql",
@@ -1032,7 +1032,7 @@
         },
         "proposal_status": {
           "name": "proposal_status",
-          "value": "\"proposals\".\"status\" in ('draft','internal-review','approved','shared','customer-review','accepted','revision-requested','declined','expired','contracted')"
+          "value": "\"proposals\".\"status\" in ('draft','internal-review','approved','shared','customer-review','accepted','revision-requested','declined','expired')"
         }
       },
       "isRLSEnabled": false
@@ -1132,6 +1132,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "self_approved": {
+          "name": "self_approved",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "idempotency_key": {
           "name": "idempotency_key",

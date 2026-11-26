@@ -15,6 +15,9 @@ import {
   ContractRuleError,
   adjustedContractTotalMinor,
   assertChangeOrderTransition,
+  assertJobTransition,
+  changeOrderApprovalDuties,
+  type JobStatus,
   contractAcceptanceFingerprintSource,
   contractReference,
   decideContractAcceptance,
@@ -650,6 +653,7 @@ export async function loadContractDetail(
       decidedByName,
       decidedAt: row.decidedAt?.toISOString() ?? null,
       decisionNote: row.decisionNote,
+      selfApproved: row.selfApproved,
     })),
   };
 }
@@ -849,6 +853,8 @@ const decisionInput = z
   .object({
     decision: z.enum(["approve", "reject"]),
     note: z.string().trim().max(2000).optional(),
+    // Approve a change order you proposed as the workspace owner (admin only; recorded).
+    selfApproval: z.boolean().optional(),
   })
   .strict();
 
@@ -887,6 +893,14 @@ export async function decideChangeOrder(
     if (!order) throw new OperationError(404, "Change order not found");
     if (order.status === target)
       return { id: order.id, status: order.status, replayed: true };
+    const duties = changeOrderApprovalDuties({
+      decision: input.decision,
+      deciderId: context.userId,
+      deciderRole: context.role,
+      proposerId: order.createdBy,
+      selfApproval: input.selfApproval === true,
+    });
+    if (!duties.ok) throw new OperationError(duties.status, duties.message);
     try {
       assertChangeOrderTransition(order.status as ChangeOrderStatus, target);
     } catch {
@@ -907,6 +921,7 @@ export async function decideChangeOrder(
         decidedBy: context.userId,
         decidedAt: new Date(),
         decisionNote: input.note ?? null,
+        selfApproved: duties.selfApproved,
       })
       .where(
         and(
@@ -920,9 +935,86 @@ export async function decideChangeOrder(
       projectId: job.projectId,
       actorId: context.userId,
       eventType: `change_order.${target}`,
-      summary: `Change order ${order.sequence} ${target}: ${order.title}`,
+      summary: `Change order ${order.sequence} ${target}${duties.selfApproved ? " (owner exception)" : ""}: ${order.title}`,
     });
     return { id: order.id, status: target, replayed: false };
+  });
+}
+
+const jobTransitionInput = z
+  .object({
+    to: z.enum(["in-progress", "on-hold", "completed", "cancelled"]),
+    expectedLockVersion: z.number().int().positive(),
+  })
+  .strict();
+
+/**
+ * The only supported way to move a job through its lifecycle (construction and billing slices call
+ * this rather than writing to `jobs`). Optimistic lock, legal transitions (also enforced by the
+ * database), and an activity entry on the job's project. Repeating a transition that already
+ * happened returns the job unchanged.
+ */
+export async function transitionJob(
+  db: Database,
+  context: Context,
+  jobId: string,
+  raw: unknown,
+) {
+  manager(context);
+  if (!uuid.safeParse(jobId).success)
+    throw new OperationError(404, "Job not found");
+  const input = parse(jobTransitionInput, raw);
+  return db.transaction(async (tx) => {
+    const [job] = await tx
+      .select()
+      .from(c.jobs)
+      .where(and(eq(c.jobs.tenantId, context.tenantId), eq(c.jobs.id, jobId)))
+      .for("update");
+    if (!job) throw new OperationError(404, "Job not found");
+    if (job.lockVersion !== input.expectedLockVersion) {
+      if (job.status === input.to)
+        return {
+          id: job.id,
+          status: job.status,
+          lockVersion: job.lockVersion,
+          replayed: true,
+        };
+      throw new OperationError(
+        409,
+        "This job changed. Refresh before updating its status.",
+      );
+    }
+    try {
+      assertJobTransition(job.status as JobStatus, input.to);
+    } catch {
+      throw new OperationError(
+        409,
+        `A job that is ${job.status.replaceAll("-", " ")} cannot become ${input.to.replaceAll("-", " ")}`,
+      );
+    }
+    const [updated] = await tx
+      .update(c.jobs)
+      .set({
+        status: input.to,
+        lockVersion: job.lockVersion + 1,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(c.jobs.tenantId, context.tenantId), eq(c.jobs.id, jobId)))
+      .returning();
+    await tx.insert(s.activity).values({
+      id: crypto.randomUUID(),
+      tenantId: context.tenantId,
+      projectId: job.projectId,
+      actorId: context.userId,
+      eventType: "job.status_changed",
+      summary: `Job ${job.jobNumber} ${job.status} → ${input.to}`,
+    });
+    return {
+      id: updated.id,
+      status: updated.status,
+      lockVersion: updated.lockVersion,
+      replayed: false,
+    };
   });
 }
 

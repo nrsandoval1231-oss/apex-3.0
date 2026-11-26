@@ -14,6 +14,7 @@ CREATE TABLE "change_orders" (
 	"decided_by" text,
 	"decided_at" timestamp with time zone,
 	"decision_note" text,
+	"self_approved" boolean DEFAULT false NOT NULL,
 	"idempotency_key" text NOT NULL,
 	"request_hash" text NOT NULL,
 	CONSTRAINT "change_orders_tenant_id_id_unique" UNIQUE("tenant_id","id"),
@@ -113,7 +114,6 @@ CREATE TABLE "jobs" (
 	CONSTRAINT "job_number" CHECK (length(trim("jobs"."job_number")) between 1 and 40)
 );
 --> statement-breakpoint
-ALTER TABLE "proposals" DROP CONSTRAINT "proposal_status";--> statement-breakpoint
 ALTER TABLE "change_orders" ADD CONSTRAINT "change_orders_tenant_id_job_id_jobs_tenant_id_id_fk" FOREIGN KEY ("tenant_id","job_id") REFERENCES "public"."jobs"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "change_orders" ADD CONSTRAINT "change_orders_tenant_id_created_by_memberships_tenant_id_user_id_fk" FOREIGN KEY ("tenant_id","created_by") REFERENCES "public"."memberships"("tenant_id","user_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "change_orders" ADD CONSTRAINT "change_orders_tenant_id_decided_by_memberships_tenant_id_user_id_fk" FOREIGN KEY ("tenant_id","decided_by") REFERENCES "public"."memberships"("tenant_id","user_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -130,13 +130,18 @@ ALTER TABLE "jobs" ADD CONSTRAINT "jobs_tenant_id_project_id_projects_tenant_id_
 ALTER TABLE "jobs" ADD CONSTRAINT "jobs_tenant_id_created_by_memberships_tenant_id_user_id_fk" FOREIGN KEY ("tenant_id","created_by") REFERENCES "public"."memberships"("tenant_id","user_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "change_orders_job" ON "change_orders" USING btree ("tenant_id","job_id","sequence");--> statement-breakpoint
 CREATE UNIQUE INDEX "contracts_one_live_per_opportunity" ON "contracts" USING btree ("tenant_id","opportunity_id") WHERE "contracts"."status" in ('executed','completed');--> statement-breakpoint
-CREATE INDEX "contracts_customer" ON "contracts" USING btree ("tenant_id","customer_id");--> statement-breakpoint
-ALTER TABLE "proposals" ADD CONSTRAINT "proposal_status" CHECK ("proposals"."status" in ('draft','internal-review','approved','shared','customer-review','accepted','revision-requested','declined','expired','contracted'));
+CREATE INDEX "contracts_customer" ON "contracts" USING btree ("tenant_id","customer_id");
 --> statement-breakpoint
 -- ===================================================================================================
 -- HAND-WRITTEN: commercial integrity (triggers and functions). drizzle-kit does not generate this
 -- block; keep it, in order, when regenerating or renumbering this migration.
 -- ===================================================================================================
+-- Proposal workflow gains the terminal "contracted" status. Declared here by hand (not in
+-- schema-proposals.ts) so the proposal schema file stays untouched.
+ALTER TABLE "proposals" DROP CONSTRAINT "proposal_status";
+--> statement-breakpoint
+ALTER TABLE "proposals" ADD CONSTRAINT "proposal_status" CHECK ("proposals"."status" in ('draft','internal-review','approved','shared','customer-review','accepted','revision-requested','declined','expired','contracted'));
+--> statement-breakpoint
 CREATE FUNCTION apex_reject_contract_evidence_change() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
   RAISE EXCEPTION 'Contracts, contract acceptances, jobs and change orders are immutable evidence and cannot be deleted; accepted evidence cannot be changed';
@@ -279,7 +284,7 @@ BEGIN
   IF j.id IS NULL OR j.status NOT IN ('contracted', 'in-progress', 'on-hold') THEN
     RAISE EXCEPTION 'Change orders can only be proposed against a live job';
   END IF;
-  IF NEW.status <> 'draft' THEN
+  IF NEW.status <> 'draft' OR NEW.self_approved THEN
     RAISE EXCEPTION 'A change order starts as a draft';
   END IF;
   SELECT currency INTO contract_currency FROM contracts WHERE tenant_id = NEW.tenant_id AND id = j.contract_id;
@@ -316,6 +321,20 @@ BEGIN
   SELECT status INTO job_status FROM jobs WHERE tenant_id = NEW.tenant_id AND id = NEW.job_id;
   IF job_status NOT IN ('contracted', 'in-progress', 'on-hold') THEN
     RAISE EXCEPTION 'A change order cannot be decided for a completed or cancelled job';
+  END IF;
+  -- Separation of duties (as proposals and marketing): nobody approves the change order they
+  -- proposed, except a workspace administrator with the explicit, recorded self_approved exception.
+  -- Rejection stays open to any manager or administrator.
+  IF NEW.self_approved AND (NEW.status <> 'approved' OR NEW.decided_by IS DISTINCT FROM NEW.created_by) THEN
+    RAISE EXCEPTION 'self_approved applies only to an approval of the approver''s own change order';
+  END IF;
+  IF NEW.status = 'approved' AND NEW.decided_by = NEW.created_by AND NOT (
+    NEW.self_approved AND EXISTS (
+      SELECT 1 FROM memberships m
+      WHERE m.tenant_id = NEW.tenant_id AND m.user_id = NEW.decided_by AND m.role = 'admin'
+    )
+  ) THEN
+    RAISE EXCEPTION 'A change order cannot be approved by the person who proposed it';
   END IF;
   RETURN NEW;
 END;

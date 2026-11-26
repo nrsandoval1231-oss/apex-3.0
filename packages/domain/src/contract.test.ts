@@ -7,6 +7,7 @@ import {
   JOB_STATUSES,
   ContractRuleError,
   adjustedContractTotalMinor,
+  changeOrderApprovalDuties,
   assertChangeOrderTransition,
   assertContractTransition,
   assertJobTransition,
@@ -462,6 +463,56 @@ describe("separation of duties on proposal approval", () => {
       proposalApprovalDuties({
         ...base,
         approverRole: "admin",
+        selfApproval: true,
+      }),
+    ).toMatchObject({ ok: false, status: 400 });
+  });
+});
+
+describe("separation of duties on change-order approval", () => {
+  const base = {
+    decision: "approve" as const,
+    deciderId: "m1",
+    deciderRole: "manager" as const,
+    proposerId: "p1",
+    selfApproval: false,
+  };
+  it("lets a different person approve and anyone reject", () => {
+    expect(changeOrderApprovalDuties(base)).toEqual({
+      ok: true,
+      selfApproved: false,
+    });
+    expect(
+      changeOrderApprovalDuties({
+        ...base,
+        deciderId: "p1",
+        decision: "reject",
+      }),
+    ).toEqual({ ok: true, selfApproved: false });
+  });
+  it("refuses the proposer, and only an administrator may use the recorded exception", () => {
+    expect(
+      changeOrderApprovalDuties({ ...base, deciderId: "p1" }),
+    ).toMatchObject({ ok: false, status: 403 });
+    expect(
+      changeOrderApprovalDuties({
+        ...base,
+        deciderId: "p1",
+        selfApproval: true,
+      }),
+    ).toMatchObject({ ok: false, status: 403 });
+    expect(
+      changeOrderApprovalDuties({
+        ...base,
+        deciderId: "p1",
+        deciderRole: "admin",
+        selfApproval: true,
+      }),
+    ).toEqual({ ok: true, selfApproved: true });
+    expect(
+      changeOrderApprovalDuties({
+        ...base,
+        deciderRole: "admin",
         selfApproval: true,
       }),
     ).toMatchObject({ ok: false, status: 400 });

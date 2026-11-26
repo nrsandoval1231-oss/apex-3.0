@@ -414,6 +414,7 @@ function ChangeOrders({
   detail: ContractDetail;
   reload: () => void;
 }) {
+  const { data } = useOperations();
   const { job, contract, changeOrders } = detail;
   const live =
     !!job && ["contracted", "in-progress", "on-hold"].includes(job.status);
@@ -470,12 +471,19 @@ function ChangeOrders({
       setBusy(false);
     }
   }
-  async function decide(id: string, decision: "approve" | "reject") {
+  async function decide(
+    id: string,
+    decision: "approve" | "reject",
+    selfApproval = false,
+  ) {
     if (!job || busy) return;
     setBusy(true);
     setError("");
     try {
-      await post(`/api/jobs/${job.id}/change-orders/${id}`, { decision });
+      await post(`/api/jobs/${job.id}/change-orders/${id}`, {
+        decision,
+        ...(selfApproval ? { selfApproval: true } : {}),
+      });
       reload();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Not saved");
@@ -513,7 +521,9 @@ function ChangeOrders({
             <small>{order.description}</small>
             {order.decidedAt && (
               <small>
-                {order.status} by {order.decidedByName ?? "staff"} on{" "}
+                {order.status}
+                {order.selfApproved ? " (owner exception)" : ""} by{" "}
+                {order.decidedByName ?? "staff"} on{" "}
                 {new Date(order.decidedAt).toLocaleDateString()}
               </small>
             )}
@@ -521,15 +531,32 @@ function ChangeOrders({
           <StatusBadge>{order.status}</StatusBadge>
           {order.status === "draft" && live && (
             <div className="contract-row-actions">
-              <Button
-                type="button"
-                size="small"
-                disabled={busy}
-                onClick={() => void decide(order.id, "approve")}
-                aria-label={`Approve change order ${order.sequence}`}
-              >
-                Approve
-              </Button>
+              {order.createdBy !== data?.currentUser.id ? (
+                <Button
+                  type="button"
+                  size="small"
+                  disabled={busy}
+                  onClick={() => void decide(order.id, "approve")}
+                  aria-label={`Approve change order ${order.sequence}`}
+                >
+                  Approve
+                </Button>
+              ) : data?.role === "admin" ? (
+                <Button
+                  type="button"
+                  size="small"
+                  disabled={busy}
+                  onClick={() => void decide(order.id, "approve", true)}
+                  aria-label={`Approve change order ${order.sequence} as owner exception`}
+                >
+                  Approve as owner exception
+                </Button>
+              ) : (
+                <small>
+                  You proposed this. Another manager or administrator must
+                  approve it.
+                </small>
+              )}
               <Button
                 type="button"
                 size="small"

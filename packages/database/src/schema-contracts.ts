@@ -5,6 +5,7 @@ import {
   timestamp,
   integer,
   bigint,
+  boolean,
   date,
   unique,
   uniqueIndex,
@@ -19,6 +20,8 @@ import { proposals, proposalVersions } from "./schema-proposals";
 // COMMERCIAL ledger (packages/database/proposal-migrations). Core tables never reference these.
 // Like schema-proposals.ts this file is deliberately NOT exported from index.ts: the core drizzle
 // config reads index.ts and must not generate commercial tables into the core ledger.
+// NOTE: migration 0003 also widens proposals.status to allow 'contracted' by hand-written SQL (the
+// declaration in schema-proposals.ts is deliberately left untouched to avoid churn in that file).
 
 /**
  * One executed construction contract per accepted origin. The pinned proposal version (id AND content
@@ -258,6 +261,8 @@ export const changeOrders = pgTable(
     decidedBy: text("decided_by"),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     decisionNote: text("decision_note"),
+    /** An admin approved their own proposal as a recorded owner exception (managers never can). */
+    selfApproved: boolean("self_approved").notNull().default(false),
     idempotencyKey: text("idempotency_key").notNull(),
     requestHash: text("request_hash").notNull(),
   },

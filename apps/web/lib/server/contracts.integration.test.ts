@@ -17,6 +17,7 @@ import {
   findContract,
   getContract,
   recordContractAcceptance,
+  transitionJob,
 } from "./contracts";
 import { memoryArtifactStorage } from "./artifact-storage";
 import { setArtifactStorageForTests } from "./artifact-storage-runtime";
@@ -1187,13 +1188,13 @@ describe.skipIf(!process.env.DATABASE_URL)(
         let detail = await getContract(db, manager, contractId);
         expect(detail.contract.adjustedTotalMinor).toBe(143000);
         expect(
-          await decideChangeOrder(db, manager, jobId, first.id, {
+          await decideChangeOrder(db, admin, jobId, first.id, {
             decision: "approve",
             note: "Approved by phone, signed copy filed",
           }),
         ).toMatchObject({ status: "approved", replayed: false });
         expect(
-          await decideChangeOrder(db, manager, jobId, first.id, {
+          await decideChangeOrder(db, admin, jobId, first.id, {
             decision: "approve",
           }),
         ).toMatchObject({ status: "approved", replayed: true });
@@ -1213,7 +1214,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           "rejected",
         ]);
         expect(detail.changeOrders[0]).toMatchObject({
-          decidedByName: "Contract Manager",
+          decidedByName: "Contract Admin",
           decisionNote: "Approved by phone, signed copy filed",
         });
         const activity = await db
@@ -1227,6 +1228,146 @@ describe.skipIf(!process.env.DATABASE_URL)(
             "change_order.rejected",
           ]),
         );
+      });
+
+      it("applies separation of duties to change-order approval, with an admin-only recorded exception", async () => {
+        const mine = await createChangeOrder(db, manager, jobId, proposal());
+        await expect(
+          decideChangeOrder(db, manager, jobId, mine.id, {
+            decision: "approve",
+          }),
+        ).rejects.toMatchObject({ status: 403 });
+        await expect(
+          decideChangeOrder(db, manager, jobId, mine.id, {
+            decision: "approve",
+            selfApproval: true,
+          }),
+        ).rejects.toMatchObject({ status: 403 });
+        await expect(
+          decideChangeOrder(db, admin, jobId, mine.id, {
+            decision: "approve",
+            selfApproval: true,
+          }),
+        ).rejects.toMatchObject({ status: 400 });
+        // The proposer may withdraw it; another person approves a different one.
+        await expect(
+          decideChangeOrder(db, manager, jobId, mine.id, {
+            decision: "reject",
+          }),
+        ).resolves.toMatchObject({ status: "rejected" });
+        const adminsOwn = await createChangeOrder(db, admin, jobId, proposal());
+        await expect(
+          decideChangeOrder(db, admin, jobId, adminsOwn.id, {
+            decision: "approve",
+          }),
+        ).rejects.toMatchObject({
+          status: 403,
+          message: expect.stringMatching(/owner exception/),
+        });
+        await expect(
+          decideChangeOrder(db, admin, jobId, adminsOwn.id, {
+            decision: "approve",
+            selfApproval: true,
+          }),
+        ).resolves.toMatchObject({ status: "approved" });
+        const [row] = await db
+          .select()
+          .from(c.changeOrders)
+          .where(eq(c.changeOrders.id, adminsOwn.id));
+        expect(row.selfApproved).toBe(true);
+        const byOther = await createChangeOrder(db, admin, jobId, proposal());
+        await decideChangeOrder(db, manager, jobId, byOther.id, {
+          decision: "approve",
+        });
+        const [other] = await db
+          .select()
+          .from(c.changeOrders)
+          .where(eq(c.changeOrders.id, byOther.id));
+        expect(other.selfApproved).toBe(false);
+        // The database enforces the same rule for every writer.
+        const draft = await createChangeOrder(db, manager, jobId, proposal());
+        await rejects(
+          db.execute(
+            sql`update change_orders set status = 'approved', decided_by = created_by, decided_at = now() where id = ${draft.id}`,
+          ),
+          /cannot be approved by the person who proposed it/,
+        );
+        await rejects(
+          db.execute(
+            sql`update change_orders set status = 'approved', decided_by = created_by, decided_at = now(), self_approved = true where id = ${draft.id}`,
+          ),
+          /cannot be approved by the person who proposed it/,
+        );
+        await rejects(
+          db.execute(
+            sql`update change_orders set status = 'approved', decided_by = ${adminId}, decided_at = now(), self_approved = true where id = ${draft.id}`,
+          ),
+          /applies only to an approval of the approver's own/,
+        );
+      });
+
+      it("moves a job through its lifecycle only with the current lock and a legal step", async () => {
+        const done = await accept(await approvedProposal());
+        const job = done.job!;
+        await expect(
+          transitionJob(db, member, job.id, {
+            to: "in-progress",
+            expectedLockVersion: 1,
+          }),
+        ).rejects.toMatchObject({ status: 403 });
+        await expect(
+          transitionJob(db, outsider, job.id, {
+            to: "in-progress",
+            expectedLockVersion: 1,
+          }),
+        ).rejects.toMatchObject({ status: 404 });
+        await expect(
+          transitionJob(db, manager, job.id, {
+            to: "completed",
+            expectedLockVersion: 1,
+          }),
+        ).rejects.toMatchObject({ status: 409 });
+        const started = await transitionJob(db, manager, job.id, {
+          to: "in-progress",
+          expectedLockVersion: 1,
+        });
+        expect(started).toMatchObject({
+          status: "in-progress",
+          lockVersion: 2,
+          replayed: false,
+        });
+        // A retry of the same step is a no-op; a different step with a stale lock is a conflict.
+        await expect(
+          transitionJob(db, manager, job.id, {
+            to: "in-progress",
+            expectedLockVersion: 1,
+          }),
+        ).resolves.toMatchObject({ status: "in-progress", replayed: true });
+        await expect(
+          transitionJob(db, manager, job.id, {
+            to: "on-hold",
+            expectedLockVersion: 1,
+          }),
+        ).rejects.toMatchObject({ status: 409 });
+        await expect(
+          transitionJob(db, admin, job.id, {
+            to: "completed",
+            expectedLockVersion: 2,
+          }),
+        ).resolves.toMatchObject({ status: "completed", lockVersion: 3 });
+        await expect(
+          transitionJob(db, manager, job.id, {
+            to: "in-progress",
+            expectedLockVersion: 3,
+          }),
+        ).rejects.toMatchObject({ status: 409 });
+        const activity = await db
+          .select()
+          .from(s.activity)
+          .where(eq(s.activity.projectId, done.project!.id));
+        expect(
+          activity.filter((a) => a.eventType === "job.status_changed"),
+        ).toHaveLength(2);
       });
 
       it("denies members and other tenants, and validates the documented amount", async () => {
