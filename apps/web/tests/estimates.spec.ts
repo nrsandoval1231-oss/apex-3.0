@@ -19,6 +19,26 @@ async function fitsViewport(page: Page) {
   ).toBe(true);
 }
 
+/** Proposal approval needs a second person: the workspace administrator approves the exact version. */
+async function approveAsAdmin(
+  browser: import("@playwright/test").Browser,
+  proposalId: string,
+  versionId: string,
+) {
+  const context = await browser.newContext({ baseURL: origin });
+  const adminPage = await context.newPage();
+  await signIn(adminPage, "admin@apex.local");
+  const response = await adminPage.request.post(
+    `${origin}/api/proposals/${proposalId}/actions`,
+    {
+      headers,
+      data: { action: "approve", versionId, idempotencyKey: randomUUID() },
+    },
+  );
+  expect(response.ok()).toBe(true);
+  await context.close();
+}
+
 test("a saved design becomes a priced estimate, a second approver approves it, and only the priced proposal can be shared", async ({
   page,
   browser,
@@ -242,7 +262,17 @@ test("a saved design becomes a priced estimate, a second approver approves it, a
   await page
     .getByRole("button", { name: "Submit for internal review" })
     .click();
-  await page.getByRole("button", { name: "Approve exact version" }).click();
+  const unpricedPending = new URL(page.url()).searchParams.get("id")!;
+  await expect(
+    page.getByText("Another manager or administrator must approve it."),
+  ).toBeVisible();
+  await approveAsAdmin(
+    browser,
+    unpricedPending,
+    (await (await page.request.get(`/api/proposals/${unpricedPending}`)).json())
+      .versionId,
+  );
+  await page.reload();
   await expect(
     page.getByRole("button", { name: "Create private review link" }),
   ).toBeDisabled();
@@ -293,7 +323,14 @@ test("a saved design becomes a priced estimate, a second approver approves it, a
   await page
     .getByRole("button", { name: "Submit for internal review" })
     .click();
-  await page.getByRole("button", { name: "Approve exact version" }).click();
+  const pricedPending = new URL(page.url()).searchParams.get("id")!;
+  await approveAsAdmin(
+    browser,
+    pricedPending,
+    (await (await page.request.get(`/api/proposals/${pricedPending}`)).json())
+      .versionId,
+  );
+  await page.reload();
   await page
     .getByLabel("Private review link expires")
     .fill(new Date(Date.now() + 86400000).toISOString().slice(0, 16));

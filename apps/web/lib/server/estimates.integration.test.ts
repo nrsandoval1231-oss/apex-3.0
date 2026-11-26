@@ -931,8 +931,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
       expect(unpriced).toMatchObject({ priced: false, estimateId: null });
       const advance = async (id: string, versionId: string) => {
-        for (const action of ["submit", "approve"] as const)
-          await proposalAction(db, authorA, id, {
+        // Proposal approval needs a second person: one submits, another approves.
+        for (const [who, action] of [
+          [authorA, "submit"],
+          [managerB, "approve"],
+        ] as const)
+          await proposalAction(db, who, id, {
             action,
             versionId,
             idempotencyKey: uuid(),
