@@ -33,4 +33,4 @@ Ship a working operating system for Apex Designer Pools. Working, tested product
 - Never commit secrets, production customer records or private rate cards.
 
 ## Immediate priority
-Build the responsive branded application shell, then authentication, customer/property identity and lead intake. Keep the current canonical blueprint as reference, not a new documentation task.
+Complete the Designer Pools revenue lifecycle as connected, persistent workflows: Lead → Customer → Property → Design → Estimate → Proposal → Contract → Job → Construction → Billing → Closeout. The money path (Property → Estimate → Contract → Job → Billing) takes precedence over marketing automation, publishing, copilots, analytics, customer portals, other divisions' workflows and speculative Designer capabilities. Keep the current canonical blueprint as reference, not a new documentation task.
