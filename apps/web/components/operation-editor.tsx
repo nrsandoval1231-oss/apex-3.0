@@ -150,7 +150,7 @@ export function OperationEditor(props: EditorProps) {
               ? Object.fromEntries(
                   Object.entries(record ?? {}).map(([key, value]) => [
                     key,
-                    value ?? "",
+                    value == null ? "" : String(value),
                   ]),
                 )
               : undefined,
@@ -261,13 +261,7 @@ export function OperationEditor(props: EditorProps) {
                     </label>
                   </>
                 ) : (
-                  <>
-                    {field("plannedDate", "Planned date", "date")}
-                    {select("status", "Milestone status", [
-                      { id: "planned", name: "planned" },
-                      { id: "complete", name: "complete" },
-                    ])}
-                  </>
+                  <>{field("plannedDate", "Planned date", "date")}</>
                 )}
               </>
             )}

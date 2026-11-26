@@ -81,6 +81,12 @@ export type Task = z.infer<typeof taskInput> & {
 export type Milestone = z.infer<typeof milestoneInput> & {
   id: string;
   completedAt: string | null;
+  // Construction execution fields (read-only here; see lib/construction.ts).
+  version: number;
+  phaseId: string | null;
+  sequence: number | null;
+  templateKey: string | null;
+  completedBy: string | null;
 };
 export type Activity = {
   id: string;

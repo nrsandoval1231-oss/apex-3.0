@@ -1,4 +1,4 @@
-import { and, eq, desc } from "drizzle-orm";
+import { and, eq, desc, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import * as s from "../../../../packages/database/src/schema";
 import { getDatabase, withDatabase, type Database } from "./db";
@@ -157,6 +157,14 @@ export async function getSnapshot(
   } as Snapshot;
 }
 export type Resource = "projects" | "tasks" | "milestones";
+// Milestone columns written only by the construction module.
+const constructionColumns = [
+  "version",
+  "phaseId",
+  "sequence",
+  "templateKey",
+  "completedBy",
+];
 const uuid = z.string().uuid();
 export async function mutate(
   db: Database,
@@ -239,6 +247,25 @@ export async function mutate(
       completedAt: _completedAt,
       ...editable
     } = previous as Record<string, unknown>;
+    // Milestone completion, gates and evidence belong to the construction
+    // module: a milestone cannot be created complete, completed or reopened
+    // here, and a completed milestone is read-only until it is reopened.
+    if (resource === "milestones") {
+      if (
+        "status" in changes &&
+        changes.status !==
+          (existing ? (existing as { status: string }).status : "planned")
+      )
+        throw new OperationError(
+          400,
+          "Complete or reopen a milestone with its construction action",
+        );
+      if (existing && (existing as { status: string }).status === "complete")
+        throw new OperationError(
+          409,
+          "A completed milestone is read-only. Reopen it to make changes.",
+        );
+    }
     if (expected)
       for (const [key, value] of Object.entries(expected)) {
         if (!(key in editable))
@@ -255,7 +282,16 @@ export async function mutate(
         : resource === "tasks"
           ? taskInput
           : milestoneInput;
-    const parsed = schema.safeParse({ ...editable, ...changes });
+    // Construction columns are managed elsewhere and are not editable input.
+    const input =
+      resource === "milestones"
+        ? Object.fromEntries(
+            Object.entries(editable).filter(
+              ([key]) => !constructionColumns.includes(key),
+            ),
+          )
+        : editable;
+    const parsed = schema.safeParse({ ...input, ...changes });
     if (!parsed.success)
       throw new OperationError(
         400,
@@ -301,21 +337,20 @@ export async function mutate(
       )[0]
     )
       throw new OperationError(400, "Customer must belong to this workspace");
-    if (
-      "projectId" in data &&
-      !(
-        await tx
-          .select()
-          .from(s.projects)
-          .where(
-            and(
-              eq(s.projects.tenantId, context.tenantId),
-              eq(s.projects.id, data.projectId),
-            ),
-          )
-      )[0]
-    )
-      throw new OperationError(404, "Project not found");
+    if ("projectId" in data) {
+      const [parent] = await tx
+        .select({ status: s.projects.status })
+        .from(s.projects)
+        .where(
+          and(
+            eq(s.projects.tenantId, context.tenantId),
+            eq(s.projects.id, data.projectId),
+          ),
+        );
+      if (!parent) throw new OperationError(404, "Project not found");
+      if (parent.status === "closed")
+        throw new OperationError(409, "A closed project is read-only");
+    }
     if (
       "milestoneId" in data &&
       data.milestoneId &&
@@ -348,6 +383,31 @@ export async function mutate(
                     : null) ?? new Date())
                 : null,
           };
+    if (resource === "projects" && existing) {
+      if ((existing as { status: string }).status === "closed")
+        throw new OperationError(409, "A closed project is read-only");
+      if (
+        (data as { status?: string }).status === "complete" &&
+        (existing as { status: string }).status !== "complete"
+      ) {
+        const open = await tx
+          .select({ id: s.milestones.id })
+          .from(s.milestones)
+          .where(
+            and(
+              eq(s.milestones.tenantId, context.tenantId),
+              eq(s.milestones.projectId, id!),
+              eq(s.milestones.status, "planned"),
+              isNotNull(s.milestones.phaseId),
+            ),
+          );
+        if (open.length)
+          throw new OperationError(
+            409,
+            `Complete the construction milestones first (${open.length} still open)`,
+          );
+      }
+    }
     if (resource === "projects") {
       const values = data as typeof s.projects.$inferInsert;
       if (id)

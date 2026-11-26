@@ -201,6 +201,12 @@ try {
     "automation_job_events",
     "automation_claim_receipts",
     "marketing_commands",
+    "activity",
+    "construction_plans",
+    "construction_phases",
+    "milestone_gates",
+    "milestone_evidence",
+    "milestone_transitions",
   ];
   for (const table of tables) {
     // A baseline-only run verifies CRM; integrated runs verify every new evidence table.
