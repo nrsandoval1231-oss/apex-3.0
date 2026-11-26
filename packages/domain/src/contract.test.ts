@@ -7,6 +7,7 @@ import {
   JOB_STATUSES,
   ContractRuleError,
   adjustedContractTotalMinor,
+  tryAdjustedContractTotalMinor,
   changeOrderApprovalDuties,
   assertChangeOrderTransition,
   assertContractTransition,
@@ -409,6 +410,20 @@ describe("change order foundation", () => {
       expect(() => validateChangeOrderInput({ ...valid, ...bad })).toThrow(
         ContractRuleError,
       );
+  });
+  it("reports, rather than throws, an out-of-range adjusted value", () => {
+    expect(tryAdjustedContractTotalMinor(1000, [-500])).toEqual({
+      ok: true,
+      totalMinor: 500,
+    });
+    expect(tryAdjustedContractTotalMinor(1000, [-1001])).toEqual({
+      ok: false,
+      reason: "out-of-range",
+    });
+    expect(tryAdjustedContractTotalMinor(1000, [-1000])).toEqual({
+      ok: true,
+      totalMinor: 0,
+    });
   });
   it("adjusts the contract value by approved deltas only, without float math", () => {
     expect(adjustedContractTotalMinor(143000, [])).toBe(143000);

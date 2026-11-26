@@ -474,3 +474,22 @@ export function changeOrderApprovalDuties(input: {
     };
   return { ok: true, selfApproved: input.selfApproval };
 }
+
+export type AdjustedContractTotal =
+  { ok: true; totalMinor: number } | { ok: false; reason: "out-of-range" };
+/** Never throws: an out-of-range sum is reported so a record that is already affected still renders. */
+export function tryAdjustedContractTotalMinor(
+  baseMinor: number,
+  approvedDeltasMinor: readonly number[],
+): AdjustedContractTotal {
+  try {
+    return {
+      ok: true,
+      totalMinor: adjustedContractTotalMinor(baseMinor, approvedDeltasMinor),
+    };
+  } catch (error) {
+    if (error instanceof ContractRuleError)
+      return { ok: false, reason: "out-of-range" };
+    throw error;
+  }
+}

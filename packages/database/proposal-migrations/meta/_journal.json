@@ -29,6 +29,13 @@
       "when": 1795661923674,
       "tag": "0003_contracts_and_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795703145638,
+      "tag": "0004_contract_guards_and_status",
+      "breakpoints": true
     }
   ]
 }

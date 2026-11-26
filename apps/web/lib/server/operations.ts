@@ -386,6 +386,14 @@ export async function mutate(
     if (resource === "projects" && existing) {
       if ((existing as { status: string }).status === "closed")
         throw new OperationError(409, "A closed project is read-only");
+      const { assertContractProjectEditable } = await import("./contracts");
+      await assertContractProjectEditable(
+        tx,
+        context.tenantId,
+        id!,
+        existing as { customerId: string | null; status: string },
+        data as { customerId?: string | null; status?: string },
+      );
       if (
         (data as { status?: string }).status === "complete" &&
         (existing as { status: string }).status !== "complete"

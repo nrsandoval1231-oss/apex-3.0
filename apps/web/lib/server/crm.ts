@@ -469,6 +469,17 @@ export async function mutateLead(
         )[0]
       )
         throw new OperationError(400, "Customer must belong to this workspace");
+      if (existing) {
+        const { assertContractOpportunityEditable } =
+          await import("./contracts");
+        await assertContractOpportunityEditable(
+          tx,
+          context.tenantId,
+          existing.id,
+          existing,
+          { stage: values.stage, customerId: values.customerId },
+        );
+      }
       const recordId = id ?? crypto.randomUUID(),
         version = (existing?.version ?? 0) + 1;
       // A lead created from a website inquiry is matched to later inquiries by a key
