@@ -713,6 +713,7 @@ describe.skipIf(!enabled)("construction execution on real PostgreSQL", () => {
         "milestone_transitions",
         "construction_phases",
         "construction_plans",
+        "activity",
       ]) {
         await expectPg(
           db.execute(sql.raw(`UPDATE ${table} SET tenant_id = tenant_id`)),
