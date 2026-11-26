@@ -49,6 +49,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
     const tenantId = crypto.randomUUID(),
       otherTenant = crypto.randomUUID();
     const managerId = crypto.randomUUID(),
+      adminId = crypto.randomUUID(),
+      otherAdminId = crypto.randomUUID(),
       memberId = crypto.randomUUID(),
       otherManagerId = crypto.randomUUID();
     const customerId = crypto.randomUUID(),
@@ -58,6 +60,13 @@ describe.skipIf(!process.env.DATABASE_URL)(
       otherOpportunityId = crypto.randomUUID(),
       secondOpportunityId = crypto.randomUUID();
     const manager: Context = { tenantId, userId: managerId, role: "manager" };
+    // Separation of duties: a second person (the admin) approves what the manager submitted.
+    const admin: Context = { tenantId, userId: adminId, role: "admin" };
+    const otherAdmin: Context = {
+      tenantId: otherTenant,
+      userId: otherAdminId,
+      role: "admin",
+    };
     const outsider: Context = {
       tenantId: otherTenant,
       userId: otherManagerId,
@@ -95,11 +104,23 @@ describe.skipIf(!process.env.DATABASE_URL)(
           name: "Other Manager",
           email: `${otherManagerId}@example.test`,
         },
+        {
+          id: adminId,
+          name: "Proposal Admin",
+          email: `${adminId}@example.test`,
+        },
+        {
+          id: otherAdminId,
+          name: "Other Admin",
+          email: `${otherAdminId}@example.test`,
+        },
       ]);
       await db.insert(s.memberships).values([
         { tenantId, userId: managerId, role: "manager" },
         { tenantId, userId: memberId, role: "member" },
         { tenantId: otherTenant, userId: otherManagerId, role: "manager" },
+        { tenantId, userId: adminId, role: "admin" },
+        { tenantId: otherTenant, userId: otherAdminId, role: "admin" },
       ]);
       await db.insert(s.customers).values([
         { id: customerId, tenantId, name: "Fictional proposal homeowner" },
@@ -192,7 +213,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         await tx
           .delete(s.user)
           .where(
-            sql`${s.user.id} in (${managerId},${memberId},${otherManagerId})`,
+            sql`${s.user.id} in (${managerId},${memberId},${otherManagerId},${adminId},${otherAdminId})`,
           );
         await tx
           .delete(s.tenants)
@@ -558,7 +579,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         versionId: created.versionId,
         idempotencyKey: crypto.randomUUID(),
       });
-      await proposalAction(db, manager, created.id, {
+      await proposalAction(db, admin, created.id, {
         action: "approve",
         versionId: created.versionId,
         idempotencyKey: crypto.randomUUID(),
@@ -605,7 +626,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           versionId: created.versionId,
           idempotencyKey: crypto.randomUUID(),
         });
-        await proposalAction(db, manager, created.id, {
+        await proposalAction(db, admin, created.id, {
           action: "approve",
           versionId: created.versionId,
           idempotencyKey: crypto.randomUUID(),
@@ -659,7 +680,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         versionId: created.versionId,
         idempotencyKey: crypto.randomUUID(),
       });
-      await proposalAction(db, manager, created.id, {
+      await proposalAction(db, admin, created.id, {
         action: "approve",
         versionId: created.versionId,
         idempotencyKey: crypto.randomUUID(),
@@ -864,7 +885,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         versionId: created.versionId,
         idempotencyKey: crypto.randomUUID(),
       });
-      await proposalAction(db, manager, created.id, {
+      await proposalAction(db, admin, created.id, {
         action: "approve",
         versionId: created.versionId,
         idempotencyKey: crypto.randomUUID(),
@@ -1150,7 +1171,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         versionId: first.versionId,
         idempotencyKey: crypto.randomUUID(),
       });
-      await proposalAction(db, manager, first.id, {
+      await proposalAction(db, admin, first.id, {
         action: "approve",
         versionId: first.versionId,
         idempotencyKey: crypto.randomUUID(),
@@ -1209,7 +1230,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(next.document.materials[0].name).toBe("Revised fictional finish");
       await expect(getCustomerProposal(db, token)).rejects.toThrow();
       await expect(
-        proposalAction(db, manager, first.id, {
+        proposalAction(db, admin, first.id, {
           action: "approve",
           versionId: first.versionId,
           idempotencyKey: crypto.randomUUID(),
@@ -1220,7 +1241,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         versionId: revised.versionId,
         idempotencyKey: crypto.randomUUID(),
       });
-      await proposalAction(db, manager, first.id, {
+      await proposalAction(db, admin, first.id, {
         action: "approve",
         versionId: revised.versionId,
         idempotencyKey: crypto.randomUUID(),
@@ -1247,7 +1268,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         versionId: otherProposal.versionId,
         idempotencyKey: crypto.randomUUID(),
       });
-      await proposalAction(db, outsider, otherProposal.id, {
+      await proposalAction(db, otherAdmin, otherProposal.id, {
         action: "approve",
         versionId: otherProposal.versionId,
         idempotencyKey: crypto.randomUUID(),
@@ -1598,7 +1619,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         versionId: created.versionId,
         idempotencyKey: crypto.randomUUID(),
       });
-      await proposalAction(db, manager, created.id, {
+      await proposalAction(db, admin, created.id, {
         action: "approve",
         versionId: created.versionId,
         idempotencyKey: crypto.randomUUID(),

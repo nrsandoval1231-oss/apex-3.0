@@ -32,6 +32,7 @@ const workspaceDestinations = [
 const moreModules: Record<string, string> = {
   "/proposal-studio": "Proposal Studio",
   "/design-studio": "Design Studio",
+  "/contracts": "Contracts",
 };
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

@@ -1,4 +1,5 @@
 "use client";
+import { ContractOrigin } from "./contract-panel";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -316,6 +317,7 @@ export function ProjectView({ id }: { id: string }) {
           ))}
         </dl>
       </section>
+      <ContractOrigin lookup={{ projectId: id }} />
       <section className="panel operations-section">
         <h2>Needs attention</h2>
         <Findings

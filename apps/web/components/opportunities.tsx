@@ -13,6 +13,7 @@ import {
 import { useOperations } from "./operations-provider";
 import { Button, EmptyState, PageHeader, StatusBadge } from "./ui";
 import { GenerateProposalAction } from "./proposal-launchpad";
+import { ContractOrigin } from "./contract-panel";
 import {
   divisionLabels as divisions,
   stages,
@@ -1028,6 +1029,7 @@ export function OpportunityDetail({ id }: { id: string }) {
           Follow-up: {dateLabel(lead.nextFollowUp)}
         </span>
       </div>
+      <ContractOrigin lookup={{ opportunityId: lead.id }} />
       <div className="crm-detail-grid">
         <section className="panel crm-section">
           <h2>Opportunity details</h2>

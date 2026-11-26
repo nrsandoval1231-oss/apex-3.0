@@ -8,6 +8,7 @@ const operationsRoots = [
   "/design-studio",
   "/proposal-studio",
   "/opportunities",
+  "/contracts",
 ];
 
 /** Recognize workspace namespaces at segment boundaries, including their workspace 404s. */
