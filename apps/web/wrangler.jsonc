@@ -5,22 +5,22 @@
   "compatibility_date": "2026-11-07",
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
-  // Replace this placeholder with a provisioned Hyperdrive ID before any deployment.
+  // Staging Hyperdrive config (apex-3-0-staging-db). Production needs its own config and ID.
   // The local connection is a disposable development PostgreSQL database only.
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "00000000000000000000000000000000",
+      "id": "312c229facef44ffb5644e77ac44b46a",
       "localConnectionString": "postgres://apex:apex_local_only@127.0.0.1:5432/apex_dev",
     },
   ],
-  // Private proposal artifact (PDF/HTML) storage. Replace this placeholder with a provisioned,
-  // private, non-public R2 bucket name before any deployment; the application fails closed
+  // Private proposal artifact (PDF/HTML) storage: the private staging bucket. Production needs its own
+  // private, non-public bucket; the application fails closed
   // (503) without an ARTIFACTS binding. Local `wrangler dev`/preview use a simulated bucket.
   "r2_buckets": [
     {
       "binding": "ARTIFACTS",
-      "bucket_name": "apex-artifacts-placeholder",
+      "bucket_name": "apex-3-0-staging-artifacts",
     },
   ],
 }
