@@ -899,6 +899,20 @@ export function validateJob(value: unknown): string[] {
     ]) {
       if (!isNum(exc[k])) e.push(`excavation.${k} must be a number.`);
     }
+    if (isNum(exc["freeboardFt"]) && exc["freeboardFt"] < 0)
+      e.push("excavation.freeboardFt cannot be negative.");
+    if (isNum(exc["truckCapacityLcy"]) && exc["truckCapacityLcy"] <= 0)
+      e.push("excavation.truckCapacityLcy must be greater than zero.");
+    if (
+      exc["overExcavationAllowanceCf"] !== undefined &&
+      !(
+        isNum(exc["overExcavationAllowanceCf"]) &&
+        exc["overExcavationAllowanceCf"] >= 0
+      )
+    )
+      e.push(
+        "excavation.overExcavationAllowanceCf must be zero or a positive number when present.",
+      );
     const layers = exc["soilLayers"];
     if (!Array.isArray(layers) || layers.length === 0) {
       e.push("excavation.soilLayers must list at least one layer.");
@@ -926,6 +940,9 @@ export function validateJob(value: unknown): string[] {
           e.push(
             `excavation.soilLayers[${i}].swellFactor must be a number. Swell has no default — the engine does not supply a caliche figure.`,
           );
+        }
+        if (isNum(l["swellFactor"]) && l["swellFactor"] < 0) {
+          e.push(`excavation.soilLayers[${i}].swellFactor cannot be negative.`);
         }
         if (
           !isNum(l["compactionYield"]) ||
@@ -1303,6 +1320,40 @@ export function validateJob(value: unknown): string[] {
       }
     }
   }
+
+  // Names the engine uses as calculation symbols must be unique within a list,
+  // or the takeoff throws a generic error instead of a clear input message.
+  const duplicates = (
+    list: unknown,
+    key: string,
+    path: string,
+    what: string,
+  ): void => {
+    if (!Array.isArray(list)) return;
+    const seen = new Set<string>();
+    for (const item of list) {
+      const name = isRec(item) ? item[key] : undefined;
+      if (typeof name !== "string" || !name) continue;
+      if (seen.has(name))
+        e.push(
+          `${path} has two entries with the ${what} "${name}"; each must be unique.`,
+        );
+      seen.add(name);
+    }
+  };
+  const poolRec = isRec(job["pool"]) ? job["pool"] : undefined;
+  duplicates(poolRec?.["steps"], "id", "pool.steps", "id");
+  duplicates(poolRec?.["seats"], "id", "pool.seats", "id");
+  const hydRec = isRec(job["hydraulics"]) ? job["hydraulics"] : undefined;
+  duplicates(hydRec?.["runs"], "id", "hydraulics.runs", "id");
+  duplicates(
+    hydRec?.["equipmentLosses"],
+    "label",
+    "hydraulics.equipmentLosses",
+    "label",
+  );
+  const eqRec = isRec(job["equipment"]) ? job["equipment"] : undefined;
+  duplicates(eqRec?.["padItems"], "label", "equipment.padItems", "label");
 
   return e;
 }

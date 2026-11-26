@@ -51,6 +51,12 @@ export function computeFinishes(
     unit: "lf",
     inputs: [fromCalc("P_wl", geometry.waterlinePerimeter)],
     compute: ({ P_wl }) => P_wl!,
+    notes:
+      job.spa?.attachedToPool === true
+        ? [
+            `The shared spa dam-wall edge (${job.spa.widthFt} ft) is counted on both bodies and is not deducted here.`,
+          ]
+        : undefined,
   });
   const waterlineTileLf = withWaste(tileNet, f.tileWaste, "fin.tile");
 
@@ -81,6 +87,12 @@ export function computeFinishes(
     unit: "lf",
     inputs: [fromCalc("P_wl", geometry.waterlinePerimeter)],
     compute: ({ P_wl }) => P_wl!,
+    notes:
+      job.spa?.attachedToPool === true
+        ? [
+            `Coping length is the waterline perimeter, which counts the shared spa dam-wall edge on both bodies (${job.spa.widthFt} ft counted twice). It is not deducted: deduct it if the dam wall is not coped.`,
+          ]
+        : undefined,
   });
   const copingLf = withWaste(copingNet, f.copingWaste, "fin.coping");
 

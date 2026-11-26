@@ -333,6 +333,12 @@ export interface ExcavationParams {
   readonly freeboardFt: number;
   /** Haul truck capacity. LCY. PRD default 12, always rounds up. */
   readonly truckCapacityLcy: number;
+  /**
+   * Volume dug beyond the neat shell and bond-beam form lines that is placed
+   * back as compacted backfill. cf, >= 0. Absent or 0 means a neat cut: no soil
+   * is returned and all of it is hauled.
+   */
+  readonly overExcavationAllowanceCf?: number;
   readonly soilLayers: readonly SoilLayer[];
 }
 

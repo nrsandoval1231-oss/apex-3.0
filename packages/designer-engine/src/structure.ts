@@ -44,6 +44,14 @@ export interface BarRequirement {
   readonly lengthFt: number;
 }
 
+/** A cut plan for one bar size. */
+export interface BarSizeCutPlan {
+  readonly barSize: string;
+  /** Required footage of this size, before drop. lf */
+  readonly requiredLf: number;
+  readonly plan: CutPlan;
+}
+
 export interface CutPlan {
   readonly stockLengthFt: number;
   readonly stockBars: number;
@@ -302,7 +310,10 @@ export interface StructureQuantities {
   readonly barLinearFeet: Calc;
   readonly barWeight: Calc;
   readonly bondBeamBarLf: Calc;
+  /** Aggregate over every bar size. Use `cutPlans` to order. */
   readonly cutPlan: CutPlan;
+  /** One plan per bar size: shell bars and a different-size bond beam are separate. */
+  readonly cutPlans: readonly BarSizeCutPlan[];
   readonly stockBars: Calc;
   readonly tieCount: Calc;
   readonly pierVolume?: Calc;
@@ -638,17 +649,57 @@ export function computeStructure(
           ],
   });
 
-  const cutPlan = optimizeCuts(
-    [
-      ...barSchedule,
-      {
-        family: "Bond beam continuous",
-        count: detail.bondBeamBarCount,
-        lengthFt: effectiveBondBeamPerimeter,
-      },
-    ],
-    detail.stockBarLengthFt,
-  );
+  // One cut plan per bar size. A #3 shell and a #4 bond beam are different bars
+  // bought separately, so mixing them in one pack would count #4 bond-beam steel
+  // as #3 stock (and print nothing for #4). When both are the same size they
+  // share one pack, as they would on the truck.
+  const bondBeamRequirement: BarRequirement = {
+    family: "Bond beam continuous",
+    count: detail.bondBeamBarCount,
+    lengthFt: effectiveBondBeamPerimeter,
+  };
+  const reqLf = (rs: readonly BarRequirement[]) =>
+    rs.reduce((total, r) => total + r.count * r.lengthFt, 0);
+  const cutPlans: BarSizeCutPlan[] =
+    detail.barSize === detail.bondBeamBarSize
+      ? [
+          {
+            barSize: detail.barSize,
+            requiredLf: reqLf([...barSchedule, bondBeamRequirement]),
+            plan: optimizeCuts(
+              [...barSchedule, bondBeamRequirement],
+              detail.stockBarLengthFt,
+            ),
+          },
+        ]
+      : [
+          {
+            barSize: detail.barSize,
+            requiredLf: reqLf(barSchedule),
+            plan: optimizeCuts(barSchedule, detail.stockBarLengthFt),
+          },
+          {
+            barSize: detail.bondBeamBarSize,
+            requiredLf: reqLf([bondBeamRequirement]),
+            plan: optimizeCuts([bondBeamRequirement], detail.stockBarLengthFt),
+          },
+        ];
+  // Aggregate across sizes, for the single "stock bars" line and its drop note.
+  const cutPlan: CutPlan = (() => {
+    const stockBarsTotal = cutPlans.reduce((a, p) => a + p.plan.stockBars, 0);
+    const requiredLfTotal = cutPlans.reduce((a, p) => a + p.plan.requiredLf, 0);
+    const stockLfTotal = stockBarsTotal * detail.stockBarLengthFt;
+    return {
+      stockLengthFt: detail.stockBarLengthFt,
+      stockBars: stockBarsTotal,
+      requiredLf: requiredLfTotal,
+      stockLf: stockLfTotal,
+      dropLf: stockLfTotal - requiredLfTotal,
+      dropPct:
+        stockLfTotal > 0 ? (stockLfTotal - requiredLfTotal) / stockLfTotal : 0,
+      splices: cutPlans.reduce((a, p) => a + p.plan.splices, 0),
+    };
+  })();
 
   const stockBars = calc({
     id: "str.bar.stock",
@@ -663,7 +714,11 @@ export function computeStructure(
     ],
     compute: () => cutPlan.stockBars,
     notes: [
-      `Drop ${cutPlan.dropLf.toFixed(1)} lf, ${(cutPlan.dropPct * 100).toFixed(1)}% of stock ordered.`,
+      ...cutPlans.map(
+        (p) =>
+          `${p.barSize}: ${p.plan.stockBars} stock bars, drop ${p.plan.dropLf.toFixed(1)} lf, ${(p.plan.dropPct * 100).toFixed(1)}% of stock ordered.`,
+      ),
+      `All sizes: drop ${cutPlan.dropLf.toFixed(1)} lf, ${(cutPlan.dropPct * 100).toFixed(1)}% of stock ordered.`,
       cutPlan.splices > 0
         ? `${cutPlan.splices} bars run longer than a ${detail.stockBarLengthFt} ft stock length and carry a splice.`
         : "No bar exceeds a stock length; no splices.",
@@ -730,9 +785,9 @@ export function computeStructure(
       label: "Pier concrete",
       formula: "V = SUM( pi/4 x D^2 x h x n )",
       unit: "cf",
-      inputs: detail.piers.map((pier) =>
+      inputs: detail.piers.map((pier, index) =>
         inp(
-          pier.label.replace(/\s+/g, "_"),
+          `pier_${index + 1}`,
           `${pier.label}: ${pier.count} @ ${pier.diameterIn} in x ${pier.depthFt} ft`,
           (Math.PI / 4) *
             inToFt(pier.diameterIn) ** 2 *
@@ -771,6 +826,17 @@ export function computeStructure(
       `A ${detail.shellThicknessIn} in shell with centred steel sits right at the 3 in minimum cover between steel and earth. It is a common build, but there is no margin in it — worth a look if the subsurface on a lot is worse than the detail assumes.`,
     );
   }
+  const hasSteps = job.pool.steps.length + job.pool.seats.length > 0;
+  if (hasSteps) {
+    notes.push(
+      "Assumption: step, bench and ledge solids are formed within the shell and bond-beam gunite counted here. No separate gunite is added for them and the excavation is not reduced for them. Where a stair or bench is built up from the floor, its concrete is additional; confirm the build.",
+    );
+  }
+  if (job.spa?.insetIntoPool === true) {
+    notes.push(
+      "Limitation: for an inset spa only the dam wall is taken off. The spa's interior walls and raised floor are not modelled, so gunite, steel and ties for them are not in these quantities.",
+    );
+  }
   notes.push(
     "Nothing in this section is designed by the tool. Every dimension traces to the standard detail named on each line.",
   );
@@ -793,6 +859,7 @@ export function computeStructure(
       barWeight,
       bondBeamBarLf,
       cutPlan,
+      cutPlans,
       stockBars,
       tieCount,
       ...(pierVolume ? { pierVolume } : {}),

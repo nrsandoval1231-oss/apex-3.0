@@ -147,3 +147,58 @@ describe("water features", () => {
     ).toBe(false);
   });
 });
+
+describe("rebar is ordered per bar size", () => {
+  const shell = bom.groups.find((g) => g.title === "Shell")!.lines;
+  const find = (re: RegExp) => shell.find((l) => re.test(l.item));
+
+  it("prints a footage line and a stock-bar line for #3 and for #4", () => {
+    expect(find(/^#3 rebar$/)?.quantity).toBe(2538);
+    expect(find(/^#4 rebar$/)?.quantity).toBe(432);
+    expect(find(/^#3 stock bars/)).toBeDefined();
+    expect(find(/^#4 stock bars/)).toBeDefined();
+  });
+
+  it("#4 bond beam: 4 continuous bars x 108 ft pack to exactly 22 twenty-foot bars", () => {
+    // Bond-beam perimeter = pool 2 x (30 + 15) = 90 ft + three exterior spa
+    // edges (6 + 6 + 6) = 108 ft; 4 bars x 108 = 432 ft required.
+    // Each 108 ft bar = 5 whole 20 ft bars (100 ft) + an 8 ft remainder, so
+    // 4 x 5 = 20 whole bars. The four 8 ft remainders pack two to a bar
+    // (8 + 8 = 16 <= 20, a third would make 24): 2 bars. 20 + 2 = 22 bars.
+    // Stock = 22 x 20 = 440 ft; drop = 440 - 432 = 8 ft = 1.818 %.
+    expect(find(/^#4 stock bars/)?.quantity).toBe(22);
+    expect(find(/^#4 stock bars/)?.basis).toBe("cut plan, 1.8% drop");
+  });
+
+  it("#3 shell steel: 2,538 ft packs to 137 bars, 7.4 % drop (not 0.1 %)", () => {
+    // Required 2537.99 ft. 137 bars x 20 ft = 2740 ft; drop = 202.01 ft;
+    // 202.01 / 2740 = 7.37 %. The lower bound ceil(2537.99 / 20) = 127 bars,
+    // and every bar longer than 20 ft carries a splice (26 on this schedule).
+    expect(find(/^#3 stock bars/)?.quantity).toBe(137);
+    expect(find(/^#3 stock bars/)?.basis).toBe("cut plan, 7.4% drop");
+  });
+
+  it("the old mixed count is the sum of the per-size counts: 137 + 22 = 159", () => {
+    const total = shell
+      .filter((l) => /stock bars/.test(l.item))
+      .reduce((sum, l) => sum + l.quantity, 0);
+    expect(total).toBe(159);
+  });
+
+  it("when shell and bond beam are the same size they share one plan and one line pair", () => {
+    const same = {
+      ...APEX_STANDARD_DETAIL,
+      id: "TEST-SAME-SIZE",
+      bondBeamBarSize: APEX_STANDARD_DETAIL.barSize,
+    };
+    const sameBom = buildBom(
+      STANDARD_MODEL,
+      runTakeoff(STANDARD_MODEL, [same]),
+    );
+    const lines = sameBom.groups.find((g) => g.title === "Shell")!.lines;
+    expect(lines.filter((l) => /rebar$/.test(l.item))).toHaveLength(1);
+    expect(lines.filter((l) => /stock bars/.test(l.item))).toHaveLength(1);
+    // Footage is shell 2537.99 + bond beam 432 = 2970 ft.
+    expect(lines.find((l) => /rebar$/.test(l.item))?.quantity).toBe(2970);
+  });
+});

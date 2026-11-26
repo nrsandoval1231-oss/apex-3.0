@@ -112,12 +112,17 @@ describe("water volume", () => {
 
 describe("wetted surface area", () => {
   // floor 15 x 30.2215 = 453.32; two side walls 2 x 137.5 = 275; end walls
-  // 15 x 3.5 + 15 x 6 = 142.5; exposed side faces 2 x 7.6667 + 2 x 4.0 = 23.3333.
-  it("pool = 894.16 sf", () => close(g.poolWettedArea.value, 894.156, 0.01));
+  // 15 x 3.5 + 15 x 6 = 142.5; exposed side faces 2 x 7.6667 (step, floor 3.5 ft) plus
+  // the bench: its floor is DERIVED from the profile under its footprint (x 18.6 to
+  // 26.6: 5.4 ft of slope averaging 5.5179 ft + 2.6 ft at 6 ft = 5.6746 ft average),
+  // not the entered 4.5 ft, so each face is 1.3333 x (5.6746 - 1.5) = 5.5661 sf and
+  // the pair is 11.1321 sf. Faces = 15.3333 + 11.1321 = 26.4654.
+  // Total = 453.3227 + 275 + 142.5 + 26.4654 = 897.288 (the entered 4.5 ft gave 894.156).
+  it("pool = 897.29 sf", () => close(g.poolWettedArea.value, 897.288, 0.01));
   it("spa = 36 + 2 x 3.5 x 12 = 120 sf", () =>
     close(g.spaWettedArea!.value, 120));
-  it("total = 1014.16 sf", () =>
-    close(g.totalWettedArea.value, 1014.156, 0.01));
+  it("total = 897.29 + 120 = 1017.29 sf", () =>
+    close(g.totalWettedArea.value, 1017.288, 0.01));
 
   it("a full-width step adds no wetted area — its faces trade against the wall it covers", () => {
     const fullWidth: Job = {
@@ -282,5 +287,74 @@ describe("a spa set into the pool footprint", () => {
 
   it("an attached spa deducts nothing", () => {
     expect(computeGeometry(STANDARD_MODEL).spaInsetDeduction).toBeUndefined();
+  });
+});
+
+describe("inset spa water deduction follows where the spa sits", () => {
+  // Standard pool: 10 ft flat at 3.5 ft, a 14 ft slope from 3.5 to 6 ft
+  // (0.17857 ft of depth per ft of run), then 6 ft flat at 6 ft. Spa 6 x 6 ft.
+  const at = (xFt: number): Job => ({
+    ...STANDARD_MODEL,
+    spa: {
+      ...STANDARD_MODEL.spa!,
+      insetIntoPool: true,
+      position: { xFt, yFt: 0 },
+    },
+  });
+
+  it("shallow end (x 0 to 6): 6 x 6 x 3.5 = 126 cf", () => {
+    close(computeGeometry(at(0)).spaInsetDeduction!.value, 126);
+  });
+
+  it("deep end (x 24 to 30, floor 6 ft): 6 x 6 x 6 = 216 cf, 90 cf more than before", () => {
+    const r = computeGeometry(at(24));
+    close(r.spaInsetDeduction!.value, 216);
+    // The pool is 90 cf (673 gal) less full than the old first-wall-depth figure.
+    const old = 6 * 6 * 3.5;
+    close(216 - old, 90);
+  });
+
+  it("straddling the slope (x 15 to 21): average depth 4.9286 ft, 177.43 cf", () => {
+    // Depth at x = 3.5 + (x - 10) x 2.5 / 14: at 15 -> 4.3929, at 21 -> 5.4643.
+    // Linear, so the average is the mean of the ends = 4.9286 ft; 36 x 4.9286 = 177.43.
+    close(computeGeometry(at(15)).spaInsetDeduction!.value, 177.4286, 0.01);
+  });
+
+  it("straddling the slope and the deep flat (x 21 to 27): slope part then 6 ft flat", () => {
+    // x 21 to 24 on the slope: depths 5.4643 to 6, mean 5.7321, area 3 x 5.7321 = 17.1964.
+    // x 24 to 27 flat: 3 x 6 = 18. Mean over 6 ft = 35.1964 / 6 = 5.8661; x 36 = 211.18.
+    close(computeGeometry(at(21)).spaInsetDeduction!.value, 211.1786, 0.01);
+  });
+
+  it("total water falls by the extra deduction", () => {
+    const shallow = computeGeometry(at(0)).totalVolumeCf.value;
+    const deep = computeGeometry(at(24)).totalVolumeCf.value;
+    close(shallow - deep, 90, 0.01);
+  });
+});
+
+describe("a free-standing spa is refused until its shell is modelled", () => {
+  it("rejects a spa that is neither attached nor inset", () => {
+    const detached: Job = {
+      ...STANDARD_MODEL,
+      spa: {
+        ...STANDARD_MODEL.spa!,
+        attachedToPool: false,
+        insetIntoPool: false,
+        position: { xFt: 40, yFt: 4 },
+      },
+    };
+    expect(() => computeGeometry(detached)).toThrow(GeometryInputError);
+    expect(() => computeGeometry(detached)).toThrow(/free-standing/i);
+  });
+
+  it("still accepts attached and inset spas", () => {
+    expect(() => computeGeometry(STANDARD_MODEL)).not.toThrow();
+    expect(() =>
+      computeGeometry({
+        ...STANDARD_MODEL,
+        spa: { ...STANDARD_MODEL.spa!, insetIntoPool: true },
+      }),
+    ).not.toThrow();
   });
 });

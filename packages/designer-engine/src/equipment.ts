@@ -255,9 +255,9 @@ export function computeGasDemand(gas: GasParams): GasResult {
     label: "Total connected load on the shared run",
     formula: "Q_tot = SUM(every appliance on the run)",
     unit: "BTU/hr",
-    inputs: gas.connectedLoad.map((x) =>
+    inputs: gas.connectedLoad.map((x, index) =>
       inp(
-        x.label.replace(/\s+/g, "_"),
+        `load_${index + 1}`,
         `${x.label}${x.isNew ? " (new)" : " (existing)"}`,
         x.btuPerHour,
         "BTU/hr",
@@ -537,9 +537,9 @@ export function computePad(
     label: "Equipment pad length",
     formula: "L = SUM(w_i + 2 x c_i)",
     unit: "ft",
-    inputs: items.map((i) =>
+    inputs: items.map((i, index) =>
       inp(
-        i.label.replace(/\s+/g, "_"),
+        `item_${index + 1}`,
         `${i.label} (${i.widthFt} ft + ${i.clearanceFt} ft clearance each side)`,
         i.widthFt + 2 * i.clearanceFt,
         "ft",
@@ -556,9 +556,9 @@ export function computePad(
     label: "Equipment pad depth",
     formula: "W = MAX(d_i + 2 x c_i)",
     unit: "ft",
-    inputs: items.map((i) =>
+    inputs: items.map((i, index) =>
       inp(
-        i.label.replace(/\s+/g, "_"),
+        `item_${index + 1}`,
         `${i.label} depth plus clearance`,
         i.depthFt + 2 * i.clearanceFt,
         "ft",
@@ -615,10 +615,10 @@ export function computePad(
     padLength,
     padWidth,
     padArea,
-    items: items.map((i) => ({
+    items: items.map((i, index) => ({
       label: i.label,
       footprint: calc({
-        id: `pad.item.${i.label.replace(/\s+/g, "-").toLowerCase()}`,
+        id: `pad.item.${index + 1}.${i.label.replace(/\s+/g, "-").toLowerCase()}`,
         label: `${i.label} footprint with clearance`,
         formula: "A_i = (w + 2c) x (d + 2c)",
         unit: "sf",

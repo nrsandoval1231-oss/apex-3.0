@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  canonicalSha256,
   deriveDesignerEstimateDraft,
+  DesignerEstimateError,
+  isDeliberateDesignerError,
   proposalGeometryFromJobFile,
 } from "./designer-estimate";
 import { DESIGNER_ENGINE_VERSION } from "../../../packages/designer-engine/src/apexSubmission";
@@ -104,8 +107,10 @@ describe("Designer estimate adapter", () => {
   });
 
   it("refuses structural details outside the engine envelope instead of exporting quantities", () => {
+    // No plumbing: this test is about the structural envelope, and the catalogue
+    // pump cannot deliver the design flow of an 80 ft pool.
     const resized = resizePool(
-      { ...STANDARD_MODEL, equipment: undefined },
+      { ...STANDARD_MODEL, equipment: undefined, hydraulics: undefined },
       "deep",
       80,
     );
@@ -184,5 +189,124 @@ describe("Designer estimate adapter", () => {
         geometry.profile.reduce((sum, segment) => sum + segment.length, 0),
       ).toBe(geometry.length);
     }
+  });
+});
+
+describe("quantity model v7 evidence", () => {
+  const draft = () =>
+    deriveDesignerEstimateDraft(envelope(), { id: "rev-1", revision: 1 });
+
+  it("is stamped designer-quantity-v7", () => {
+    expect(QUANTITY_MODEL_VERSION).toBe("designer-quantity-v7");
+    expect(draft().quantityModelVersion).toBe("designer-quantity-v7");
+  });
+
+  it("the stored quantities re-hash to the stored digest, in any key order", () => {
+    const d = draft();
+    // PostgreSQL jsonb returns keys in its own order; shuffle every object's keys.
+    const reordered = JSON.parse(
+      JSON.stringify(d.quantities, (_key, value) =>
+        value && typeof value === "object" && !Array.isArray(value)
+          ? Object.fromEntries(Object.entries(value).reverse())
+          : value,
+      ),
+    );
+    expect(canonicalSha256(reordered)).toBe(d.quantityPayloadSha256);
+    expect(canonicalSha256(JSON.parse(JSON.stringify(d.calcLedger)))).toBe(
+      d.calcLedgerSha256,
+    );
+  });
+
+  it("the digest covers the basis tag, so changing a basis changes the hash", () => {
+    const d = draft();
+    const altered = d.quantities.map((q, i) =>
+      i === 0 ? { ...q, basis: "construction-assumption" } : q,
+    );
+    expect(canonicalSha256(altered)).not.toBe(d.quantityPayloadSha256);
+  });
+
+  it("tags developed plumbing run length as a construction assumption", () => {
+    const withPlumbing = deriveDesignerEstimateDraft(
+      envelope({
+        ...STANDARD_MODEL,
+        equipment: STANDARD_MODEL.equipment
+          ? { ...STANDARD_MODEL.equipment, gas: undefined }
+          : undefined,
+      }),
+      { id: "rev-1", revision: 1 },
+    );
+    const run = withPlumbing.quantities.find(
+      (q) => q.code === "plumbing.developed-run-length",
+    );
+    expect(run?.basis).toBe("construction-assumption");
+    expect(
+      withPlumbing.assumptions.some(
+        (a) =>
+          a.code === "plumbing.developed-run-length" &&
+          /layout lengths/.test(a.description),
+      ),
+    ).toBe(true);
+  });
+
+  it("only deliberate engine and derivation errors are safe to show", () => {
+    expect(isDeliberateDesignerError(new DesignerEstimateError("x"))).toBe(
+      true,
+    );
+    expect(isDeliberateDesignerError(new GeometryInputError("x"))).toBe(true);
+    expect(isDeliberateDesignerError(new TypeError("internal bug"))).toBe(
+      false,
+    );
+    expect(isDeliberateDesignerError(new RangeError("internal bug"))).toBe(
+      false,
+    );
+  });
+});
+
+describe("estimate assumptions carry the limitations of the takeoff", () => {
+  const draft = (model: Job) =>
+    deriveDesignerEstimateDraft(envelope(model), { id: "r", revision: 1 });
+  const codes = (model: Job) => draft(model).assumptions.map((a) => a.code);
+
+  it("an inset spa says its interior walls and raised floor are not in gunite or steel", () => {
+    const inset = {
+      ...STANDARD_MODEL,
+      equipment: undefined,
+      spa: { ...STANDARD_MODEL.spa!, insetIntoPool: true },
+    };
+    const found = draft(inset).assumptions.find(
+      (a) => a.code === "shell.inset-spa-limitation",
+    );
+    expect(found?.description).toMatch(/interior walls and raised floor/);
+    expect(found?.description).toMatch(/NOT in these quantities/);
+    expect(codes({ ...STANDARD_MODEL, equipment: undefined })).not.toContain(
+      "shell.inset-spa-limitation",
+    );
+  });
+
+  it("steps and benches are stated as formed within the shell", () => {
+    expect(codes({ ...STANDARD_MODEL, equipment: undefined })).toContain(
+      "shell.step-bench-solids",
+    );
+  });
+
+  it("a job with plumbing but no pump curve says turnover was not checked against a pump", () => {
+    const base = { ...STANDARD_MODEL, equipment: undefined };
+    const noCurve = {
+      ...base,
+      hydraulics: {
+        ...base.hydraulics!,
+        pumpModel: undefined,
+        pumpCurve: undefined,
+      },
+    };
+    const found = draft(noCurve).assumptions.find(
+      (a) => a.code === "hydraulics.no-pump-curve",
+    );
+    expect(found?.description).toMatch(/No pump curve is entered/);
+    expect(found?.description).toMatch(
+      /turnover has not been checked against any pump/,
+    );
+    // With a catalogue pump the operating point exists, so the statement is absent.
+    expect(codes(base)).not.toContain("hydraulics.no-pump-curve");
   });
 });

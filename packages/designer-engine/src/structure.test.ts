@@ -597,7 +597,7 @@ describe("station-authoritative structure and safety (quantity v6)", () => {
       ),
     ).toMatchObject({ value: 72 });
     const payload = exportDesignerQuantityPayload(runTakeoff(sports));
-    expect(payload.quantityModelVersion).toBe("designer-quantity-v6");
+    expect(payload.quantityModelVersion).toBe("designer-quantity-v7");
     expect(
       payload.quantities.find(
         (quantity) => quantity.code === "shell.gunite-ordered-volume",

@@ -22,13 +22,21 @@ export const currentGeometryEnvelopeSchema = z
     quantityModelVersion: z.literal(QUANTITY_MODEL_VERSION),
   })
   .strict();
-/** Persisted v5 envelopes are read-only compatibility data after the v6 bump. */
+/**
+ * Persisted v5 and v6 envelopes are read-only compatibility data after the v7
+ * bump: they stay loadable and visible, but a new estimate or proposal source
+ * cannot be created from them. Saved rows are never rewritten.
+ */
+const historicalQuantityModelVersions = [
+  "designer-quantity-v5",
+  "designer-quantity-v6",
+] as const;
 export const savedGeometryEnvelopeSchema = z.union([
   currentGeometryEnvelopeSchema,
   z
     .object({
       ...geometryEnvelopeShape,
-      quantityModelVersion: z.literal("designer-quantity-v5"),
+      quantityModelVersion: z.enum(historicalQuantityModelVersions),
     })
     .strict(),
 ]);

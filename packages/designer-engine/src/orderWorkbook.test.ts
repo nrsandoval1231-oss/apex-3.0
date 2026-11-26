@@ -83,7 +83,7 @@ describe("ordering takeoff workbook", () => {
     expect(values).toContain("'+Sports / Pool");
     expect(values).toContain("'@123 Main");
     expect(values).toContain("'-LEAD-7");
-    expect(values).toContain("designer-quantity-v6");
+    expect(values).toContain("designer-quantity-v7");
     expect(values).toContain("4");
     expect(values).toContain("DRAFT — UNAPPROVED");
     expect(values).toContain(

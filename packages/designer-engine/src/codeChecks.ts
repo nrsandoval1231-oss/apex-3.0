@@ -35,7 +35,17 @@ export interface CodeCheck {
   readonly subject?: string;
 }
 
-const LUBBOCK = (s: string) => `${s} (Lubbock amendment, ${AMENDMENT_ARTICLE})`;
+/**
+ * The amendment figures below (12 in tread, 20 in width, 10 in riser, 20 in seat
+ * depth, 1:1 foundation setback and so on) are carried from the builder's
+ * recorded rules. They have not been checked against the ordinance text, and
+ * every place they are surfaced says so.
+ */
+export const AMENDMENT_VALUES_NOTE =
+  "Amendment values not verified against the ordinance text";
+
+const LUBBOCK = (s: string) =>
+  `${s} (Lubbock amendment, ${AMENDMENT_ARTICLE}; ${AMENDMENT_VALUES_NOTE.toLowerCase()})`;
 
 // --- 307.2.2.2 foundation setback ------------------------------------------
 

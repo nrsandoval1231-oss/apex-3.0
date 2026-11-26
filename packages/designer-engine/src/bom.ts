@@ -81,7 +81,39 @@ export function buildBom(job: Job, takeoff: TakeoffResult): Bom {
   const structure = takeoff.structure;
   if (structure.outcome === "quantities") {
     const q = structure.quantities;
-    const bar = q.detail.barSize;
+    // One footage line and one stock-bar line per bar size: a #3 shell and a #4
+    // bond beam are bought separately and packed into stock separately.
+    const footageBySize = new Map<string, number>();
+    footageBySize.set(
+      q.detail.barSize,
+      (footageBySize.get(q.detail.barSize) ?? 0) + q.barLinearFeet.value,
+    );
+    footageBySize.set(
+      q.detail.bondBeamBarSize,
+      (footageBySize.get(q.detail.bondBeamBarSize) ?? 0) +
+        q.bondBeamBarLf.value,
+    );
+    const rebarLines: BomLine[] = q.cutPlans.flatMap((sizePlan) => [
+      {
+        item: `${sizePlan.barSize} rebar`,
+        quantity: round(footageBySize.get(sizePlan.barSize) ?? 0),
+        unit: "ft",
+        basis:
+          sizePlan.barSize === q.detail.barSize &&
+          sizePlan.barSize !== q.detail.bondBeamBarSize
+            ? `${q.detail.barSpacingIn}" o.c. each way, laps included`
+            : sizePlan.barSize === q.detail.bondBeamBarSize &&
+                sizePlan.barSize !== q.detail.barSize
+              ? `bond beam, ${q.detail.bondBeamBarCount} continuous bars`
+              : `${q.detail.barSpacingIn}" o.c. each way plus ${q.detail.bondBeamBarCount} continuous bond-beam bars, laps included`,
+      },
+      {
+        item: `${sizePlan.barSize} stock bars at ${sizePlan.plan.stockLengthFt} ft`,
+        quantity: sizePlan.plan.stockBars,
+        unit: "bars",
+        basis: `cut plan, ${round(sizePlan.plan.dropPct * 100, 1)}% drop`,
+      },
+    ]);
     groups.push({
       title: "Shell",
       lines: [
@@ -92,18 +124,7 @@ export function buildBom(job: Job, takeoff: TakeoffResult): Bom {
           basis: "shell, cove, bond beam plus rebound",
           includesWaste: true,
         },
-        {
-          item: `${bar} rebar`,
-          quantity: round(q.barLinearFeet.value),
-          unit: "ft",
-          basis: `${q.detail.barSpacingIn}" o.c. each way, laps included`,
-        },
-        {
-          item: `${bar} stock bars at ${q.cutPlan.stockLengthFt} ft`,
-          quantity: q.cutPlan.stockBars,
-          unit: "bars",
-          basis: `cut plan, ${round(q.cutPlan.dropPct, 1)}% drop`,
-        },
+        ...rebarLines,
         {
           item: "Rebar ties",
           quantity: round(q.tieCount.value),

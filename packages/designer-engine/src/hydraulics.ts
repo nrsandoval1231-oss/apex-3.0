@@ -50,6 +50,8 @@ export const BLOCKED_BRANCH_FPS = 6;
 export const MAX_TURNOVER_MINUTES = 360; // 6 h — federal provisions prohibit faster
 export const MIN_TURNOVER_MINUTES = 720; // 12 h
 export const MIN_FLOW_GPM = 36;
+/** Matches the operating-point solver's convergence tolerance (see the iteration loop). */
+const DESIGN_FLOW_SHORTFALL_TOLERANCE_GPM = 0.25;
 
 /**
  * 'flag' is the 6 fps design flag the PRD sets. 'guidance' is stricter advice
@@ -77,6 +79,21 @@ export interface FlowResult {
   readonly achievedTurnover: Calc;
   readonly checks: readonly VelocityCheck[];
   readonly notes: readonly string[];
+}
+
+function smallPoolReviewNote(
+  volumeGal: number,
+  designFlowGpm: number,
+  maxFlowGpm: number,
+  achievedTurnoverH: number,
+): string {
+  return (
+    `Engineering review required: the ${MIN_FLOW_GPM} gpm minimum design flow (${designFlowGpm.toFixed(1)} gpm) ` +
+    `exceeds the 6 h maximum turnover flow of ${maxFlowGpm.toFixed(1)} gpm for this ${volumeGal.toFixed(0)} gal pool ` +
+    `(it would turn over in ${achievedTurnoverH.toFixed(2)} h). No pump setting can satisfy both. ` +
+    "Whether the 36 gpm figure is a floor or an allowed ceiling could not be confirmed against the published " +
+    "standard text (rule source unverified), so the tool does not resolve it."
+  );
 }
 
 export function computeDesignFlow(
@@ -154,16 +171,24 @@ export function computeDesignFlow(
   const checks: VelocityCheck[] = [];
 
   if (designFlow.value > maxFlow.value + 1e-9) {
+    // Whether 36 gpm is a floor that overrides the 6 h rate, or an allowed ceiling
+    // ("6 h or 36 gpm, whichever is greater") is a question about the published
+    // standard text. Secondary summaries say the latter, but the clause itself
+    // was not read and cited here, so the tool does not pick a side: the design
+    // is flagged here, and any pump that delivers more than the 6 h maximum
+    // fails the operating check with the same message (no export).
     checks.push({
-      standard: "Federal energy provisions / PHTA-5 2024",
+      standard:
+        "Federal energy provisions / PHTA-5 2024 (rule source unverified)",
       limitFps: maxFlow.value,
       actualFps: designFlow.value,
       status: "flag",
-      note:
-        `The 36 gpm floor (${designFlow.value.toFixed(1)} gpm) turns this pool over in ` +
-        `${achievedTurnover.value.toFixed(2)} h, faster than the 6 h maximum (${maxFlow.value.toFixed(1)} gpm). ` +
-        "Two rules conflict on a pool this small: the absolute minimum filtration rate and the " +
-        "maximum turnover rate. The tool reports both and resolves neither — that is a design call.",
+      note: smallPoolReviewNote(
+        volumeGal,
+        designFlow.value,
+        maxFlow.value,
+        achievedTurnover.value,
+      ),
     });
   }
 
@@ -804,9 +829,9 @@ export function computeHydraulics(
     formula: "h_e = SUM( h_i x (Q / Q_i)^2 )",
     unit: "ft",
     inputs: [
-      ...params.equipmentLosses.map((e) =>
+      ...params.equipmentLosses.map((e, index) =>
         inp(
-          e.label.replace(/\s+/g, "_"),
+          `loss_${index + 1}`,
           `${e.label} (${e.headFt} ft at ${e.atGpm} gpm) — ${e.source}`,
           e.headFt,
           "ft",
@@ -906,13 +931,85 @@ export function computeHydraulics(
     });
   }
 
+  // A VS pump runs at any speed, so landing between two published curves is a
+  // setting, not a problem — but the tool has to say which setting. Only when the
+  // design flow itself fits under the 6 h maximum: for a pool where the 36 gpm
+  // minimum exceeds that maximum, no setting satisfies both and the flow check
+  // above already fails closed.
+  const speedNotes: string[] = [];
+  let recommendedRpm: number | null = null;
+  if (
+    selectedSpeed?.operatingPoint &&
+    selectedSpeed.operatingPoint.gpm > flow.maxFlow.value &&
+    flow.designFlow.value <= flow.maxFlow.value + 1e-9
+  ) {
+    const below = [...speedOptions]
+      .filter((o) => o.operatingPoint && o.rpm < selectedSpeed!.rpm)
+      .sort((a, b) => b.rpm - a.rpm)[0];
+    if (below?.operatingPoint) {
+      const qLo = below.operatingPoint.gpm;
+      const qHi = selectedSpeed.operatingPoint.gpm;
+      const target = Math.min(
+        flow.maxFlow.value,
+        Math.max(flow.designFlow.value, qLo),
+      );
+      // Interpolate only between two speeds that bracket the target flow. If the
+      // next speed down already delivers more than the target, there is no
+      // published sample to interpolate from and no setting is recommended.
+      if (qLo <= target + 1e-9 && qHi > qLo) {
+        const t = (target - qLo) / (qHi - qLo);
+        recommendedRpm = Math.round(
+          below.rpm + (selectedSpeed.rpm - below.rpm) * t,
+        );
+        speedNotes.push(
+          `At ${selectedSpeed.rpm} rpm this pump delivers ${qHi.toFixed(1)} gpm, over the ${flow.maxFlow.value.toFixed(1)} gpm that a 6 h turnover allows. ` +
+            `At ${below.rpm} rpm it delivers ${qLo.toFixed(1)} gpm. A variable-speed pump runs at any speed, so set it near ` +
+            `${recommendedRpm} rpm to land inside the turnover band. That figure is interpolated between two published curves, ` +
+            "not read off one — set it, then verify the actual flow with a meter.",
+        );
+      }
+    }
+  }
+
   // The design flow is what the system was sized for; the operating point is
   // what the pump actually delivers. They are not the same number, and the
   // turnover bounds apply to the one that is real.
   const operatingChecks: VelocityCheck[] = [];
   if (operatingPoint) {
     const operatingTurnoverH = volumeGal / (systemFlowGpm * 60);
-    if (systemFlowGpm > flow.maxFlow.value + 1e-9) {
+    if (
+      systemFlowGpm > flow.maxFlow.value + 1e-9 &&
+      flow.designFlow.value > flow.maxFlow.value + 1e-9
+    ) {
+      // Small pool: the pump delivers more than the 6 h maximum and no setting
+      // can reach the 36 gpm minimum without doing so. Fail closed, with the same
+      // single message the design-flow flag carries.
+      operatingChecks.push({
+        standard:
+          "Federal energy provisions / 6 h maximum turnover (rule source unverified)",
+        limitFps: flow.maxFlow.value,
+        actualFps: systemFlowGpm,
+        status: "fail",
+        note: `${smallPoolReviewNote(volumeGal, flow.designFlow.value, flow.maxFlow.value, flow.achievedTurnover.value)} The pump delivers ${systemFlowGpm.toFixed(1)} gpm against this system.`,
+      });
+    } else if (
+      systemFlowGpm > flow.maxFlow.value + 1e-9 &&
+      recommendedRpm !== null
+    ) {
+      // A settable speed that lands in the turnover band is a required setting,
+      // not a failure.
+      operatingChecks.push({
+        standard: "Turnover at the required variable-speed setting",
+        limitFps: flow.maxFlow.value,
+        actualFps: systemFlowGpm,
+        status: "pass",
+        note:
+          `The lowest published speed that makes the design flow delivers ${systemFlowGpm.toFixed(1)} gpm, ` +
+          `over the 6 h maximum (${flow.maxFlow.value.toFixed(1)} gpm). A variable-speed pump is set, not replaced: ` +
+          `run it near ${recommendedRpm} rpm (interpolated between published curves; verify with a flow meter) ` +
+          "to land between the design flow and the 6 h maximum.",
+      });
+    } else if (systemFlowGpm > flow.maxFlow.value + 1e-9) {
       operatingChecks.push({
         standard: "Federal energy provisions / 6 h maximum turnover",
         limitFps: flow.maxFlow.value,
@@ -935,6 +1032,26 @@ export function computeHydraulics(
           `The pump delivers only ${systemFlowGpm.toFixed(1)} gpm, turning the water over in ` +
           `${operatingTurnoverH.toFixed(2)} h — slower than the 12 h minimum.`,
       });
+    } else if (
+      systemFlowGpm <
+      flow.designFlow.value - DESIGN_FLOW_SHORTFALL_TOLERANCE_GPM
+    ) {
+      // The design flow is the flow the system is sized for and the one a
+      // variable-speed pump is selected to meet, so it is a minimum here too:
+      // a pump that settles below it does not deliver the flow the pipe and the
+      // turnover were designed on. The tolerance is the operating-point solver's
+      // own convergence tolerance, not a new rule.
+      operatingChecks.push({
+        standard: "Delivered flow against the design flow",
+        limitFps: flow.designFlow.value,
+        actualFps: systemFlowGpm,
+        status: "fail",
+        note:
+          `The pump delivers ${systemFlowGpm.toFixed(1)} gpm against this plumbing, below the ` +
+          `${flow.designFlow.value.toFixed(1)} gpm design flow the system is sized for ` +
+          `(${operatingTurnoverH.toFixed(2)} h turnover). Choose a larger pump or a speed that delivers the design flow, ` +
+          "or reduce the plumbing restriction.",
+      });
     } else {
       operatingChecks.push({
         standard: "Turnover at the operating point",
@@ -943,37 +1060,6 @@ export function computeHydraulics(
         status: "pass",
         note: `${systemFlowGpm.toFixed(1)} gpm turns the water over in ${operatingTurnoverH.toFixed(2)} h, inside the 6 h to 12 h band.`,
       });
-    }
-  }
-
-  // A VS pump runs at any speed, so landing between two published curves is a
-  // setting, not a problem — but the tool has to say which setting.
-  const speedNotes: string[] = [];
-  let recommendedRpm: number | null = null;
-  if (
-    selectedSpeed?.operatingPoint &&
-    selectedSpeed.operatingPoint.gpm > flow.maxFlow.value
-  ) {
-    const below = [...speedOptions]
-      .filter((o) => o.operatingPoint && o.rpm < selectedSpeed!.rpm)
-      .sort((a, b) => b.rpm - a.rpm)[0];
-    if (below?.operatingPoint) {
-      const qLo = below.operatingPoint.gpm;
-      const qHi = selectedSpeed.operatingPoint.gpm;
-      const target = Math.min(
-        flow.maxFlow.value,
-        Math.max(flow.designFlow.value, qLo),
-      );
-      const t = qHi === qLo ? 0 : (target - qLo) / (qHi - qLo);
-      recommendedRpm = Math.round(
-        below.rpm + (selectedSpeed.rpm - below.rpm) * t,
-      );
-      speedNotes.push(
-        `At ${selectedSpeed.rpm} rpm this pump delivers ${qHi.toFixed(1)} gpm, over the ${flow.maxFlow.value.toFixed(1)} gpm that a 6 h turnover allows. ` +
-          `At ${below.rpm} rpm it delivers ${qLo.toFixed(1)} gpm. A variable-speed pump runs at any speed, so set it near ` +
-          `${recommendedRpm} rpm to land inside the turnover band. That figure is interpolated between two published curves, ` +
-          "not read off one — set it, then verify the actual flow with a meter.",
-      );
     }
   }
 

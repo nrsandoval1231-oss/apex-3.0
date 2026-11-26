@@ -255,7 +255,10 @@ describe("design flow is the root input", () => {
     const small = computeDesignFlow(6000, 8); // 6 h max = 16.7 gpm, floor 36
     const conflict = small.checks.find((c) => c.standard.includes("Federal"));
     expect(conflict?.status).toBe("flag");
-    expect(conflict?.note).toMatch(/resolves neither/i);
+    // 6000 / 360 = 16.67 gpm is the 6 h maximum; the 36 gpm minimum exceeds it.
+    expect(conflict?.note).toMatch(/engineering review required/i);
+    expect(conflict?.note).toMatch(/16\.7 gpm/);
+    expect(conflict?.note).toMatch(/rule source unverified/i);
   });
 
   it("does not flag a pool where the floor and the 6 h maximum agree", () => {

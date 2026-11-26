@@ -117,8 +117,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
     });
 
     it("persists exact unapproved provenance idempotently and leaves earlier evidence stale but unchanged after edits", async () => {
+      // No plumbing: this case is about the structural envelope; the catalogue
+      // pump cannot deliver the design flow of an 80 ft pool.
       const resized = resizePool(
-        { ...STANDARD_MODEL, equipment: undefined },
+        { ...STANDARD_MODEL, equipment: undefined, hydraulics: undefined },
         "deep",
         80,
       );
@@ -438,6 +440,40 @@ describe.skipIf(!process.env.DATABASE_URL)(
         quantityModelVersion: "designer-quantity-v5",
         sourceEnvelope: historicalEnvelope,
         quantities: [{ code: "historical.quantity", unit: "ft", value: 1 }],
+      });
+    });
+    it("a refused estimate returns the specific blocking reason, not only that one exists", async () => {
+      const small = resizePool(
+        resizePool({ ...STANDARD_MODEL, equipment: undefined }, "deep", 24),
+        "bottom",
+        12,
+      );
+      const design = await createDesign(db, manager, {
+        opportunityId,
+        title: "Small pool",
+        description: "Under the 6 hour turnover rate for 36 gpm",
+        sourceReference: "Owner supplied geometry",
+        geometryEnvelope: {
+          schemaVersion: 1 as const,
+          engineVersion: DESIGNER_ENGINE_VERSION,
+          quantityModelVersion: QUANTITY_MODEL_VERSION,
+          jobFile: serializeJob({
+            ...small,
+            deck: {
+              ...small.deck!,
+              outline: deckOutlineFromBorder(24, 12, 4),
+            },
+          }),
+        },
+      });
+      await expect(
+        createDesignerEstimate(db, manager, {
+          designRevisionId: design.id,
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      ).rejects.toMatchObject({
+        status: 422,
+        message: expect.stringContaining("Engineering review required"),
       });
     });
     it("refuses state-changing requests from another origin or without a configured origin", async () => {

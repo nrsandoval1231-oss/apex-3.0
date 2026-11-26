@@ -2,7 +2,7 @@
  * Finishes, yard & drainage, and cover.
  *
  * Hand checks for the standard model: waterline perimeter 114 ft (90 pool + 24
- * spa), wetted area 1,014.16 sf, one bench with an 8 ft leading edge.
+ * spa), wetted area 1,017.29 sf, one bench with an 8 ft leading edge.
  */
 
 import { describe, expect, it } from "vitest";
@@ -46,9 +46,9 @@ describe("finishes", () => {
     );
   });
 
-  it("plaster net is the wetted area: 1,014.16 sf, 5% waste", () => {
-    close(fin.plasterSf.net.value, 1014.156, 0.01);
-    close(fin.plasterSf.ordered.value, 1014.156 * 1.05, 0.01);
+  it("plaster net is the wetted area: 1,017.29 sf, 5% waste", () => {
+    close(fin.plasterSf.net.value, 1017.288, 0.01);
+    close(fin.plasterSf.ordered.value, 1017.288 * 1.05, 0.01);
   });
 
   it("counts the Lubbock leading-edge contrast stripe, which the base code has no concept of", () => {

@@ -46,6 +46,9 @@ export interface CalcSpec {
  * Build a Calc. `compute` receives the inputs keyed by symbol, so the formula
  * string and the arithmetic are written against the same symbols.
  */
+/** A calculation produced no finite number, which means an input is unusable. */
+export class CalcInputError extends Error {}
+
 export function calc(spec: CalcSpec): Calc {
   const bySymbol: Record<string, number> = {};
   for (const i of spec.inputs) {
@@ -63,7 +66,7 @@ export function calc(spec: CalcSpec): Calc {
   }
   const value = spec.compute(bySymbol);
   if (!Number.isFinite(value)) {
-    throw new Error(`calc "${spec.id}": produced a non-finite result`);
+    throw new CalcInputError(`calc "${spec.id}": produced a non-finite result`);
   }
   const out: Calc = {
     id: spec.id,

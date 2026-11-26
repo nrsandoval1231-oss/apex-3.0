@@ -81,6 +81,17 @@ describe("precontract design input", () => {
     expect(
       savedGeometryEnvelopeSchema.safeParse(historicalEnvelope).success,
     ).toBe(true);
+    // v6 was current before the v7 numbering change: still readable, never new input.
+    const v6Envelope = {
+      ...geometryEnvelope,
+      quantityModelVersion: "designer-quantity-v6",
+    };
+    expect(savedGeometryEnvelopeSchema.safeParse(v6Envelope).success).toBe(
+      true,
+    );
+    expect(
+      designInput.safeParse({ ...valid, geometryEnvelope: v6Envelope }).success,
+    ).toBe(false);
     expect(
       designInput.safeParse({ ...valid, geometryEnvelope: historicalEnvelope })
         .success,

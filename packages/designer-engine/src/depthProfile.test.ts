@@ -80,12 +80,7 @@ describe("sports pool 3-5-3 profile", () => {
 
   it("uses the same station segments for layered excavation", () => {
     const geometry = computeGeometry(job);
-    const excavation = computeExcavation(
-      job,
-      geometry.segments,
-      geometry.totalVolumeCf.value,
-      geometry.totalWettedArea.value,
-    );
+    const excavation = computeExcavation(job, geometry.segments);
     expect(excavation.totalBankCy.value).toBeGreaterThan(0);
     expect(geometry.segments).toHaveLength(5);
   });

@@ -20,6 +20,9 @@ import type {
   StationDepthProfile,
 } from "./types.ts";
 
+/** The depth profile cannot be used as entered. */
+export class ProfileInputError extends Error {}
+
 export function isStationDepthProfile(
   profile: DepthProfile,
 ): profile is StationDepthProfile {
@@ -73,7 +76,7 @@ export function profileFacts(profile: DepthProfile): {
       (station) => !Number.isFinite(station.depthFt) || station.depthFt <= 0,
     )
   ) {
-    throw new RangeError(
+    throw new ProfileInputError(
       "Profile facts require at least two stations with positive finite depths.",
     );
   }
