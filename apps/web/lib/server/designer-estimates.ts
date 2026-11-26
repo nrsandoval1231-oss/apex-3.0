@@ -7,14 +7,22 @@ import { deriveDesignerEstimateDraft } from "../designer-estimate";
 import { ApprovedTakeoffExportError } from "../../../../packages/designer-engine/src/approvedTakeoff";
 import { DeckOutlineError } from "../../../../packages/designer-engine/src/deck";
 import { GeometryInputError } from "../../../../packages/designer-engine/src/geometry";
+import { HydraulicsInputError } from "../../../../packages/designer-engine/src/hydraulics";
 import { ExcavationInputError } from "../../../../packages/designer-engine/src/excavation";
 import {
   currentGeometryEnvelopeSchema,
   savedGeometryEnvelopeSchema,
 } from "../design";
 import { QUANTITY_MODEL_VERSION } from "../../../../packages/designer-engine/src/approvedTakeoff";
-import { authorize, OperationError, type Context } from "./operations";
+import {
+  assertSameOrigin,
+  authorize,
+  OperationError,
+  type Context,
+} from "./operations";
 import { withDatabase, type Database } from "./db";
+import { readJsonBody } from "./http";
+import { reportServerError } from "./observability";
 
 export const designerEstimateCreateInput = z
   .object({
@@ -167,6 +175,7 @@ export async function createDesignerEstimate(
       if (
         error instanceof DeckOutlineError ||
         error instanceof GeometryInputError ||
+        error instanceof HydraulicsInputError ||
         error instanceof ExcavationInputError
       )
         throw new OperationError(422, error.message);
@@ -248,52 +257,23 @@ export async function listDesignerEstimates(
   );
 }
 
-async function readBody(request: Request) {
-  if (
-    !request.headers
-      .get("content-type")
-      ?.toLowerCase()
-      .startsWith("application/json")
-  )
-    throw new OperationError(415, "Use application/json");
-  if (Number(request.headers.get("content-length") ?? 0) > 32768)
-    throw new OperationError(413, "Request is too large");
-  const reader = request.body?.getReader();
-  if (!reader) throw new OperationError(400, "Invalid JSON");
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > 32768) {
-      await reader.cancel();
-      throw new OperationError(413, "Request is too large");
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  try {
-    return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
-  } catch {
-    throw new OperationError(400, "Invalid JSON");
-  }
+function readBody(request: Request) {
+  return readJsonBody(request, {
+    limit: 32768,
+    checkContentLength: true,
+    fail: (failure) =>
+      failure === "unsupported-media-type"
+        ? new OperationError(415, "Use application/json")
+        : failure === "too-large"
+          ? new OperationError(413, "Request is too large")
+          : new OperationError(400, "Invalid JSON"),
+  });
 }
 
 export function handleDesignerEstimates(request: Request) {
   return withDatabase(async () => {
     try {
-      if (
-        request.method !== "GET" &&
-        request.headers.get("origin") !==
-          new URL(process.env.BETTER_AUTH_URL ?? request.url).origin
-      )
-        throw new OperationError(403, "Request origin is not allowed");
+      if (request.method !== "GET") assertSameOrigin(request);
       const { db, context } = await authorize(request);
       if (request.method === "GET") {
         const opportunityId =
@@ -320,10 +300,7 @@ export function handleDesignerEstimates(request: Request) {
           { error: error.message },
           { status: 422, headers: { "Cache-Control": "no-store" } },
         );
-      console.error(
-        "Designer estimate unavailable",
-        error instanceof Error ? error.message : "unknown",
-      );
+      reportServerError(error, { route: "designer-estimates", status: 503 });
       return Response.json(
         { error: "Designer estimate is unavailable. Please retry." },
         { status: 503, headers: { "Cache-Control": "no-store" } },

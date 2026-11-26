@@ -12,6 +12,7 @@ import { deckOutlineFromBorder } from "../../../../packages/designer-engine/src/
 import { createDesign, appendDesignRevision } from "./design";
 import {
   createDesignerEstimate,
+  handleDesignerEstimates,
   listDesignerEstimates,
 } from "./designer-estimates";
 import { getDatabase, closeDatabase, type Database } from "./db";
@@ -438,6 +439,30 @@ describe.skipIf(!process.env.DATABASE_URL)(
         sourceEnvelope: historicalEnvelope,
         quantities: [{ code: "historical.quantity", unit: "ft", value: 1 }],
       });
+    });
+    it("refuses state-changing requests from another origin or without a configured origin", async () => {
+      const previous = process.env.BETTER_AUTH_URL;
+      const post = (origin?: string) =>
+        handleDesignerEstimates(
+          new Request("http://127.0.0.1:3100/api/designer-estimates", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              ...(origin ? { origin } : {}),
+            },
+            body: "{}",
+          }),
+        );
+      try {
+        process.env.BETTER_AUTH_URL = "http://127.0.0.1:3100";
+        expect((await post("https://attacker.example.test")).status).toBe(403);
+        expect((await post()).status).toBe(403);
+        delete process.env.BETTER_AUTH_URL;
+        expect((await post("http://127.0.0.1:3100")).status).toBe(503);
+      } finally {
+        if (previous === undefined) delete process.env.BETTER_AUTH_URL;
+        else process.env.BETTER_AUTH_URL = previous;
+      }
     });
   },
 );
