@@ -7,35 +7,13 @@ import { runTakeoff } from "../../../packages/designer-engine/src/index";
 import type { Job } from "../../../packages/designer-engine/src/types";
 import { parseJob } from "../../../packages/designer-engine/src/jobFile";
 import { segmentsFromProfile } from "../../../packages/designer-engine/src/profile";
-import { CalcInputError } from "../../../packages/designer-engine/src/calc";
-import { DeckOutlineError } from "../../../packages/designer-engine/src/deck";
-import { ExcavationInputError } from "../../../packages/designer-engine/src/excavation";
-import { GeometryInputError } from "../../../packages/designer-engine/src/geometry";
-import { HydraulicsInputError } from "../../../packages/designer-engine/src/hydraulics";
-import { ApprovedTakeoffExportError } from "../../../packages/designer-engine/src/approvedTakeoff";
-import { ProfileInputError } from "../../../packages/designer-engine/src/profile";
+import { DesignerEstimateError } from "./designer-errors";
 import type { CurrentGeometryEnvelope } from "./design";
 
-/** A saved job cannot be turned into quantities; the message is safe to show. */
-export class DesignerEstimateError extends Error {}
-
-/**
- * True only for errors the engine and this module raise deliberately about the
- * job they were given. Anything else (a bug, a failed assertion) is not, and its
- * message must not reach a caller.
- */
-export function isDeliberateDesignerError(error: unknown): error is Error {
-  return (
-    error instanceof DesignerEstimateError ||
-    error instanceof ApprovedTakeoffExportError ||
-    error instanceof DeckOutlineError ||
-    error instanceof ExcavationInputError ||
-    error instanceof GeometryInputError ||
-    error instanceof HydraulicsInputError ||
-    error instanceof ProfileInputError ||
-    error instanceof CalcInputError
-  );
-}
+export {
+  DesignerEstimateError,
+  isDeliberateDesignerError,
+} from "./designer-errors";
 
 /** A derived Designer estimate is evidence for review, never approval or pricing. */
 export interface DesignerEstimateDraft {
