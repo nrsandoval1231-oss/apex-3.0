@@ -86,7 +86,24 @@ export function buildSegments(pool: PoolBody): ProfileSegment[] {
   return segments;
 }
 
+/**
+ * A spa that is neither attached to the pool wall nor set into the pool footprint
+ * is a free-standing spa. Its own four-wall shell, cut, gunite, steel and bond
+ * beam are not modelled, so the takeoff would carry its water, plaster and tile
+ * while silently dropping its excavation and shell. Refuse it rather than export
+ * a partial set of quantities.
+ */
+export function assertSupportedSpaMode(job: Job): void {
+  const spa = job.spa;
+  if (spa && spa.attachedToPool !== true && spa.insetIntoPool !== true) {
+    throw new GeometryInputError(
+      "A free-standing (detached) spa is not supported yet: its shell, excavation and reinforcing are not modelled, so a takeoff would understate them. Attach the spa to the pool or set it into the pool footprint.",
+    );
+  }
+}
+
 export function computeGeometry(job: Job): GeometryResult {
+  assertSupportedSpaMode(job);
   const pool = job.pool;
   const segments = buildSegments(pool);
   const notes: GeometryNote[] = [];
@@ -211,14 +228,19 @@ export function computeGeometry(job: Job): GeometryResult {
             inp("W_spa", "Spa width", job.spa.widthFt, "ft"),
             inp(
               "d_local",
-              "Pool depth where the spa sits",
-              stations[0]!.depthFt,
+              "Average pool floor depth under the spa footprint",
+              averageFloorDepthUnder(
+                pool.profile,
+                job.spa.position?.xFt ?? 0,
+                (job.spa.position?.xFt ?? 0) + job.spa.lengthFt,
+              ),
               "ft",
             ),
           ],
           compute: ({ L_spa, W_spa, d_local }) => L_spa! * W_spa! * d_local!,
           notes: [
             "The spa occupies part of the pool rectangle, so that water is not there. Its own volume is added back on its own line.",
+            "The depth is the average pool floor depth along the spa's length at its plan position (the floor is integrated exactly, as for steps and benches), not the depth at the first end wall.",
           ],
         })
       : undefined;
@@ -271,10 +293,29 @@ export function computeGeometry(job: Job): GeometryResult {
   const slant = floorSlantLength(segments);
   const insetPlanArea =
     job.spa?.insetIntoPool === true ? job.spa.lengthFt * job.spa.widthFt : 0;
-  const sideFaceAdj = [...pool.steps, ...pool.seats].reduce(
-    (a, item) => a + exposedSideFaceArea(item, pool),
-    0,
-  );
+  // Floor depth under each object is derived from the depth profile (as for its
+  // displacement), not read off the entered, no-longer-used floorDepthFt.
+  const sideFaceAdj =
+    pool.steps.reduce(
+      (a, item) =>
+        a +
+        exposedSideFaceArea(
+          item,
+          pool,
+          floorUnder(stepFootprint(item, pool.lengthFt, pool.widthFt)),
+        ),
+      0,
+    ) +
+    pool.seats.reduce(
+      (a, item) =>
+        a +
+        exposedSideFaceArea(
+          item,
+          pool,
+          floorUnder(seatFootprint(item, pool.lengthFt, pool.widthFt)),
+        ),
+      0,
+    );
 
   const poolWettedArea = calc({
     id: "geom.pool.wettedArea",
@@ -494,7 +535,11 @@ function seatDisplacementCalc(
  * faces are new surface. Two faces when the item is narrower than the wall it
  * sits against, none when it spans wall to wall.
  */
-function exposedSideFaceArea(item: StepSet | Seat, pool: PoolBody): number {
+function exposedSideFaceArea(
+  item: StepSet | Seat,
+  pool: PoolBody,
+  floorDepthFt: number,
+): number {
   const isStep = "treadCount" in item;
   const width = inToFt(isStep ? item.treadWidthIn : item.surfaceWidthIn);
   const spansFullWidth = Math.abs(width - pool.widthFt) < 0.05;
@@ -504,22 +549,19 @@ function exposedSideFaceArea(item: StepSet | Seat, pool: PoolBody): number {
     const run = inToFt(item.treadRunIn);
     const topFirst = [...item.riserHeightsIn].reverse().map(inToFt);
     const totalRise = topFirst.reduce((a, r) => a + r, 0);
-    const freeboard = Math.max(0, totalRise - item.floorDepthFt);
+    const freeboard = Math.max(0, totalRise - floorDepthFt);
     let sectionArea = 0;
     let cum = 0;
     for (let i = 0; i < item.treadCount; i++) {
       cum += topFirst[i] ?? 0;
       sectionArea +=
-        run * Math.max(0, item.floorDepthFt - Math.max(0, cum - freeboard));
+        run * Math.max(0, floorDepthFt - Math.max(0, cum - freeboard));
     }
     return 2 * sectionArea;
   }
 
   const depth = inToFt(item.surfaceDepthIn);
-  const height = Math.max(
-    0,
-    item.floorDepthFt - inToFt(item.depthBelowWaterlineIn),
-  );
+  const height = Math.max(0, floorDepthFt - inToFt(item.depthBelowWaterlineIn));
   return 2 * depth * height;
 }
 

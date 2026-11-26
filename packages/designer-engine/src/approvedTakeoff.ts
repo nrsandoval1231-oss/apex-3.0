@@ -1,7 +1,7 @@
 import { calc, inp, type Calc } from "./calc.ts";
 import type { TakeoffResult } from "./index.ts";
 
-export const QUANTITY_MODEL_VERSION = "designer-quantity-v6";
+export const QUANTITY_MODEL_VERSION = "designer-quantity-v7";
 
 export type CanonicalQuantityCode =
   | "pool.water-volume"

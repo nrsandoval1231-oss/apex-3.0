@@ -15,6 +15,7 @@ import {
   CODE_EDITION,
   ORDINANCE,
   AMENDMENT_ARTICLE,
+  AMENDMENT_VALUES_NOTE,
   hasFailure,
 } from "./codeChecks.ts";
 import type { Job } from "./types.ts";
@@ -35,6 +36,8 @@ export interface TakeoffResult {
     readonly edition: string;
     readonly ordinance: string;
     readonly amendments: string;
+    /** The amendment figures are not verified against the ordinance text. */
+    readonly verification: string;
   };
   /**
    * Which families of check failed, in sheet order. Empty when nothing failed.
@@ -58,12 +61,7 @@ export function runTakeoff(
   details: readonly StandardDetail[] = STORED_DETAILS,
 ): TakeoffResult {
   const geometry = computeGeometry(job);
-  const excavation = computeExcavation(
-    job,
-    geometry.segments,
-    geometry.totalVolumeCf.value,
-    geometry.totalWettedArea.value,
-  );
+  const excavation = computeExcavation(job, geometry.segments);
   const structure = computeStructure(job, geometry.segments, details);
   const hydraulics = computeHydraulics(job, geometry.totalVolumeGal.value);
   const equipment = computeEquipment(job, hydraulics);
@@ -113,6 +111,7 @@ export function runTakeoff(
       edition: CODE_EDITION,
       ordinance: ORDINANCE,
       amendments: AMENDMENT_ARTICLE,
+      verification: AMENDMENT_VALUES_NOTE,
     },
     codeFailureAreas,
     // Derived from the list, so the banner and the flag can never disagree

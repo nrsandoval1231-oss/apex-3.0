@@ -783,3 +783,75 @@ describe("unambiguous station profile compatibility", () => {
     }
   });
 });
+
+describe("inputs that used to crash or produce nonsense are refused with a message", () => {
+  const withMutation = (mutate: (job: Loose) => void) => {
+    const file = JSON.parse(serializeJob(STANDARD_MODEL));
+    mutate(file.job);
+    return parseJob(JSON.stringify(file));
+  };
+  const errorsOf = (result: ReturnType<typeof parseJob>) =>
+    result.ok ? [] : result.errors;
+
+  it("two seats with the same id", () => {
+    const r = withMutation((j) => j.pool.seats.push({ ...j.pool.seats[0] }));
+    expect(errorsOf(r).join(" ")).toMatch(
+      /pool\.seats has two entries with the id "B1"/,
+    );
+  });
+
+  it("two pad items with the same label", () => {
+    const r = withMutation((j) =>
+      j.equipment.padItems.push({ ...j.equipment.padItems[0] }),
+    );
+    expect(errorsOf(r).join(" ")).toMatch(
+      /equipment\.padItems has two entries with the label/,
+    );
+  });
+
+  it("two equipment losses with the same label", () => {
+    const r = withMutation((j) =>
+      j.hydraulics.equipmentLosses.push({ ...j.hydraulics.equipmentLosses[0] }),
+    );
+    expect(errorsOf(r).join(" ")).toMatch(
+      /hydraulics\.equipmentLosses has two entries/,
+    );
+  });
+
+  it("truck capacity zero or negative, and negative freeboard", () => {
+    expect(
+      errorsOf(withMutation((j) => (j.excavation.truckCapacityLcy = 0))).join(
+        " ",
+      ),
+    ).toMatch(/truckCapacityLcy must be greater than zero/);
+    expect(
+      errorsOf(withMutation((j) => (j.excavation.truckCapacityLcy = -12))).join(
+        " ",
+      ),
+    ).toMatch(/truckCapacityLcy must be greater than zero/);
+    expect(
+      errorsOf(withMutation((j) => (j.excavation.freeboardFt = -2))).join(" "),
+    ).toMatch(/freeboardFt cannot be negative/);
+  });
+
+  it("a negative swell factor", () => {
+    expect(
+      errorsOf(
+        withMutation((j) => (j.excavation.soilLayers[0].swellFactor = -0.5)),
+      ).join(" "),
+    ).toMatch(/swellFactor cannot be negative/);
+  });
+
+  it("a negative over-excavation allowance", () => {
+    expect(
+      errorsOf(
+        withMutation((j) => (j.excavation.overExcavationAllowanceCf = -1)),
+      ).join(" "),
+    ).toMatch(/overExcavationAllowanceCf/);
+  });
+
+  it("the standard model itself still loads cleanly", () => {
+    const r = parseJob(serializeJob(STANDARD_MODEL));
+    expect(r.ok && r.warnings.length === 0).toBe(true);
+  });
+});

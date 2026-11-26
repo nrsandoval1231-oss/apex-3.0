@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  canonicalSha256,
   deriveDesignerEstimateDraft,
+  DesignerEstimateError,
+  isDeliberateDesignerError,
   proposalGeometryFromJobFile,
 } from "./designer-estimate";
 import { DESIGNER_ENGINE_VERSION } from "../../../packages/designer-engine/src/apexSubmission";
@@ -184,5 +187,75 @@ describe("Designer estimate adapter", () => {
         geometry.profile.reduce((sum, segment) => sum + segment.length, 0),
       ).toBe(geometry.length);
     }
+  });
+});
+
+describe("quantity model v7 evidence", () => {
+  const draft = () =>
+    deriveDesignerEstimateDraft(envelope(), { id: "rev-1", revision: 1 });
+
+  it("is stamped designer-quantity-v7", () => {
+    expect(QUANTITY_MODEL_VERSION).toBe("designer-quantity-v7");
+    expect(draft().quantityModelVersion).toBe("designer-quantity-v7");
+  });
+
+  it("the stored quantities re-hash to the stored digest, in any key order", () => {
+    const d = draft();
+    // PostgreSQL jsonb returns keys in its own order; shuffle every object's keys.
+    const reordered = JSON.parse(
+      JSON.stringify(d.quantities, (_key, value) =>
+        value && typeof value === "object" && !Array.isArray(value)
+          ? Object.fromEntries(Object.entries(value).reverse())
+          : value,
+      ),
+    );
+    expect(canonicalSha256(reordered)).toBe(d.quantityPayloadSha256);
+    expect(canonicalSha256(JSON.parse(JSON.stringify(d.calcLedger)))).toBe(
+      d.calcLedgerSha256,
+    );
+  });
+
+  it("the digest covers the basis tag, so changing a basis changes the hash", () => {
+    const d = draft();
+    const altered = d.quantities.map((q, i) =>
+      i === 0 ? { ...q, basis: "construction-assumption" } : q,
+    );
+    expect(canonicalSha256(altered)).not.toBe(d.quantityPayloadSha256);
+  });
+
+  it("tags developed plumbing run length as a construction assumption", () => {
+    const withPlumbing = deriveDesignerEstimateDraft(
+      envelope({
+        ...STANDARD_MODEL,
+        equipment: STANDARD_MODEL.equipment
+          ? { ...STANDARD_MODEL.equipment, gas: undefined }
+          : undefined,
+      }),
+      { id: "rev-1", revision: 1 },
+    );
+    const run = withPlumbing.quantities.find(
+      (q) => q.code === "plumbing.developed-run-length",
+    );
+    expect(run?.basis).toBe("construction-assumption");
+    expect(
+      withPlumbing.assumptions.some(
+        (a) =>
+          a.code === "plumbing.developed-run-length" &&
+          /layout lengths/.test(a.description),
+      ),
+    ).toBe(true);
+  });
+
+  it("only deliberate engine and derivation errors are safe to show", () => {
+    expect(isDeliberateDesignerError(new DesignerEstimateError("x"))).toBe(
+      true,
+    );
+    expect(isDeliberateDesignerError(new GeometryInputError("x"))).toBe(true);
+    expect(isDeliberateDesignerError(new TypeError("internal bug"))).toBe(
+      false,
+    );
+    expect(isDeliberateDesignerError(new RangeError("internal bug"))).toBe(
+      false,
+    );
   });
 });

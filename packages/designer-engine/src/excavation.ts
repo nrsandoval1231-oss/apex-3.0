@@ -53,6 +53,8 @@ export interface ExcavationResult {
   readonly layers: readonly LayerVolumes[];
   readonly totalBankCy: Calc;
   readonly totalLooseCy: Calc;
+  /** Air prism between the waterline and grade; informational. */
+  readonly freeboardAirCf: Calc;
   readonly backfillVoidCf: Calc;
   readonly backfillCompactedCy: Calc;
   readonly backfillBankCy: Calc;
@@ -135,8 +137,6 @@ function validateLayers(layers: readonly SoilLayer[]): void {
 export function computeExcavation(
   job: Job,
   waterSegments: readonly ProfileSegment[],
-  waterVolumeCf: number,
-  wettedAreaSf: number,
 ): ExcavationResult {
   const params = job.excavation;
   validateLayers(params.soilLayers);
@@ -148,6 +148,27 @@ export function computeExcavation(
   if (!(params.bondBeamFormOffsetFt >= params.shellThicknessFt)) {
     throw new ExcavationInputError(
       "Bond-beam form offset cannot be inside the ordinary shell excavation.",
+    );
+  }
+  if (!(Number.isFinite(params.freeboardFt) && params.freeboardFt >= 0)) {
+    throw new ExcavationInputError(
+      "Freeboard (grade to waterline) cannot be negative.",
+    );
+  }
+  if (!(
+    Number.isFinite(params.truckCapacityLcy) && params.truckCapacityLcy > 0
+  )) {
+    throw new ExcavationInputError("Truck capacity must be greater than zero.");
+  }
+  if (
+    params.overExcavationAllowanceCf !== undefined &&
+    !(
+      Number.isFinite(params.overExcavationAllowanceCf) &&
+      params.overExcavationAllowanceCf >= 0
+    )
+  ) {
+    throw new ExcavationInputError(
+      "The over-excavation allowance must be zero or a positive volume.",
     );
   }
   if (!(params.bondBeamDepthFt > 0)) {
@@ -493,28 +514,59 @@ export function computeExcavation(
   });
 
   // --- backfill and spoil balance ------------------------------------------
-
-  const shellVolumeCf = wettedAreaSf * params.shellThicknessFt;
-  notes.push(
-    "Shell volume here is wetted area x shell thickness — a placeholder for the balance only. The structure module (step 4) supersedes it with the standard detail, including the bond beam.",
-  );
-
-  const backfillVoidCf = calc({
-    id: "exc.backfillVoid",
-    label: "Backfill void (space to refill outside the shell)",
-    formula: "V_void = V_cut - V_water - V_shell",
+  //
+  // MODEL (quantity model v7): the hole is a NEAT CUT. Gunite is shot against
+  // the excavated faces, so everything inside the outer shell and bond-beam
+  // form lines is not soil and is never refilled:
+  //   V_cut = V_water,gross + V_air(freeboard) + V_shell concrete + V_bond beam
+  // The previous model subtracted only water and a placeholder shell from the cut
+  // and treated the rest (the air above the waterline and the bond-beam concrete)
+  // as backfill, which made a deeper hole report LESS spoil to haul. Backfill is
+  // now only what the estimator enters as an over-excavation allowance.
+  const freeboardAirCf = calc({
+    id: "exc.freeboardAir",
+    label: "Open air prism between the waterline and grade",
+    formula: "V_air = A_water,plan x f",
     unit: "cf",
     inputs: [
-      fromCalc("V_cut", totalCutCf),
-      inp("V_water", "Water volume", waterVolumeCf, "cf"),
       inp(
-        "V_shell",
-        "Shell volume (placeholder: A_wet x t_shell)",
-        shellVolumeCf,
+        "A_water,plan",
+        "Water plan area (pool, plus an attached or detached spa)",
+        job.pool.lengthFt * job.pool.widthFt +
+          (job.spa && job.spa.insetIntoPool !== true
+            ? job.spa.lengthFt * job.spa.widthFt
+            : 0),
+        "sf",
+      ),
+      inp("f", "Freeboard, grade to waterline", params.freeboardFt, "ft"),
+    ],
+    compute: ({ "A_water,plan": area, f }) => area! * f!,
+    notes: [
+      "Information only. This volume lies inside the shell and is already part of the cut; it is neither soil to refill nor extra haul.",
+    ],
+  });
+
+  const overExcavationAllowanceCf = params.overExcavationAllowanceCf ?? 0;
+  notes.push(
+    "Neat cut: the shell and bond beam are shot against the excavated faces, so no soil is returned and the backfill balance is zero unless an over-excavation allowance is entered on the job.",
+  );
+  const backfillVoidCf = calc({
+    id: "exc.backfillVoid",
+    label: "Backfill void (over-excavation to refill outside the shell)",
+    formula: "V_void = V_overdig,allowance",
+    unit: "cf",
+    inputs: [
+      inp(
+        "V_overdig,allowance",
+        "Over-excavation allowance entered on the job (0 = neat cut)",
+        overExcavationAllowanceCf,
         "cf",
       ),
     ],
-    compute: ({ V_cut, V_water, V_shell }) => V_cut! - V_water! - V_shell!,
+    compute: ({ "V_overdig,allowance": allowance }) => allowance!,
+    notes: [
+      "Zero for a neat cut. The estimator enters a value only when the hole is deliberately dug larger than the shell and bond-beam form lines and the excess is placed back.",
+    ],
   });
 
   const backfillCompactedCy = calc({
@@ -617,6 +669,7 @@ export function computeExcavation(
     layers,
     totalBankCy,
     totalLooseCy,
+    freeboardAirCf,
     backfillVoidCf,
     backfillCompactedCy,
     backfillBankCy,

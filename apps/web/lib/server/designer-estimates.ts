@@ -3,12 +3,10 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import * as e from "../../../../packages/database/src/schema-designer-estimates";
 import * as d from "../../../../packages/database/src/schema-design";
-import { deriveDesignerEstimateDraft } from "../designer-estimate";
-import { ApprovedTakeoffExportError } from "../../../../packages/designer-engine/src/approvedTakeoff";
-import { DeckOutlineError } from "../../../../packages/designer-engine/src/deck";
-import { GeometryInputError } from "../../../../packages/designer-engine/src/geometry";
-import { HydraulicsInputError } from "../../../../packages/designer-engine/src/hydraulics";
-import { ExcavationInputError } from "../../../../packages/designer-engine/src/excavation";
+import {
+  deriveDesignerEstimateDraft,
+  isDeliberateDesignerError,
+} from "../designer-estimate";
 import {
   currentGeometryEnvelopeSchema,
   savedGeometryEnvelopeSchema,
@@ -170,14 +168,7 @@ export async function createDesignerEstimate(
         revision: source.revision.revision,
       });
     } catch (error) {
-      if (error instanceof ApprovedTakeoffExportError)
-        throw new OperationError(422, error.message);
-      if (
-        error instanceof DeckOutlineError ||
-        error instanceof GeometryInputError ||
-        error instanceof HydraulicsInputError ||
-        error instanceof ExcavationInputError
-      )
+      if (isDeliberateDesignerError(error))
         throw new OperationError(422, error.message);
       throw error;
     }
@@ -294,11 +285,6 @@ export function handleDesignerEstimates(request: Request) {
         return Response.json(
           { error: error.message },
           { status: error.status, headers: { "Cache-Control": "no-store" } },
-        );
-      if (error instanceof RangeError || error instanceof TypeError)
-        return Response.json(
-          { error: error.message },
-          { status: 422, headers: { "Cache-Control": "no-store" } },
         );
       reportServerError(error, { route: "designer-estimates", status: 503 });
       return Response.json(
