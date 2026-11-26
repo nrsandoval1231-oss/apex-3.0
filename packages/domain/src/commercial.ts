@@ -12,13 +12,20 @@ function requireRateBps(value: number): void {
     );
 }
 
+/**
+ * Markup-on-cost fee: cost x rate, rounded half-up to whole cents exactly once.
+ * Computed with integers so no float rounding can move a half-cent tie.
+ */
 export function feeOnCostCents(
   directCostCents: number,
   feeRateBps: number,
 ): number {
   requireSafeCents(directCostCents, "Direct cost");
   requireRateBps(feeRateBps);
-  return Math.round((directCostCents * feeRateBps) / 10_000);
+  const fee =
+    (BigInt(directCostCents) * BigInt(feeRateBps) + BigInt(5_000)) /
+    BigInt(10_000);
+  return Number(fee);
 }
 
 export function costPlusTotalCents(
@@ -32,6 +39,38 @@ export function costPlusTotalCents(
 export function grossMarginRatioFromMarkup(markupRateBps: number): number {
   requireRateBps(markupRateBps);
   return markupRateBps / (10_000 + markupRateBps);
+}
+
+/**
+ * Gross margin on price, in integer basis points, implied by a markup on cost:
+ * margin = markup / (1 + markup). 3000 bps markup is 2308 bps (23.08%) margin.
+ * Rounded half-up to a whole basis point; the rate itself never depends on job size.
+ */
+export function marginBpsFromMarkupBps(markupRateBps: number): number {
+  requireRateBps(markupRateBps);
+  return Math.floor(
+    (2 * markupRateBps * 10_000 + (10_000 + markupRateBps)) /
+      (2 * (10_000 + markupRateBps)),
+  );
+}
+
+/**
+ * Markup on cost needed to earn a target gross margin on price:
+ * markup = margin / (1 - margin). A margin of 5000 bps or more would need a markup
+ * above the 10000 bps cap, so it is refused. Rounded half-up; the result is the stored
+ * rate, and marginBpsFromMarkupBps shows the margin it actually earns.
+ */
+export function markupBpsFromMarginBps(marginBps: number): number {
+  if (
+    !Number.isInteger(marginBps) ||
+    marginBps < 0 ||
+    marginBps > MAX_FEE_RATE_BPS / 2
+  )
+    throw new RangeError(
+      `Margin must be integer basis points from 0 through ${MAX_FEE_RATE_BPS / 2}.`,
+    );
+  const denominator = 10_000 - marginBps;
+  return Math.floor((2 * marginBps * 10_000 + denominator) / (2 * denominator));
 }
 
 export interface PricingResolution {
