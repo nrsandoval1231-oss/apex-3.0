@@ -123,7 +123,7 @@ test("a saved design becomes a priced estimate, a second approver approves it, a
   await page.getByRole("button", { name: "Add manual line" }).click();
   const allowance = designLines.nth(2);
   await allowance.getByLabel("Description").fill("Landscape lighting");
-  await allowance.getByLabel("Type").selectOption("allowance");
+  await allowance.getByLabel("Type", { exact: true }).selectOption("allowance");
   await allowance
     .getByLabel(/^Allowance label/)
     .fill("Landscape lighting allowance");
