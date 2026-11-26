@@ -55,7 +55,7 @@ export function serializeJob(job: Job): string {
   try {
     return JSON.stringify(file, null, 2);
   } catch (error) {
-    throw new TypeError(`Cannot serialize job as JSON: ${error instanceof Error ? error.message : String(error)}`);
+    throw new TypeError(`Cannot serialize job as JSON: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
 }
 

@@ -936,14 +936,15 @@ export function OpportunityDetail({ id }: { id: string }) {
       />
     );
   const initialVersion = lead.version;
-  if (patchQueue.current.id !== id)
-    patchQueue.current = {
-      id,
-      tail: Promise.resolve(),
-      localVersions: new Map(),
-    };
-  const queue = patchQueue.current;
   async function patchOpportunity(patch: OpportunityPatch) {
+    // The queue belongs to one opportunity; navigating to another starts afresh.
+    if (patchQueue.current.id !== id)
+      patchQueue.current = {
+        id,
+        tail: Promise.resolve(),
+        localVersions: new Map(),
+      };
+    const queue = patchQueue.current;
     const expectedVersion = patch.version ?? initialVersion;
     const request = queue.tail.catch(() => undefined).then(async () => {
       let version = expectedVersion;

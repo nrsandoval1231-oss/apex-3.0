@@ -354,8 +354,6 @@ export function renderPlanView(
     parts.push(
       `<rect class="pv-deck" x="${n(x(deckRect.xFt))}" y="${n(y(deckRect.yFt))}" width="${n(s(deckRect.widthFt))}" height="${n(s(deckRect.heightFt))}"/>`,
     );
-    if (spaRect) {
-    }
   }
 
   // --- water ---------------------------------------------------------------

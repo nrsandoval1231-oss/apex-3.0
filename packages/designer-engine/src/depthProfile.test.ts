@@ -78,11 +78,11 @@ describe('sports pool 3-5-3 profile', () => {
   it('draws and labels both shallow ends and the deep middle', () => {
     const section = renderSectionView(job).svg;
     const plan = renderPlanView(job).svg;
-    expect(section).toContain(`3'-0\"`);
-    expect(section).toContain(`5'-0\"`);
+    expect(section).toContain(`3'-0"`);
+    expect(section).toContain(`5'-0"`);
     expect(section).toContain('middle deep');
-    expect(plan.match(/3'-0\" deep/g)).toHaveLength(2);
-    expect(plan).toContain(`5'-0\" deep`);
+    expect(plan.match(/3'-0" deep/g)).toHaveLength(2);
+    expect(plan).toContain(`5'-0" deep`);
   });
 
   it('round-trips stations through the saved job format', () => {

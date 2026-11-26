@@ -14,6 +14,9 @@ import {
   type ProposalSnapshot,
   type ProposalSourceReference,
 } from "./proposal";
+
+// The test runtime provides structuredClone; this package's lib set does not declare it.
+declare function structuredClone<T>(value: T): T;
 const ref: ProposalSourceReference = {
   module: "manual-verified",
   recordId: "quote-1",

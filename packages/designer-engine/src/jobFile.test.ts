@@ -15,6 +15,9 @@ import { STANDARD_MODEL } from './standardModel.ts';
 import { SCENARIOS } from './jobs/scenarios.ts';
 import type { Job } from './types.ts';
 
+// The test runtime provides structuredClone; this package's lib set does not declare it.
+declare function structuredClone<T>(value: T): T;
+
 const roundTrip = (job: Job): Job => {
   const r = parseJob(serializeJob(job));
   if (!r.ok) throw new Error(r.errors.join('; '));
@@ -169,6 +172,7 @@ describe('what it refuses to load', () => {
 
   it('returns validation errors for malformed nested and optional module data without throwing', () => {
     const base = JSON.parse(serializeJob(STANDARD_MODEL));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- these tests mutate arbitrary parsed JSON on purpose
     const malformed: Array<{ name: string; mutate: (file: any) => void; expectedPath: string }> = [
       {
         name: 'null depth stations',
@@ -342,6 +346,7 @@ describe('strict imported values at the safety boundary', () => {
     return file;
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- these tests mutate arbitrary parsed JSON on purpose
   const setPath = (target: any, path: readonly (string | number)[], value: unknown) => {
     const parent = path.slice(0, -1).reduce((record, key) => record[key], target);
     parent[path.at(-1)!] = value;
@@ -383,6 +388,7 @@ describe('strict imported values at the safety boundary', () => {
     const base = completeWireJob();
     expect(parseJob(JSON.stringify(base)).ok).toBe(true);
     const leaves: Array<{ path: (string | number)[]; value: string | number | boolean }> = [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- these tests mutate arbitrary parsed JSON on purpose
     const collect = (value: any, path: (string | number)[]) => {
       if (value && typeof value === 'object') {
         for (const [key, child] of Object.entries(value)) collect(child, [...path, Array.isArray(value) ? Number(key) : key]);
@@ -490,6 +496,7 @@ describe('strict imported values at the safety boundary', () => {
 
 describe('unambiguous station profile compatibility', () => {
   it('refuses stale first/max depths, orphan stations, and incompatible runs in every supported version', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- these tests mutate arbitrary parsed JSON on purpose
     const mutations: Array<(profile: any) => void> = [
       (profile) => { profile.shallowDepth = 4; },
       (profile) => { profile.deepDepth = 3; },
