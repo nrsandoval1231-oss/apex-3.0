@@ -21,6 +21,15 @@ type Summary = {
   readiness: string;
   createdAt: string;
 };
+type ApprovedEstimate = {
+  id: string;
+  revision: number;
+  totalCents: number | null;
+  stale: boolean;
+  approvedAt: string | null;
+};
+const dollars = (cents: number) =>
+  `$${Math.trunc(cents / 100).toLocaleString("en-US")}.${String(cents % 100).padStart(2, "0")}`;
 type SourceList = {
   proposals: Summary[];
   designs: ProposalDesignOption[];
@@ -34,6 +43,8 @@ type Detail = {
   lockVersion: number;
   versionId: string;
   version: number;
+  priced: boolean;
+  estimateId: string | null;
   document: {
     title: string;
     customerName: string;
@@ -50,6 +61,7 @@ type Detail = {
     version: number;
     contentHash: string;
     readiness: string;
+    priced: boolean;
     createdAt: string;
   }[];
   ownVersion: boolean;
@@ -76,6 +88,10 @@ export function ProposalStudio({
   });
   const [opportunityId, setOpportunityId] = useState(initialOpportunityId);
   const [designRevisionId, setDesignRevisionId] = useState("");
+  const [estimateId, setEstimateId] = useState("");
+  const [approvedEstimates, setApprovedEstimates] = useState<
+    ApprovedEstimate[]
+  >([]);
   const [selected, setSelected] = useState(initialProposalId);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [selectedVersion, setSelectedVersion] = useState("");
@@ -115,6 +131,28 @@ export function ProposalStudio({
   useEffect(() => {
     void loadSources().catch((cause) => setError(cause.message));
   }, [loadSources]);
+  useEffect(() => {
+    setEstimateId("");
+    if (!opportunityId) {
+      setApprovedEstimates([]);
+      return;
+    }
+    let alive = true;
+    void fetch(
+      `/api/estimates?opportunityId=${encodeURIComponent(opportunityId)}&status=approved`,
+      { cache: "no-store" },
+    )
+      .then(async (response) => {
+        const result = await readJsonBody(response);
+        if (alive) setApprovedEstimates(response.ok ? result : []);
+      })
+      .catch(() => {
+        if (alive) setApprovedEstimates([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [opportunityId]);
   useEffect(() => {
     setHandoff(null);
     if (!selected) {
@@ -178,7 +216,8 @@ export function ProposalStudio({
           opportunityId ||
           sources.proposals.find((entry) => entry.id === selected)
             ?.opportunityId,
-        ...(designRevisionId ? { designRevisionId } : {}),
+        ...(designRevisionId && !estimateId ? { designRevisionId } : {}),
+        ...(estimateId ? { estimateId } : {}),
         requestedType,
         ...(revise && selected ? { proposalId: selected } : {}),
         ...(parsed
@@ -347,6 +386,33 @@ export function ProposalStudio({
                   ))}
               </select>
             </label>
+            <label>
+              Approved priced estimate
+              <select
+                value={estimateId}
+                onChange={(event) => setEstimateId(event.target.value)}
+              >
+                <option value="">
+                  No estimate · unpriced, cannot be shared
+                </option>
+                {approvedEstimates.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    Revision {entry.revision}
+                    {entry.totalCents !== null
+                      ? ` · ${dollars(entry.totalCents)}`
+                      : ""}
+                    {entry.stale ? " · design changed (stale)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {opportunityId && (
+              <p>
+                <a href={`/opportunities/${encodeURIComponent(opportunityId)}`}>
+                  Open this opportunity to manage estimates
+                </a>
+              </p>
+            )}
           </div>
           <div className="proposal-generation-actions">
             <Button
@@ -463,7 +529,8 @@ export function ProposalStudio({
                 >
                   {detail.versions.map((version) => (
                     <option key={version.id} value={version.id}>
-                      Version {version.version} · {version.readiness}
+                      Version {version.version} · {version.readiness} ·{" "}
+                      {version.priced ? "priced" : "unpriced"}
                     </option>
                   ))}
                 </select>
@@ -475,6 +542,16 @@ export function ProposalStudio({
                 the current version.
               </p>
             )}
+            <p
+              className={detail.priced ? "proposal-notice" : "proposal-error"}
+              data-testid="proposal-priced-state"
+            >
+              {detail.priced
+                ? detail.estimateId
+                  ? "Priced from an approved estimate."
+                  : "Priced from verified manual sources."
+                : "Unpriced: this version cannot be shared until it is generated from an approved, priced estimate."}
+            </p>
             {detail.validation.issues.length > 0 && (
               <details className="proposal-readiness" open>
                 <summary>Source readiness and qualifications</summary>
@@ -538,6 +615,7 @@ export function ProposalStudio({
                   <Button
                     type="button"
                     variant="primary"
+                    disabled={!detail.priced}
                     onClick={() => void act("share")}
                   >
                     {reshare

@@ -1021,13 +1021,53 @@ describe("approval workflow", () => {
     expect(approved.totals.totalCents).toBe(4281573);
     expect((await verifyApprovedEstimate(approved)).ok).toBe(true);
   });
-  it("records, rather than hides, an approver who also prepared the estimate", async () => {
-    const approved = await approveEstimate(
-      newEstimateDraft(workedContent()),
-      { ...manager, approvedBy: "estimator-1", role: "admin" },
-      { currentDesignRevisionId: "rev-3" },
+  it("enforces separation of duties with one recorded owner exception", async () => {
+    const draft = newEstimateDraft(workedContent());
+    const c = { currentDesignRevisionId: "rev-3" };
+    // the author, as a manager or an admin, cannot approve without the exception
+    await expect(
+      approveEstimate(draft, { ...manager, approvedBy: "estimator-1" }, c),
+    ).rejects.toThrow(/prepared it/);
+    await expect(
+      approveEstimate(
+        draft,
+        { ...manager, approvedBy: "estimator-1", ownerException: true },
+        c,
+      ),
+    ).rejects.toThrow(/prepared it/);
+    await expect(
+      approveEstimate(
+        draft,
+        { ...manager, approvedBy: "estimator-1", role: "admin" },
+        c,
+      ),
+    ).rejects.toThrow(/prepared it/);
+    // the last editor is treated as the author
+    await expect(
+      approveEstimate(draft, { ...manager, lastEditedBy: "manager-1" }, c),
+    ).rejects.toThrow(/prepared it/);
+    // an administrator may approve their own work only by saying so
+    const owner = await approveEstimate(
+      draft,
+      {
+        ...manager,
+        approvedBy: "estimator-1",
+        role: "admin",
+        ownerException: true,
+      },
+      c,
     );
-    expect(approved.approval.selfApproved).toBe(true);
+    expect(owner.approval.selfApproved).toBe(true);
+    // the exception is meaningless on someone else's work
+    await expect(
+      approveEstimate(
+        draft,
+        { ...manager, role: "admin", ownerException: true },
+        c,
+      ),
+    ).rejects.toThrow(/own estimate/);
+    const other = await approveEstimate(draft, manager, c);
+    expect(other.approval.selfApproved).toBe(false);
   });
   it("is deeply immutable once approved", async () => {
     const approved = await approveEstimate(

@@ -4,6 +4,7 @@ import { z, ZodError } from "zod";
 import * as p from "../../../../packages/database/src/schema-proposals";
 import * as s from "../../../../packages/database/src/schema";
 import * as d from "../../../../packages/database/src/schema-design";
+import { estimates } from "../../../../packages/database/src/schema-estimates";
 import {
   proposalApprovalDuties,
   assessProposalReadiness,
@@ -111,6 +112,10 @@ function result(row: ProposalRow, version: Version) {
     readiness: version.readiness === "ready" ? "Ready" : "Preliminary",
     status: version.version === row.currentVersion ? row.status : "superseded",
     contentHash: version.contentHash,
+    /** True when the version's snapshot carries financial and pricing sources. */
+    priced: version.priced === true,
+    estimateId: version.estimateId,
+    estimateDigest: version.estimateDigest,
   };
 }
 function validation(version: Version) {
@@ -263,7 +268,27 @@ export async function generateProposal(
 ) {
   manager(context);
   const input = parse(proposalGenerationInput, raw);
-  const requestHash = await digest(canonicalProposalJson(input));
+  // The pinned estimate digest is part of the request identity: the same key can never
+  // be replayed against a different priced estimate.
+  const [pinnedEstimate] = input.estimateId
+    ? await db
+        .select({ digest: estimates.digest })
+        .from(estimates)
+        .where(
+          and(
+            eq(estimates.tenantId, context.tenantId),
+            eq(estimates.id, input.estimateId),
+          ),
+        )
+    : [];
+  const requestHash = await digest(
+    canonicalProposalJson({
+      ...input,
+      ...(input.estimateId
+        ? { estimateDigest: pinnedEstimate?.digest ?? null }
+        : {}),
+    }),
+  );
   return db.transaction(async (tx) => {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${context.tenantId + ":generation:" + input.idempotencyKey},0))`,
@@ -387,6 +412,8 @@ export async function generateProposal(
         customerDocument: jsonRecord(doc),
         contentHash: frozen.contentHash,
         readiness: receipt.state === "Ready" ? "ready" : "preliminary",
+        estimateId: resolved.estimate?.id ?? null,
+        estimateDigest: resolved.estimate?.digest ?? null,
         createdBy: context.userId,
       })
       .returning();
@@ -680,6 +707,9 @@ export async function getProposal(
       version: v.version,
       contentHash: v.contentHash,
       readiness: v.readiness,
+      priced: v.priced === true,
+      estimateId: v.estimateId,
+      estimateDigest: v.estimateDigest,
       createdAt: v.createdAt.toISOString(),
     })),
     // True when the viewer authored or submitted this version, so cannot approve it normally.
@@ -1022,6 +1052,13 @@ export async function proposalAction(
     }
     let reviewUrl: string | undefined;
     if (input.action === "share") {
+      // Missing pricing blocks issuance: a version without both financial and pricing
+      // sources can be reviewed internally but never put in front of a customer.
+      if (!v.priced)
+        throw new OperationError(
+          422,
+          "This proposal version has no approved pricing. Generate it from an approved, priced estimate before sharing.",
+        );
       if (!row.customerId)
         throw new OperationError(
           422,

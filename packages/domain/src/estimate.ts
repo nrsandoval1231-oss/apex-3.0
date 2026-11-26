@@ -1130,6 +1130,13 @@ export interface EstimateApprovalRequest {
   /** UTC timestamp of the approval; also the evaluation instant. */
   readonly approvedAt: string;
   readonly quantitiesReviewed: boolean;
+  /** The last person who edited the draft, when different from its author. */
+  readonly lastEditedBy?: string;
+  /**
+   * Explicit, recorded owner exception: a workspace administrator approving their own
+   * work. Required for that, and refused for anyone approving someone else's work.
+   */
+  readonly ownerException?: boolean;
 }
 
 /**
@@ -1161,6 +1168,19 @@ export async function approveEstimate(
       "Approval needs the approver, a UTC timestamp and an explicit quantity-review answer.",
     );
   const content = normalizeEstimateContent(draft.content);
+  // Separation of duties, as for marketing approvals: nobody approves work they wrote or
+  // last edited, except a workspace administrator using the explicit owner exception.
+  const ownWork =
+    request.approvedBy === content.preparedBy ||
+    request.approvedBy === request.lastEditedBy;
+  if (request.ownerException === true && !ownWork)
+    throw new EstimateInputError(
+      "The owner exception applies only to approving your own estimate.",
+    );
+  if (ownWork && !(request.role === "admin" && request.ownerException === true))
+    throw new EstimateInputError(
+      "An estimate cannot be approved by the person who prepared it; ask another manager or administrator. A workspace administrator may use the owner exception.",
+    );
   const evaluation = evaluateEstimate(content, {
     asOf: request.approvedAt,
     currentDesignRevisionId: context.currentDesignRevisionId,
@@ -1178,7 +1198,7 @@ export async function approveEstimate(
       role: request.role,
       approvedAt: request.approvedAt,
       preparedBy: content.preparedBy,
-      selfApproved: request.approvedBy === content.preparedBy,
+      selfApproved: ownWork,
       quantitiesReviewed: request.quantitiesReviewed,
       digest,
     },

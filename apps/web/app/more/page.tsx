@@ -32,6 +32,7 @@ const modules = [
     category: "Commercial",
     description: "Scope, allowances, and approved estimate revisions.",
     icon: HandCoins,
+    href: "/estimates",
   },
   {
     name: "Proposals & Contracts",
@@ -91,8 +92,8 @@ export default function MorePage() {
         <div>
           <strong>More workspace modules</strong>
           <p>
-            Marketing and design workspaces are ready to open. Other modules are
-            being built.
+            Marketing, design and estimating workspaces are ready to open. Other
+            modules are being built.
           </p>
         </div>
       </section>

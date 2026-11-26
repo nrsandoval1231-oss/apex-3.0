@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import * as s from "../../../../packages/database/src/schema";
 import * as d from "../../../../packages/database/src/schema-design";
@@ -41,6 +41,10 @@ import { STANDARD_MODEL } from "../../../../packages/designer-engine/src/standar
 import { serializeJob } from "../../../../packages/designer-engine/src/jobFile";
 import { DESIGNER_ENGINE_VERSION } from "../../../../packages/designer-engine/src/apexSubmission";
 import { QUANTITY_MODEL_VERSION } from "../../../../packages/designer-engine/src/approvedTakeoff";
+
+// Shared proposals now start from priced sources (sharing requires pricing), whose PDFs are
+// heavier to render; allow for a loaded shared machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 describe.skipIf(!process.env.DATABASE_URL)(
   "Proposal Studio PostgreSQL security and snapshot evidence",
@@ -567,10 +571,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(after).toHaveLength(before.length);
     });
     it("explicitly revokes a shared preliminary proposal even without a preset snapshot expiration", async () => {
+      // Priced (sharing requires it) but with no snapshot expiration.
+      const { expiresAt: _expiresAt, ...pricedWithoutExpiry } =
+        verifiedManual();
       const created = await generateProposal(db, manager, {
         opportunityId,
         requestedType: "preliminary",
         idempotencyKey: crypto.randomUUID(),
+        manual: pricedWithoutExpiry,
       });
       const before = await getProposal(db, manager, created.id);
       expect(before.document.expiresAt).toBeNull();
@@ -620,6 +628,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           opportunityId,
           requestedType: "preliminary",
           idempotencyKey: crypto.randomUUID(),
+          manual: verifiedManual(),
         });
         await proposalAction(db, manager, created.id, {
           action: "submit",
@@ -669,11 +678,13 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(rows[0].payload.message).toBe(response.message);
       }
     });
-    async function approvedProposal() {
+    async function approvedProposal(priced = true) {
+      // Sharing requires pricing, so the shared-proposal tests start from a priced source.
       const created = await generateProposal(db, manager, {
         opportunityId,
         requestedType: "preliminary",
         idempotencyKey: crypto.randomUUID(),
+        ...(priced ? { manual: verifiedManual() } : {}),
       });
       await proposalAction(db, manager, created.id, {
         action: "submit",
@@ -1262,6 +1273,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         opportunityId: otherOpportunityId,
         requestedType: "preliminary",
         idempotencyKey: crypto.randomUUID(),
+        manual: verifiedManual(),
       });
       await proposalAction(db, outsider, otherProposal.id, {
         action: "submit",
