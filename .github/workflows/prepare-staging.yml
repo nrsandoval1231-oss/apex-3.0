@@ -1,0 +1,54 @@
+name: prepare-staging
+
+# Owner-approved exception to the "no GitHub Actions" rule (2026-11-26): build the
+# reviewed staging package on Linux because scripts/prepare-staging.mjs is
+# POSIX-only. Manual dispatch only. It holds no Cloudflare credentials and
+# cannot deploy; it only runs the existing script and uploads its output.
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_commit:
+        description: Exact reviewed 40-character release SHA
+        required: true
+      turnstile_site_key:
+        description: Public NEXT_PUBLIC_TURNSTILE_SITE_KEY for the staging hostname
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      REVIEWED_COMMIT: ${{ inputs.reviewed_commit }}
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ inputs.turnstile_site_key }}
+      APEX_RELEASE_OUTPUT: ${{ runner.temp }}/apex-staging-package
+    steps:
+      - name: Validate reviewed commit input
+        run: |
+          [[ "$REVIEWED_COMMIT" =~ ^[a-f0-9]{40}$ ]] || { echo "reviewed_commit must be a 40-character SHA"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.reviewed_commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: corepack pnpm install --frozen-lockfile
+      - name: Prepare reviewed package
+        run: node scripts/prepare-staging.mjs --reviewed-commit "$REVIEWED_COMMIT"
+      - name: Bundle package and Worker build
+        run: |
+          tar -czf "$RUNNER_TEMP/open-next-build.tar.gz" -C apps/web .open-next
+          sha256sum "$RUNNER_TEMP/open-next-build.tar.gz" | tee "$APEX_RELEASE_OUTPUT/open-next-build.sha256"
+          cp "$RUNNER_TEMP/open-next-build.tar.gz" "$APEX_RELEASE_OUTPUT/"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: apex-staging-package-${{ inputs.reviewed_commit }}
+          path: ${{ runner.temp }}/apex-staging-package
+          if-no-files-found: error
+          retention-days: 7
