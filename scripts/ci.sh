@@ -284,6 +284,10 @@ ci_stage "documentation guard"
 bash scripts/test-check-docs.sh
 bash scripts/check-docs.sh
 
+ci_stage "scope guard (feature freeze)"
+bash scripts/test-check-scope.sh
+SCOPE_BASE_REF="${SCOPE_BASE_REF:-${DOCS_BASE_REF:-origin/main}}" node scripts/check-scope.mjs
+
 # Slow acceptance suites. Each runs against its own freshly created and seeded
 # scratch database (apex_ci_*) on the DATABASE_URL server, dropped afterwards:
 # the public inquiry endpoint rate limits unidentified callers (30 per hour per

@@ -38,4 +38,6 @@ Feature scope is frozen until the core path runs on Cloudflare staging and has b
 - Allowed work: bugs, security and financial-integrity fixes on the core path, and staging-readiness (live Hyperdrive and R2 bindings, secure production cookies, Sentry, OpenNext deploy and rollback).
 - Not allowed without explicit owner approval: new features, screens, studios, integrations or automation, and expansion of Marketing Studio, Design Studio, calendar, tasks, projects or n8n automation.
 - Hardening outside the core path waits unless it fixes a security or data-integrity defect.
+- `scripts/check-scope.mjs` enforces this in CI. Never set `APEX_SCOPE_APPROVED` and never weaken the scope guard without the owner's explicit approval in the conversation; quote that approval in the PR.
+- Every PR description states which core-path step it advances.
 Keep the current canonical blueprint as reference, not a new documentation task.
