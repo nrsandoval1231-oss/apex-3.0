@@ -32,9 +32,16 @@ for (const ref of [base, head]) {
 const mergeBase = git("merge-base", base, head).trim();
 
 const added = git(
-  "diff", "--name-only", "--no-ext-diff", "--find-renames", "--diff-filter=ACR",
-  mergeBase, head,
-).split("\n").filter(Boolean);
+  "diff",
+  "--name-only",
+  "--no-ext-diff",
+  "--find-renames",
+  "--diff-filter=ACR",
+  mergeBase,
+  head,
+)
+  .split("\n")
+  .filter(Boolean);
 
 const violations = [];
 const ROUTE_FILE = /^apps\/web\/app\/.*\/?(page|layout|route)\.(tsx?|jsx?)$/;
@@ -42,7 +49,8 @@ for (const file of added) {
   if (ROUTE_FILE.test(file)) violations.push(`new screen or endpoint: ${file}`);
   else if (/^(apps|packages)\/[^/]+\/package\.json$/.test(file))
     violations.push(`new workspace package: ${file}`);
-  else if (file.startsWith("automation/")) violations.push(`new automation: ${file}`);
+  else if (file.startsWith("automation/"))
+    violations.push(`new automation: ${file}`);
 }
 
 function depsAt(ref, file) {
@@ -54,7 +62,12 @@ function depsAt(ref, file) {
   }
   const json = JSON.parse(text);
   const names = new Set();
-  for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"])
+  for (const field of [
+    "dependencies",
+    "devDependencies",
+    "optionalDependencies",
+    "peerDependencies",
+  ])
     for (const name of Object.keys(json[field] ?? {})) names.add(name);
   return names;
 }
@@ -65,22 +78,29 @@ const manifests = git("diff", "--name-only", "--no-ext-diff", mergeBase, head)
 for (const file of manifests) {
   const before = depsAt(mergeBase, file);
   for (const name of depsAt(head, file))
-    if (!before.has(name)) violations.push(`new dependency in ${file}: ${name}`);
+    if (!before.has(name))
+      violations.push(`new dependency in ${file}: ${name}`);
 }
 
 if (violations.length === 0) {
-  console.log("Scope guard: PASS (no new screens, endpoints, packages, dependencies or automation)");
+  console.log(
+    "Scope guard: PASS (no new screens, endpoints, packages, dependencies or automation)",
+  );
   process.exit(0);
 }
 
 const approval = (process.env.APEX_SCOPE_APPROVED ?? "").trim();
 const report = violations.map((v) => `  ${v}`).join("\n");
 if (approval) {
-  console.log(`Scope guard: OWNER-APPROVED EXCEPTION (${approval}):\n${report}`);
+  console.log(
+    `Scope guard: OWNER-APPROVED EXCEPTION (${approval}):\n${report}`,
+  );
   process.exit(0);
 }
-console.error(`Scope guard: the feature freeze blocks these changes:\n${report}`);
 console.error(
-  "Fix within existing surfaces, or get explicit owner approval and rerun with APEX_SCOPE_APPROVED=\"<reason>\".",
+  `Scope guard: the feature freeze blocks these changes:\n${report}`,
+);
+console.error(
+  'Fix within existing surfaces, or get explicit owner approval and rerun with APEX_SCOPE_APPROVED="<reason>".',
 );
 process.exit(1);
