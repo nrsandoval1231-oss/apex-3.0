@@ -31,7 +31,7 @@ assert(
 );
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const base =
-  process.env.APEX_MIGRATION_BASE ?? "5bb1998f758391716ad939917810eb643cbbbd38";
+  process.env.APEX_MIGRATION_BASE ?? "5bb1cd3d996ed219f8c4c782bf75e03454de3a14";
 const temp = mkdtempSync(join(tmpdir(), "apex-migrations-"));
 const admin = new Pool({ connectionString: connection.toString() });
 const names = ["fresh", "upgrade"].map(
