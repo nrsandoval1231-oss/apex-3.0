@@ -49,6 +49,14 @@ expect_blocked "a new workspace package" "packages/extra/package.json"
 new_repo; mkdir -p "$REPO/automation"; printf '{}\n' >"$REPO/automation/flow.json"; commit_all
 expect_blocked "new automation" "automation/flow.json"
 
+new_repo; mkdir -p "$REPO/.github/workflows"; printf 'on: push\n' >"$REPO/.github/workflows/deploy.yml"; commit_all
+expect_blocked "a new workflow" ".github/workflows/deploy.yml"
+
+new_repo; mkdir -p "$REPO/.github/workflows"; printf 'on: pull_request\n' >"$REPO/.github/workflows/ci.yml"; commit_all
+git -C "$REPO" switch -q main; git -C "$REPO" merge -q --ff-only feature; git -C "$REPO" switch -q -c feature2
+printf 'on: push\n' >"$REPO/.github/workflows/ci.yml"; commit_all
+expect_blocked "a changed workflow" ".github/workflows/ci.yml"
+
 new_repo; printf 'export const v = 2;\n' >"$REPO/apps/web/lib/code.ts"; printf 'x\n' >"$REPO/apps/web/lib/code.test.ts"
 printf '{"dependencies":{"next":"16"}}\n' >"$REPO/apps/web/package.json"; commit_all
 expect_allowed "a fix, a test and a version bump"

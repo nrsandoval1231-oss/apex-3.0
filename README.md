@@ -12,7 +12,7 @@ Between 5 and 25 November 2026 the build drifted. The agreed order was the app s
 
 Guard rails:
 
-- **Scope guard in CI.** `scripts/check-scope.mjs` runs in `scripts/ci.sh` and fails the run when a branch adds a page, layout or API route under `apps/web/app`, a workspace app or package, a dependency in any `package.json`, or a file under `automation/`. Fixes, tests, version bumps and deletions pass. An owner-approved exception is `APEX_SCOPE_APPROVED="<reason>" bash scripts/ci.sh`; the reason is printed in the CI output so it can be quoted in the PR.
+- **Scope guard in CI.** `scripts/check-scope.mjs` runs in `scripts/ci.sh` and fails the run when a branch adds a page, layout or API route under `apps/web/app`, a workspace app or package, a dependency in any `package.json`, a file under `automation/`, or any added or changed file under `.github/`. Fixes, tests, version bumps and deletions pass. An owner-approved exception is `APEX_SCOPE_APPROVED="<reason>" bash scripts/ci.sh`; the reason is printed in the CI output so it can be quoted in the PR.
 - **The rule itself.** AGENTS.md forbids agents from setting `APEX_SCOPE_APPROVED` or weakening the scope or documentation guards without the owner's explicit approval.
 - **The PR rule.** Under AGENTS.md, every PR description must state which core-path step it advances. If the answer is "none", it doesn't merge during the freeze.
 
