@@ -6,6 +6,7 @@
 //   - a workspace app or package (apps/*/package.json, packages/*/package.json)
 //   - a runtime or dev dependency in any package.json
 //   - a file under automation/
+//   - any added or changed file under .github/ (CI workflows)
 // Fixes, refactors and tests inside existing surfaces pass. An owner-approved
 // exception is APEX_SCOPE_APPROVED="<reason>" on the command line; agents
 // must never set it themselves.
@@ -72,6 +73,13 @@ function depsAt(ref, file) {
   return names;
 }
 
+const changed = git("diff", "--name-only", "--no-ext-diff", mergeBase, head)
+  .split("\n")
+  .filter(Boolean);
+for (const file of changed)
+  if (file.startsWith(".github/"))
+    violations.push(`CI workflow change: ${file}`);
+
 const manifests = git("diff", "--name-only", "--no-ext-diff", mergeBase, head)
   .split("\n")
   .filter((f) => f === "package.json" || f.endsWith("/package.json"));
@@ -84,7 +92,7 @@ for (const file of manifests) {
 
 if (violations.length === 0) {
   console.log(
-    "Scope guard: PASS (no new screens, endpoints, packages, dependencies or automation)",
+    "Scope guard: PASS (no new screens, endpoints, packages, dependencies, automation or workflow changes)",
   );
   process.exit(0);
 }
