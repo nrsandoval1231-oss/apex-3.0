@@ -9,7 +9,7 @@ Ship a working operating system for Apex Designer Pools. Working, tested product
 - React Hook Form and Zod for complex forms; TanStack Table for advanced tables; FullCalendar only when scheduling UI needs it.
 - PostgreSQL with Drizzle ORM/Drizzle Kit; Better Auth for authentication; deny-by-default server-side authorization.
 - Cloudflare Workers hosting using the OpenNext Cloudflare adapter; Cloudflare Hyperdrive for PostgreSQL connectivity and R2 for object storage.
-- Vitest for unit/integration tests; Playwright for browser acceptance; local CI via scripts/ci.sh. GitHub Actions is prohibited for APEX 3.0.
+- Vitest for unit/integration tests; Playwright for browser acceptance; local CI via scripts/ci.sh. GitHub Actions is limited to the two owner-approved workflows (2026-11-26): `.github/workflows/ci.yml` (runs scripts/ci.sh) and `.github/workflows/prepare-staging.yml` (builds the release manifest). No workflow may deploy or hold deployment credentials, and none may be added or changed without explicit owner approval; the scope guard enforces this.
 - Sentry before production; QuickBooks remains external accounting authority through a bounded adapter.
 - Do not replace any locked technology without explicit owner approval. Do not install future-stage dependencies prematurely.
 - Cloudflare runtime compatibility, database driver/transactions, Better Auth sessions and OpenNext preview/deploy must be proven before production.
@@ -31,6 +31,9 @@ Ship a working operating system for Apex Designer Pools. Working, tested product
 - Every PR must state shipped behavior, tests, risks and remaining blockers.
 - Never claim a test, deployment or integration passed unless verified.
 - Never commit secrets, production customer records or private rate cards.
+
+## Environment configuration
+- `apps/web/wrangler.jsonc` keeps placeholder Hyperdrive and R2 values. Staging and production bindings live only in their own untracked Wrangler configs (`wrangler.staging.jsonc`, later `wrangler.production.jsonc`), never in the checked-in default.
 
 ## Immediate priority — feature freeze, owner set 2026-11-26
 Feature scope is frozen until the core path runs on Cloudflare staging and has been used by one real Apex customer.

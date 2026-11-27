@@ -119,7 +119,7 @@ Sign in at `/today` with `manager@apex.local` / `Apex-local-2026!` (also `admin@
 
 ## Testing and CI
 
-`bash scripts/ci.sh` is the single local gate (GitHub Actions is prohibited). Export a disposable local `DATABASE_URL` first. In order it:
+`bash scripts/ci.sh` is the gate. GitHub Actions runs it through two owner-approved workflows only: `ci.yml` runs `scripts/ci.sh` with browsers on pull requests, and `prepare-staging.yml` builds the release manifest on manual dispatch. Neither deploys, and the scope guard blocks any other change under `.github/` without owner approval. Export a disposable local `DATABASE_URL` first. In order it:
 
 1. Installs locked dependencies, runs ESLint and the Prettier check (changed files only), applies migrations, typechecks, runs Vitest, builds Next.js once and runs the documentation guard, the scope guard and their self-tests.
 2. Runs the Playwright application and marketing suites and the local automation and release app smokes.
