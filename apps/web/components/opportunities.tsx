@@ -989,6 +989,7 @@ export function OpportunityDetail({ id }: { id: string }) {
           <PropertySection
             lead={lead}
             properties={loaded?.properties ?? null}
+            propertiesFailed={failed !== null}
             inquiryAddress={
               [...inquiries]
                 .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -1074,9 +1075,11 @@ function PropertySection({
   properties,
   inquiryAddress,
   onSaved,
+  propertiesFailed,
 }: {
   lead: Lead;
   properties: DetailProperty[] | null;
+  propertiesFailed: boolean;
   inquiryAddress: string;
   onSaved: () => void;
 }) {
@@ -1127,7 +1130,11 @@ function PropertySection({
       {!lead.customerId ? (
         <p>Link a customer to this opportunity before adding a property.</p>
       ) : properties === null ? (
-        <p role="status">Loading properties…</p>
+        <p>
+          {propertiesFailed
+            ? "Properties are unavailable. Reload the page to retry."
+            : "Loading properties…"}
+        </p>
       ) : (
         <fieldset
           className="operation-form crm-pending-fields"
