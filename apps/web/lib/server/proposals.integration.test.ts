@@ -48,6 +48,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
     const opportunityId = crypto.randomUUID(),
       otherOpportunityId = crypto.randomUUID(),
       secondOpportunityId = crypto.randomUUID();
+    const propertyId = crypto.randomUUID(),
+      reassignedPropertyId = crypto.randomUUID();
     const manager: Context = { tenantId, userId: managerId, role: "manager" };
     const outsider: Context = {
       tenantId: otherTenant,
@@ -105,10 +107,30 @@ describe.skipIf(!process.env.DATABASE_URL)(
           name: "Fictional reassigned homeowner",
         },
       ]);
+      await db.insert(s.properties).values([
+        {
+          id: propertyId,
+          tenantId,
+          customerId,
+          street: "1 Fictional Way",
+          city: "Lubbock",
+          state: "TX",
+          postalCode: "79401",
+          normalizedKey: "1 fictional way|79401",
+        },
+        {
+          id: reassignedPropertyId,
+          tenantId,
+          customerId: reassignedCustomerId,
+          street: "2 Fictional Way",
+          normalizedKey: "2 fictional way|",
+        },
+      ]);
       await db.insert(s.leads).values([
         {
           id: opportunityId,
           customerId,
+          propertyId,
           tenantId,
           name: "Fictional sourced pool",
           email: "proposal@example.test",
@@ -119,6 +141,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         {
           id: secondOpportunityId,
           customerId,
+          propertyId,
           tenantId,
           name: "Second fictional opportunity",
           email: "second-proposal@example.test",
@@ -168,6 +191,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
           .delete(s.leads)
           .where(sql`${s.leads.tenantId} in (${tenantId},${otherTenant})`);
         await tx
+          .delete(s.properties)
+          .where(sql`${s.properties.tenantId} in (${tenantId},${otherTenant})`);
+        await tx
           .delete(s.customers)
           .where(sql`${s.customers.tenantId} in (${tenantId},${otherTenant})`);
         await tx
@@ -185,6 +211,72 @@ describe.skipIf(!process.env.DATABASE_URL)(
           .where(sql`${s.tenants.id} in (${tenantId},${otherTenant})`);
       });
       await closeDatabase();
+    });
+    it("freezes the linked site into the proposal and flags a proposal without one", async () => {
+      const generated = await generateProposal(db, manager, {
+        opportunityId: secondOpportunityId,
+        requestedType: "preliminary",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      const issued = await getProposal(
+        db,
+        manager,
+        generated.id,
+        generated.versionId,
+      );
+      expect(issued.document.siteAddress).toBe(
+        "1 Fictional Way, Lubbock, TX 79401",
+      );
+      expect(issued.document.disclosures).not.toContain(
+        "Link the project property so the proposal names the site.",
+      );
+      // Editing the property later never changes the issued version.
+      await db
+        .update(s.properties)
+        .set({ street: "9 Changed Street" })
+        .where(eq(s.properties.id, propertyId));
+      try {
+        const reread = await getProposal(
+          db,
+          manager,
+          generated.id,
+          generated.versionId,
+        );
+        expect(reread.document.siteAddress).toBe(
+          "1 Fictional Way, Lubbock, TX 79401",
+        );
+        expect(reread.contentHash).toBe(issued.contentHash);
+      } finally {
+        await db
+          .update(s.properties)
+          .set({ street: "1 Fictional Way" })
+          .where(eq(s.properties.id, propertyId));
+      }
+      // No property: allowed as preliminary, with the reason disclosed.
+      const siteless = crypto.randomUUID();
+      await db.insert(s.leads).values({
+        id: siteless,
+        customerId,
+        tenantId,
+        name: "Siteless fictional opportunity",
+        email: "siteless@example.test",
+        division: "designer-pools",
+        details: "No property linked",
+        source: "test",
+      });
+      const flagged = await generateProposal(db, manager, {
+        opportunityId: siteless,
+        requestedType: "preliminary",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      expect(flagged.readiness).toBe("Preliminary");
+      const document = (
+        await getProposal(db, manager, flagged.id, flagged.versionId)
+      ).document;
+      expect(document.siteAddress).toBeNull();
+      expect(document.disclosures).toContain(
+        "Link the project property so the proposal names the site.",
+      );
     });
     it("creates an honest preliminary source snapshot, is idempotent, and denies another tenant or member", async () => {
       const input = {
@@ -866,7 +958,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(first.readiness).toBe("Ready");
       await db
         .update(s.leads)
-        .set({ customerId: reassignedCustomerId })
+        .set({
+          customerId: reassignedCustomerId,
+          propertyId: reassignedPropertyId,
+        })
         .where(eq(s.leads.id, opportunityId));
       try {
         await expect(
@@ -881,7 +976,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       } finally {
         await db
           .update(s.leads)
-          .set({ customerId })
+          .set({ customerId, propertyId })
           .where(eq(s.leads.id, opportunityId));
       }
 

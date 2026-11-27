@@ -1,5 +1,6 @@
 import {
   and,
+  asc,
   desc,
   eq,
   getTableColumns,
@@ -7,6 +8,7 @@ import {
   inArray,
   isNull,
   lt,
+  ne,
   notInArray,
   or,
   sql,
@@ -41,6 +43,9 @@ import {
   inquiryInput,
   leadInput,
   leadUpdateInput,
+  propertyMatchKey,
+  type Property,
+  type PropertyInput,
   type CrmSnapshot,
   type Inquiry,
   type Lead,
@@ -344,10 +349,45 @@ export async function getOpportunity(
       .orderBy(desc(s.inquiries.createdAt))
       .limit(CRM_DETAIL_HISTORY_LIMIT),
   ]);
+  const properties = lead.customerId
+    ? await db
+        .select()
+        .from(s.properties)
+        .where(
+          and(
+            eq(s.properties.tenantId, context.tenantId),
+            eq(s.properties.customerId, lead.customerId),
+          ),
+        )
+        .orderBy(asc(s.properties.createdAt))
+    : [];
+  // Possible duplicates: the same match key on another customer's site. Never merged here.
+  const keys = properties.flatMap((row) =>
+    row.normalizedKey ? [row.normalizedKey] : [],
+  );
+  const matches = keys.length
+    ? await db
+        .select({ key: s.properties.normalizedKey })
+        .from(s.properties)
+        .where(
+          and(
+            eq(s.properties.tenantId, context.tenantId),
+            inArray(s.properties.normalizedKey, keys),
+            ne(s.properties.customerId, lead.customerId!),
+          ),
+        )
+    : [];
+  const duplicateKeys = new Set(matches.map((m) => m.key));
   return {
     lead: publicLead(lead),
     activities: activities.map(publicActivity),
     inquiries: inquiries.map(publicInquiry),
+    properties: properties.map((row) => ({
+      ...publicProperty(row),
+      possibleDuplicate: Boolean(
+        row.normalizedKey && duplicateKeys.has(row.normalizedKey),
+      ),
+    })),
   };
 }
 function body(request: Request) {
@@ -417,6 +457,7 @@ export async function mutateLead(
         );
       let values: ReturnType<typeof leadInput.parse>;
       let note: string | undefined;
+      let newProperty: PropertyInput | undefined;
       if (existing) {
         const patch = parsed(leadUpdateInput.safeParse(input));
         if (patch.version !== existing.version)
@@ -424,8 +465,21 @@ export async function mutateLead(
             409,
             "This opportunity changed. Refresh before saving.",
           );
-        const { version: _, note: submittedNote, ...changes } = patch;
+        const {
+          version: _,
+          note: submittedNote,
+          newProperty: submittedProperty,
+          ...changes
+        } = patch;
         note = submittedNote;
+        newProperty = submittedProperty;
+        // Moving the opportunity to another customer drops a site that belongs to the old one.
+        if (
+          "customerId" in changes &&
+          changes.customerId !== existing.customerId &&
+          !("propertyId" in changes)
+        )
+          changes.propertyId = null;
         const {
           id: __,
           createdAt: ___,
@@ -469,6 +523,44 @@ export async function mutateLead(
         )[0]
       )
         throw new OperationError(400, "Customer must belong to this workspace");
+      if (newProperty) {
+        if (!values.customerId)
+          throw new OperationError(
+            400,
+            "Link a customer before adding a property",
+          );
+        values.propertyId = await createOrReuseProperty(
+          tx as unknown as Database,
+          context,
+          values.customerId,
+          newProperty,
+        );
+      } else if (
+        values.propertyId &&
+        !(
+          await tx
+            .select({ id: s.properties.id })
+            .from(s.properties)
+            .where(
+              and(
+                eq(s.properties.tenantId, context.tenantId),
+                eq(s.properties.id, values.propertyId),
+                ...(values.customerId
+                  ? [eq(s.properties.customerId, values.customerId)]
+                  : []),
+              ),
+            )
+        )[0]
+      )
+        throw new OperationError(
+          400,
+          "Property must belong to this opportunity's customer",
+        );
+      if (values.propertyId && !values.customerId)
+        throw new OperationError(
+          400,
+          "Property must belong to this opportunity's customer",
+        );
       const recordId = id ?? crypto.randomUUID(),
         version = (existing?.version ?? 0) + 1;
       // A lead created from a website inquiry is matched to later inquiries by a key
@@ -515,8 +607,14 @@ export async function mutateLead(
           : existing
             ? "lead.updated"
             : "lead.created",
+        // Never put an address in the summary: only staff notes are redacted as free text.
         summary:
-          note ?? (existing ? "Opportunity updated" : "Opportunity created"),
+          note ??
+          (newProperty
+            ? "Property added and linked"
+            : existing
+              ? "Opportunity updated"
+              : "Opportunity created"),
         before: existing ? publicLead(existing) : null,
         after: publicLead(updated),
       });
@@ -528,6 +626,51 @@ export async function mutateLead(
         throw duplicateContactConflict();
       throw error;
     });
+}
+/** Adds a site to a customer, or returns the customer's existing site with the same match key. */
+async function createOrReuseProperty(
+  db: Database,
+  context: Context,
+  customerId: string,
+  input: PropertyInput,
+): Promise<string> {
+  const normalizedKey = propertyMatchKey(input);
+  if (normalizedKey) {
+    const [same] = await db
+      .select({ id: s.properties.id })
+      .from(s.properties)
+      .where(
+        and(
+          eq(s.properties.tenantId, context.tenantId),
+          eq(s.properties.customerId, customerId),
+          eq(s.properties.normalizedKey, normalizedKey),
+        ),
+      )
+      .limit(1);
+    if (same) return same.id;
+  }
+  const id = crypto.randomUUID();
+  await db.insert(s.properties).values({
+    ...input,
+    id,
+    tenantId: context.tenantId,
+    customerId,
+    normalizedKey,
+    createdBy: context.userId,
+  });
+  return id;
+}
+function publicProperty(row: typeof s.properties.$inferSelect): Property {
+  return {
+    id: row.id,
+    customerId: row.customerId,
+    label: row.label,
+    street: row.street,
+    city: row.city,
+    state: row.state,
+    postalCode: row.postalCode,
+    createdAt: row.createdAt.toISOString(),
+  };
 }
 function duplicateContactConflict() {
   return new OperationError(

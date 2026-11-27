@@ -148,6 +148,36 @@ export const customers = pgTable(
   },
   (t) => [unique().on(t.tenantId, t.id)],
 );
+// A site where work may happen. Belongs to one customer; a customer may have several.
+// normalized_key is a lowercase street+postal match key for duplicate hints (never auto-merged).
+export const properties = pgTable(
+  "properties",
+  {
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id").notNull(),
+    customerId: uuid("customer_id").notNull(),
+    label: text("label").notNull().default(""),
+    street: text("street").notNull(),
+    city: text("city").notNull().default(""),
+    state: text("state").notNull().default(""),
+    postalCode: text("postal_code").notNull().default(""),
+    normalizedKey: text("normalized_key"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+    createdBy: text("created_by"),
+  },
+  (t) => [
+    unique().on(t.tenantId, t.id),
+    unique().on(t.tenantId, t.customerId, t.id),
+    foreignKey({
+      columns: [t.tenantId, t.customerId],
+      foreignColumns: [customers.tenantId, customers.id],
+    }),
+    index("property_match").on(t.tenantId, t.normalizedKey),
+    index("property_customer").on(t.tenantId, t.customerId),
+  ],
+);
 export const projects = pgTable(
   "projects",
   {
@@ -317,6 +347,8 @@ export const leads = pgTable(
       .notNull()
       .references(() => tenants.id),
     customerId: uuid("customer_id"),
+    // The site this opportunity is for; must belong to the lead's customer.
+    propertyId: uuid("property_id"),
     name: text("name").notNull(),
     email: text("email").notNull(),
     phone: text("phone").notNull().default(""),
@@ -351,6 +383,20 @@ export const leads = pgTable(
       columns: [t.tenantId, t.ownerId],
       foreignColumns: [memberships.tenantId, memberships.userId],
     }),
+    // Same tenant and same customer: a lead can never point at another customer's site.
+    foreignKey({
+      name: "lead_property_fk",
+      columns: [t.tenantId, t.customerId, t.propertyId],
+      foreignColumns: [
+        properties.tenantId,
+        properties.customerId,
+        properties.id,
+      ],
+    }),
+    check(
+      "lead_property_customer",
+      sql`${t.propertyId} is null or ${t.customerId} is not null`,
+    ),
     check(
       "lead_division",
       sql`${t.division} in ('designer-pools','concrete-coating','design-renovation')`,

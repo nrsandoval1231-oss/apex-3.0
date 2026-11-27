@@ -54,6 +54,8 @@ export const inquiryInput = z
   .object({
     submissionId: z.string().uuid(),
     ...contact,
+    // Optional free-text project address; staff turn it into a Property during qualification.
+    projectAddress: text(300).optional(),
     consent: z.boolean(),
     landingPage: text(2048).min(1),
     attribution: attributionInput.default({}),
@@ -63,6 +65,7 @@ export const leadInput = z
   .object({
     ...contact,
     customerId: z.string().uuid().nullable().default(null),
+    propertyId: z.string().uuid().nullable().default(null),
     source: text(300).min(1).default("manual"),
     stage: z.enum(stages).default("new"),
     qualification: z.enum(qualifications).default("unreviewed"),
@@ -76,6 +79,7 @@ export const leadUpdateInput = leadInput
     phone: text(35),
     serviceInterest: text(200),
     customerId: z.string().uuid().nullable(),
+    propertyId: z.string().uuid().nullable(),
     source: text(300).min(1),
     stage: z.enum(stages),
     qualification: z.enum(qualifications),
@@ -87,9 +91,54 @@ export const leadUpdateInput = leadInput
   .extend({
     version: z.number().int().positive(),
     note: text(4000).min(1).optional(),
+    // Create a site for the lead's customer and link it to this opportunity.
+    newProperty: z.lazy(() => propertyInput).optional(),
   })
   .strict();
 export const leadUpdate = leadUpdateInput;
+export const propertyInput = z
+  .object({
+    label: text(100).default(""),
+    street: text(200).min(1),
+    city: text(100).default(""),
+    state: text(50).default(""),
+    postalCode: text(20).default(""),
+  })
+  .strict();
+export type PropertyInput = z.infer<typeof propertyInput>;
+export type Property = {
+  id: string;
+  customerId: string;
+  label: string;
+  street: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  createdAt: string;
+};
+/** Lowercase street + postal code with punctuation and runs of spaces collapsed; null when empty. */
+export function propertyMatchKey(value: {
+  street: string;
+  postalCode: string;
+}): string | null {
+  const norm = (v: string) =>
+    v
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  const street = norm(value.street);
+  return street ? `${street}|${norm(value.postalCode)}` : null;
+}
+/** One line for display and proposal snapshots: "label: street, city, state postal". */
+export function formatPropertyAddress(value: {
+  street: string;
+  city: string;
+  state: string;
+  postalCode: string;
+}): string {
+  const region = [value.state, value.postalCode].filter(Boolean).join(" ");
+  return [value.street, value.city, region].filter(Boolean).join(", ");
+}
 export type Lead = z.infer<typeof leadInput> & {
   id: string;
   createdAt: string;

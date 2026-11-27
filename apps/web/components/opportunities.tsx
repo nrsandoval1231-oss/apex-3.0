@@ -18,7 +18,9 @@ import {
   stages,
   qualifications,
   leadInput,
+  formatPropertyAddress,
   type Lead,
+  type Property,
 } from "../lib/crm";
 import { useTodayKey } from "./use-local-today";
 import { readJsonBody } from "../lib/read-json";
@@ -539,7 +541,10 @@ export function OpportunitiesView() {
   );
 }
 
-type LeadFields = Omit<Lead, "id" | "createdAt" | "updatedAt" | "version">;
+type LeadFields = Omit<
+  Lead,
+  "id" | "createdAt" | "updatedAt" | "version" | "propertyId"
+>;
 type LeadFormValues = {
   [Key in keyof LeadFields]: NonNullable<LeadFields[Key]>;
 };
@@ -825,6 +830,7 @@ export function OpportunityDetail({ id }: { id: string }) {
     | (Pick<CrmSnapshot, "activities" | "inquiries"> & {
         key: string;
         lead: Lead;
+        properties: DetailProperty[];
       })
     | { key: string; status: number }
     | null
@@ -868,6 +874,7 @@ export function OpportunityDetail({ id }: { id: string }) {
             lead: body.lead,
             activities: body.activities,
             inquiries: body.inquiries,
+            properties: Array.isArray(body.properties) ? body.properties : [],
           });
         else setHistory({ key: historyKey, status: response.status });
       })
@@ -973,11 +980,24 @@ export function OpportunityDetail({ id }: { id: string }) {
         </span>
       </div>
       <div className="crm-detail-grid">
-        <section className="panel crm-section">
-          <h2>Opportunity details</h2>
-          <p>Keep contact information and the next step up to date.</p>
-          <LeadForm key={lead.id} lead={lead} onSaved={refreshDetail} />
-        </section>
+        <div>
+          <section className="panel crm-section">
+            <h2>Opportunity details</h2>
+            <p>Keep contact information and the next step up to date.</p>
+            <LeadForm key={lead.id} lead={lead} onSaved={refreshDetail} />
+          </section>
+          <PropertySection
+            lead={lead}
+            properties={loaded?.properties ?? null}
+            inquiryAddress={
+              [...inquiries]
+                .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+                .map((i) => i.payload.projectAddress)
+                .find((v): v is string => typeof v === "string" && !!v) ?? ""
+            }
+            onSaved={refreshDetail}
+          />
+        </div>
         <div>
           <section className="panel crm-section">
             <h2>Activity & notes</h2>
@@ -1045,6 +1065,156 @@ export function OpportunityDetail({ id }: { id: string }) {
         </div>
       </div>
     </div>
+  );
+}
+type DetailProperty = Property & { possibleDuplicate: boolean };
+/** The opportunity's project site: pick one of the customer's properties or add one. */
+function PropertySection({
+  lead,
+  properties,
+  inquiryAddress,
+  onSaved,
+}: {
+  lead: Lead;
+  properties: DetailProperty[] | null;
+  inquiryAddress: string;
+  onSaved: () => void;
+}) {
+  const { mutate } = useOperations();
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState("");
+  const [adding, setAdding] = useState(false);
+  const linked = properties?.find((p) => p.id === lead.propertyId);
+  async function save(change: Record<string, unknown>, done: string) {
+    setPending(true);
+    setMessage("");
+    try {
+      await mutate(`/api/opportunities/${lead.id}`, "PATCH", {
+        version: lead.version,
+        ...change,
+      });
+      setMessage(done);
+      setAdding(false);
+      onSaved();
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Unable to save the property.",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+  function add(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const field = (name: string) => String(form.get(name) ?? "").trim();
+    void save(
+      {
+        newProperty: {
+          label: field("label"),
+          street: field("street"),
+          city: field("city"),
+          state: field("state"),
+          postalCode: field("postalCode"),
+        },
+      },
+      "Property added.",
+    );
+  }
+  return (
+    <section className="panel crm-section" aria-labelledby="crm-property">
+      <h2 id="crm-property">Project property</h2>
+      {!lead.customerId ? (
+        <p>Link a customer to this opportunity before adding a property.</p>
+      ) : properties === null ? (
+        <p role="status">Loading properties…</p>
+      ) : (
+        <fieldset
+          className="operation-form crm-pending-fields"
+          disabled={pending}
+        >
+          <p>
+            {linked
+              ? `Site: ${linked.label ? `${linked.label} · ` : ""}${formatPropertyAddress(linked)}`
+              : "No property linked. Proposals stay preliminary until one is."}
+          </p>
+          {linked?.possibleDuplicate && (
+            <p role="note">
+              Possible duplicate: another customer has a property at this
+              address. Review it before merging any records.
+            </p>
+          )}
+          {properties.length > 0 && (
+            <label>
+              Customer properties
+              <select
+                value={lead.propertyId ?? ""}
+                onChange={(event) =>
+                  void save(
+                    { propertyId: event.target.value || null },
+                    event.target.value
+                      ? "Property linked."
+                      : "Property unlinked.",
+                  )
+                }
+              >
+                <option value="">No property</option>
+                {properties.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label ? `${p.label} · ` : ""}
+                    {formatPropertyAddress(p)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {adding ? (
+            <form className="operation-form" onSubmit={add}>
+              <label>
+                Street address
+                <input
+                  name="street"
+                  required
+                  maxLength={200}
+                  defaultValue={inquiryAddress}
+                />
+              </label>
+              <label>
+                City
+                <input name="city" maxLength={100} />
+              </label>
+              <label>
+                State
+                <input name="state" maxLength={50} />
+              </label>
+              <label>
+                ZIP
+                <input name="postalCode" maxLength={20} />
+              </label>
+              <label>
+                Label <span>(optional)</span>
+                <input
+                  name="label"
+                  maxLength={100}
+                  placeholder="For example, main house"
+                />
+              </label>
+              <div className="form-actions">
+                <Button variant="primary">
+                  {pending ? "Saving…" : "Save property"}
+                </Button>
+                <Button type="button" onClick={() => setAdding(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <Button onClick={() => setAdding(true)}>Add property</Button>
+          )}
+        </fieldset>
+      )}
+      {message && <p role="status">{message}</p>}
+    </section>
   );
 }
 function readable(value: unknown): string {

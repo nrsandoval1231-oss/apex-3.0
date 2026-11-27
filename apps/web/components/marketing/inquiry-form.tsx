@@ -121,6 +121,7 @@ export function InquiryForm({
     event.preventDefault();
     if (submitting.current || !token) return;
     const form = new FormData(event.currentTarget);
+    const projectAddress = String(form.get("projectAddress") ?? "").trim();
     const payload = {
       name: String(form.get("name") ?? "").trim(),
       email: String(form.get("email") ?? "").trim(),
@@ -128,6 +129,7 @@ export function InquiryForm({
       division: String(form.get("division") ?? ""),
       serviceInterest: String(form.get("serviceInterest") ?? "").trim(),
       details: String(form.get("project") ?? "").trim(),
+      ...(projectAddress ? { projectAddress } : {}),
       consent: form.get("consent") === "on",
       ...getBrowserInquiryTouch(),
     };
@@ -226,6 +228,15 @@ export function InquiryForm({
         <label className="inquiry-wide">
           Tell us about your project
           <textarea name="project" rows={5} maxLength={1800} required />
+        </label>
+        <label className="inquiry-wide">
+          Project address <span>(optional)</span>
+          <input
+            name="projectAddress"
+            autoComplete="street-address"
+            maxLength={300}
+            placeholder="Street, city and ZIP of the project site"
+          />
         </label>
         <label className="inquiry-wide">
           Service interest

@@ -63,6 +63,7 @@ describe.skipIf(!enabled)(
       division: "designer-pools",
       serviceInterest: "Pool",
       details: "Private backyard details",
+      projectAddress: "12 Private Lane, Lubbock TX 79401",
       consent: true,
       landingPage: "/contact",
       attribution: {
@@ -89,7 +90,7 @@ describe.skipIf(!enabled)(
     }
     async function grantTables(role: string) {
       await pool.query(
-        `GRANT SELECT, UPDATE ON inquiries, lead_activities, leads, customers TO "${role}"`,
+        `GRANT SELECT, UPDATE ON inquiries, lead_activities, leads, customers, properties TO "${role}"`,
       );
       await pool.query(`GRANT INSERT ON lead_activities TO "${role}"`);
       await pool.query(
@@ -153,6 +154,21 @@ describe.skipIf(!enabled)(
         },
         lead.id,
       );
+      // Staff turn the inquiry address into the customer's site.
+      await mutateLead(
+        db,
+        ctx,
+        {
+          version: lead.version + 1,
+          newProperty: {
+            street: "12 Private Lane",
+            city: "Lubbock",
+            state: "TX",
+            postalCode: "79401",
+          },
+        },
+        lead.id,
+      );
       await submitInquiry(
         db,
         tenantId,
@@ -160,6 +176,7 @@ describe.skipIf(!enabled)(
           name: "Bystander",
           email: "keep@example.test",
           details: "Keep me",
+          projectAddress: "1 Keep Road",
         }),
         "fingerprint-b",
       );
@@ -173,6 +190,7 @@ describe.skipIf(!enabled)(
           s.inquiries,
           s.projects,
           s.leads,
+          s.properties,
           s.customerContacts,
           s.customers,
           s.memberships,
@@ -382,8 +400,9 @@ describe.skipIf(!enabled)(
         expect(row.payload.attribution).not.toHaveProperty("gclid");
         expect(row.payload.attribution).not.toHaveProperty("referrer");
         expect(JSON.stringify(row.payload)).not.toMatch(
-          /erase|555-0100|backyard/i,
+          /erase|555-0100|backyard|private lane/i,
         );
+        expect(row.payload.projectAddress).toBe(REDACTION_MARKER);
       }
       expect(
         inquiries.find((i) => i.leadId === bystander.id)?.payload,
@@ -400,7 +419,9 @@ describe.skipIf(!enabled)(
         );
       const history = activities.filter((a) => a.eventType !== "lead.redacted");
       expect(history.every((a) => a.redactedAt)).toBe(true);
-      expect(JSON.stringify(history)).not.toMatch(/erase|555-0100|backyard/i);
+      expect(JSON.stringify(history)).not.toMatch(
+        /erase|555-0100|backyard|private lane/i,
+      );
       expect(
         history.find((a) => a.eventType === "lead.note_added"),
       ).toMatchObject({
@@ -431,6 +452,20 @@ describe.skipIf(!enabled)(
         "Bystander",
         REDACTION_MARKER,
       ]);
+      // The redacted customer's site address is gone; the link to the lead stays.
+      const sites = await db
+        .select()
+        .from(s.properties)
+        .where(eq(s.properties.tenantId, tenantId));
+      expect(sites).toHaveLength(1);
+      expect(sites[0]).toMatchObject({
+        street: REDACTION_MARKER,
+        city: "",
+        state: "",
+        postalCode: "",
+        normalizedKey: null,
+      });
+      expect(erased.propertyId).toBe(sites[0].id);
 
       // A redacted row can never be changed again, even through the gate.
       expect(
