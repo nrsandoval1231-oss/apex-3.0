@@ -151,8 +151,10 @@ function parse<T>(
   value: unknown,
 ): T {
   const parsed = schema.safeParse(value);
+  // A malformed body is a deliberate client rejection, never a 5xx, and never
+  // echoes zod internals back to the caller.
   if (!parsed.success)
-    throw new OperationError(400, "Provide valid change-order details");
+    throw new OperationError(422, "Provide valid change-order details");
   return parsed.data;
 }
 
@@ -174,8 +176,9 @@ async function idempotentChangeOrderId(
   const hex = await digest(
     `${tenantId}:change-order:${contractId}:${key}`,
   );
-  const id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
-  return id;
+  // Force the RFC 4122 version (4) and variant (8) nibbles so the derived id
+  // passes the same uuid validation as every other database identity.
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
 function lockEventKey(
@@ -794,8 +797,10 @@ export function handleChangeOrderAction(
 }
 
 const idempotencyConstraints = new Set([
+  "change_orders_pkey",
   "change_orders_tenant_id_id_unique",
   "change_orders_tenant_id_contract_id_sequence_unique",
+  "billing_milestones_tenant_id_contract_id_sequence_unique",
 ]);
 
 function isIdempotencyConflict(error: unknown) {
