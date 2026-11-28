@@ -4,6 +4,7 @@ import { useOperations } from "./operations-provider";
 import { Button, EmptyState, PageHeader } from "./ui";
 import type { contractReviewPacket } from "../lib/proposal-handoff";
 import type { ProposalDesignOption } from "./proposal-launchpad";
+import { ProposalContract } from "./proposal-contract";
 import "./proposal-studio.css";
 import { readJsonBody } from "../lib/read-json";
 
@@ -604,6 +605,16 @@ export function ProposalStudio({
                   <pre>{JSON.stringify(handoff, null, 2)}</pre>
                 </details>
               )}
+            {detail.status === "accepted" && (
+              <ProposalContract
+                proposalId={detail.id}
+                versionId={detail.versionId}
+                versionNumber={detail.version}
+                canManage={
+                  data.role === "manager" || data.role === "admin"
+                }
+              />
+            )}
             <details className="proposal-audit">
               <summary>Version and action receipt</summary>
               <p className="proposal-hash">
