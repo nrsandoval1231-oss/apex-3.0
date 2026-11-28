@@ -396,10 +396,14 @@ describe("executeContract", () => {
       ).toThrow(/requires a 64-character evidence digest/i);
   });
 
-  it("requires an IP address for click acceptance", () => {
-    expect(() =>
-      executeContract(pending(), evidence({ ipAddress: null }), NOW),
-    ).toThrow(/IP address/i);
+  it("treats the recorded-from IP as optional metadata for click acceptance", () => {
+    const executed = executeContract(
+      pending(),
+      evidence({ ipAddress: null }),
+      NOW,
+    );
+    expect(executed.state).toBe("executed");
+    expect(executed.signer?.ipAddress).toBeNull();
     expect(() =>
       executeContract(pending(), evidence({ ipAddress: "  " }), NOW),
     ).toThrow(/IP address/i);

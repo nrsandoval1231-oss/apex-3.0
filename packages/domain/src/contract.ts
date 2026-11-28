@@ -273,8 +273,10 @@ function requireEvidence(
       );
     ipAddress = evidence.ipAddress.trim();
   }
-  if (method === "click-accept" && ipAddress === null)
-    throw new ContractError("Click acceptance requires the signer IP address.");
+  // The IP is the network address the acceptance was recorded from (staff
+  // device behind Cloudflare), not signer evidence, so it is optional. A click
+  // acceptance is evidenced by the recording member's attestation and the
+  // exact content hash, both persisted with the acceptance.
   return Object.freeze({
     signerName,
     signerEmail,
