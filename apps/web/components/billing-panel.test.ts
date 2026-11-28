@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ChangeOrderState } from "../../../packages/domain/src/change-order.js";
 import {
   allowedChangeOrderActions,
+  BillingPanel,
   BillingPanelInputError,
   formatMinorSigned,
 } from "./billing-panel";
@@ -43,6 +44,12 @@ describe("formatMinorSigned", () => {
     expect(formatMinorSigned(-Number.MAX_SAFE_INTEGER, "USD")).toContain("-");
   });
 
+  it("handles the most negative safe integer", () => {
+    expect(formatMinorSigned(Number.MIN_SAFE_INTEGER, "USD")).toBe(
+      "-$90,071,992,547,409.91",
+    );
+  });
+
   it.each([
     ["a fractional number", 1.5],
     ["NaN", Number.NaN],
@@ -69,6 +76,12 @@ describe("formatMinorSigned", () => {
       expect(error).toBeInstanceOf(RangeError);
       expect((error as BillingPanelInputError).name).toBe("BillingPanelInputError");
     }
+  });
+});
+
+describe("BillingPanel", () => {
+  it("exports a client component function", () => {
+    expect(typeof BillingPanel).toBe("function");
   });
 });
 
