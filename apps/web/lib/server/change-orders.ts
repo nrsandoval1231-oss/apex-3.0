@@ -144,9 +144,7 @@ function requireUuid(value: string, label: string): string {
 
 function parse<T>(
   schema: {
-    safeParse(value: unknown):
-      | { success: true; data: T }
-      | { success: false };
+    safeParse(value: unknown): { success: true; data: T } | { success: false };
   },
   value: unknown,
 ): T {
@@ -173,9 +171,7 @@ async function idempotentChangeOrderId(
   contractId: string,
   key: string,
 ) {
-  const hex = await digest(
-    `${tenantId}:change-order:${contractId}:${key}`,
-  );
+  const hex = await digest(`${tenantId}:change-order:${contractId}:${key}`);
   // Force the RFC 4122 version (4) and variant (8) nibbles so the derived id
   // passes the same uuid validation as every other database identity.
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
@@ -191,7 +187,10 @@ function lockEventKey(
   );
 }
 
-function linesToDomain(row: Row, lines: readonly LineRow[]): ChangeOrder["lines"] {
+function linesToDomain(
+  row: Row,
+  lines: readonly LineRow[],
+): ChangeOrder["lines"] {
   const currency = row.currency as Currency;
   return lines.map((line) => ({
     id: line.lineId,
@@ -202,11 +201,7 @@ function linesToDomain(row: Row, lines: readonly LineRow[]): ChangeOrder["lines"
 }
 
 function customerAcceptance(row: Row): ChangeOrder["customerAcceptance"] {
-  if (
-    !row.customerSignerName ||
-    !row.customerAcceptedAt ||
-    !row.contentHash
-  )
+  if (!row.customerSignerName || !row.customerAcceptedAt || !row.contentHash)
     return null;
   return {
     signerName: row.customerSignerName,
@@ -343,7 +338,9 @@ export async function listChangeOrders(
       currency: contract.currency as Currency,
       amountMinor: contract.totalMinor,
     },
-    rows.map((row) => domainChangeOrder(row, grouped.get(row.id) ?? [], contract)),
+    rows.map((row) =>
+      domainChangeOrder(row, grouped.get(row.id) ?? [], contract),
+    ),
   );
   return {
     contractId,
@@ -558,10 +555,7 @@ async function edit(
     .update(c.changeOrders)
     .set({ reason: edited.reason, lockVersion: row.lockVersion + 1 })
     .where(
-      and(
-        eq(c.changeOrders.tenantId, tenantId),
-        eq(c.changeOrders.id, row.id),
-      ),
+      and(eq(c.changeOrders.tenantId, tenantId), eq(c.changeOrders.id, row.id)),
     )
     .returning();
   if (!updated)
@@ -593,7 +587,10 @@ async function transition(
   const acceptance = input.customerAcceptance;
   // A replay of the transition this request already applied is answered with the
   // persisted row; no second billing milestone is written.
-  if (row.lockVersion === input.expectedLockVersion + 1 && row.state === input.to) {
+  if (
+    row.lockVersion === input.expectedLockVersion + 1 &&
+    row.state === input.to
+  ) {
     if (input.to === "approved" && row.approvedBy === context.userId)
       return serialized(row, lines);
     if (
@@ -616,7 +613,10 @@ async function transition(
     customerAcceptance: acceptance,
     computedContentHash: computed,
   });
-  const patch: Partial<Row> = { state: next.state, lockVersion: row.lockVersion + 1 };
+  const patch: Partial<Row> = {
+    state: next.state,
+    lockVersion: row.lockVersion + 1,
+  };
   if (input.to === "approved") {
     patch.approvedBy = next.approvedBy;
     patch.contentHash = computed;
@@ -665,7 +665,10 @@ async function transition(
         sequence,
         changeOrderId: row.id,
         label: `Change order #${row.sequence}`,
-        delta: { currency: updated.currency as Currency, amountMinor: updated.deltaMinor },
+        delta: {
+          currency: updated.currency as Currency,
+          amountMinor: updated.deltaMinor,
+        },
       });
       await tx.insert(c.billingMilestones).values({
         id: milestone.id,
@@ -709,7 +712,10 @@ export async function changeOrderAction(
     if (!row) throw new OperationError(404, "Change order not found");
     if (input.action === "edit") return edit(tx, context.tenantId, row, input);
     if (input.to === undefined || input.now === undefined)
-      throw new OperationError(400, "A target state and timestamp are required");
+      throw new OperationError(
+        400,
+        "A target state and timestamp are required",
+      );
     return transition(tx, context, row, {
       ...input,
       to: input.to,
@@ -756,7 +762,12 @@ export function handleContractChangeOrders(
       const data =
         request.method === "GET"
           ? await listChangeOrders(db, context, params.id)
-          : await createChangeOrder(db, context, params.id, await body(request));
+          : await createChangeOrder(
+              db,
+              context,
+              params.id,
+              await body(request),
+            );
       return Response.json(data, { headers: privateHeaders });
     } catch (error) {
       return changeOrderErrorResponse(error);
@@ -830,7 +841,8 @@ function isIdempotencyConflict(error: unknown) {
 export function changeOrderErrorResponse(error: unknown): Response {
   const reply = (message: string, status: number) =>
     Response.json({ error: message }, { status, headers: privateHeaders });
-  if (error instanceof OperationError) return reply(error.message, error.status);
+  if (error instanceof OperationError)
+    return reply(error.message, error.status);
   if (error instanceof ChangeOrderError || error instanceof BillingError)
     return reply(error.message, 422);
   if (error instanceof ZodError)

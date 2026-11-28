@@ -133,8 +133,16 @@ describe.skipIf(!process.env.DATABASE_URL)(
       db = await getDatabase();
       await db.insert(s.tenants).values({ id: tenantId, name: "Billing" });
       await db.insert(s.user).values([
-        { id: managerId, name: "Billing Manager", email: `${managerId}@example.test` },
-        { id: memberId, name: "Billing Member", email: `${memberId}@example.test` },
+        {
+          id: managerId,
+          name: "Billing Manager",
+          email: `${managerId}@example.test`,
+        },
+        {
+          id: memberId,
+          name: "Billing Member",
+          email: `${memberId}@example.test`,
+        },
       ]);
       await db.insert(s.memberships).values([
         { tenantId, userId: managerId, role: "manager" },
@@ -199,7 +207,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
           await tx.delete(table).where(eq(table.tenantId, tenantId));
         await tx.delete(s.leads).where(eq(s.leads.tenantId, tenantId));
         await tx.delete(s.customers).where(eq(s.customers.tenantId, tenantId));
-        await tx.delete(s.memberships).where(eq(s.memberships.tenantId, tenantId));
+        await tx
+          .delete(s.memberships)
+          .where(eq(s.memberships.tenantId, tenantId));
         await tx
           .delete(s.user)
           .where(sql`${s.user.id} in (${managerId}, ${memberId})`);
@@ -272,7 +282,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(result.queued).toBe(false);
       const accounting = result.accounting as {
         status: string;
-        receipt: { externalInvoiceId: string; status: string; totalMinor: number };
+        receipt: {
+          externalInvoiceId: string;
+          status: string;
+          totalMinor: number;
+        };
       };
       expect(accounting.status).toBe("verified");
       expect(accounting.receipt.status).toBe("open");
@@ -319,25 +333,30 @@ describe.skipIf(!process.env.DATABASE_URL)(
     });
 
     it("queues an invoice request while no accounting provider is connected", async () => {
-      const schedule = await createBillingSchedule(db, manager, queuedContractId, {
-        idempotencyKey: "schedule-queued",
-        terms: [
-          {
-            id: "deposit",
-            kind: "deposit",
-            label: "Deposit",
-            basis: { type: "percent", bps: 5000 },
-            trigger: { type: "contract-executed" },
-          },
-          {
-            id: "final",
-            kind: "final",
-            label: "Final payment",
-            basis: { type: "percent", bps: 5000 },
-            trigger: { type: "contract-executed" },
-          },
-        ],
-      });
+      const schedule = await createBillingSchedule(
+        db,
+        manager,
+        queuedContractId,
+        {
+          idempotencyKey: "schedule-queued",
+          terms: [
+            {
+              id: "deposit",
+              kind: "deposit",
+              label: "Deposit",
+              basis: { type: "percent", bps: 5000 },
+              trigger: { type: "contract-executed" },
+            },
+            {
+              id: "final",
+              kind: "final",
+              label: "Final payment",
+              basis: { type: "percent", bps: 5000 },
+              trigger: { type: "contract-executed" },
+            },
+          ],
+        },
+      );
       const deposit = requireMilestone(schedule.milestones, "deposit");
       const previous = process.env.APEX_ACCOUNTING_MODE;
       try {

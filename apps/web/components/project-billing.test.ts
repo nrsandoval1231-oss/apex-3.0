@@ -205,9 +205,9 @@ describe("mapAccountingStatus", () => {
 
   it("never claims verification without a receipt", () => {
     expect(mapAccountingStatus(base("verified"))).toBe("unknown");
-    expect(
-      mapAccountingStatus({ ...base("verified"), receipt: null }),
-    ).toBe("unknown");
+    expect(mapAccountingStatus({ ...base("verified"), receipt: null })).toBe(
+      "unknown",
+    );
   });
 
   it("rejects an undocumented status", () => {
@@ -362,9 +362,9 @@ describe("mapChangeOrdersResponse", () => {
       ...order,
       state: "signed" as never,
     }));
-    expect(() =>
-      mapChangeOrdersResponse({ ...payload, changeOrders }),
-    ).toThrow(ProjectBillingError);
+    expect(() => mapChangeOrdersResponse({ ...payload, changeOrders })).toThrow(
+      ProjectBillingError,
+    );
   });
 
   it("rejects non-integer deltas", () => {
@@ -373,14 +373,14 @@ describe("mapChangeOrdersResponse", () => {
       ...order,
       deltaMinor: 12.5,
     }));
-    expect(() =>
-      mapChangeOrdersResponse({ ...payload, changeOrders }),
-    ).toThrow(ProjectBillingError);
+    expect(() => mapChangeOrdersResponse({ ...payload, changeOrders })).toThrow(
+      ProjectBillingError,
+    );
   });
 
   it("rejects a missing revised total", () => {
-    expect(() =>
-      mapChangeOrdersResponse({ changeOrders: [] }),
-    ).toThrow(ProjectBillingError);
+    expect(() => mapChangeOrdersResponse({ changeOrders: [] })).toThrow(
+      ProjectBillingError,
+    );
   });
 });

@@ -83,7 +83,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
         { id: otherTenant, name: "Other change order acceptance" },
       ]);
       await db.insert(s.user).values([
-        { id: managerId, name: "CO Manager", email: `${managerId}@example.test` },
+        {
+          id: managerId,
+          name: "CO Manager",
+          email: `${managerId}@example.test`,
+        },
         {
           id: creatorId,
           name: "CO Creator",
@@ -254,11 +258,16 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(created.delta).toEqual({ currency: "USD", amountMinor: 100_000 });
       expect(created.lines).toHaveLength(2);
 
-      const replayed = await createChangeOrder(db, creator, executedContractId, {
-        idempotencyKey: key,
-        reason: "Customer added a water feature",
-        lines: LINES,
-      });
+      const replayed = await createChangeOrder(
+        db,
+        creator,
+        executedContractId,
+        {
+          idempotencyKey: key,
+          reason: "Customer added a water feature",
+          lines: LINES,
+        },
+      );
       expect(replayed.id).toBe(created.id);
 
       const conflict = await rejection(() =>
@@ -336,29 +345,39 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
       expect(review.state).toBe("internal-review");
 
-      const approved = await changeOrderAction(db, approver, memberChangeOrderId, {
-        idempotencyKey: crypto.randomUUID(),
-        expectedLockVersion: review.lockVersion,
-        action: "transition",
-        to: "approved",
-        now: "2026-11-28T11:30:00Z",
-      });
+      const approved = await changeOrderAction(
+        db,
+        approver,
+        memberChangeOrderId,
+        {
+          idempotencyKey: crypto.randomUUID(),
+          expectedLockVersion: review.lockVersion,
+          action: "transition",
+          to: "approved",
+          now: "2026-11-28T11:30:00Z",
+        },
+      );
       expect(approved.state).toBe("approved");
       expect(approved.approvedBy).toBe(approverId);
       expect(approved.contentHash).toMatch(/^[a-f0-9]{64}$/);
 
-      const accepted = await changeOrderAction(db, approver, memberChangeOrderId, {
-        idempotencyKey: crypto.randomUUID(),
-        expectedLockVersion: approved.lockVersion,
-        action: "transition",
-        to: "customer-accepted",
-        now: "2026-11-28T12:00:00Z",
-        customerAcceptance: {
-          signerName: "Fictional Homeowner",
-          acceptedAt: "2026-11-28T11:59:00Z",
-          contentHash: approved.contentHash as string,
+      const accepted = await changeOrderAction(
+        db,
+        approver,
+        memberChangeOrderId,
+        {
+          idempotencyKey: crypto.randomUUID(),
+          expectedLockVersion: approved.lockVersion,
+          action: "transition",
+          to: "customer-accepted",
+          now: "2026-11-28T12:00:00Z",
+          customerAcceptance: {
+            signerName: "Fictional Homeowner",
+            acceptedAt: "2026-11-28T11:59:00Z",
+            contentHash: approved.contentHash as string,
+          },
         },
-      });
+      );
       expect(accepted.state).toBe("customer-accepted");
       expect(accepted.customerAcceptance).toEqual({
         signerName: "Fictional Homeowner",
@@ -386,7 +405,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
         currency: "USD",
         amountMinor: 600_000,
       });
-      expect(listed.changeOrders.map((entry) => entry.sequence)).toEqual([1, 2]);
+      expect(listed.changeOrders.map((entry) => entry.sequence)).toEqual([
+        1, 2,
+      ]);
     });
 
     it("hides change orders from another tenant", async () => {
@@ -399,7 +420,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
       ).toBe(404);
       expect(
         changeOrderErrorResponse(
-          await rejection(() => listChangeOrders(db, outsider, executedContractId)),
+          await rejection(() =>
+            listChangeOrders(db, outsider, executedContractId),
+          ),
         ).status,
       ).toBe(404);
     });

@@ -455,9 +455,12 @@ export async function listJobs(
   db: Database,
   context: Context,
   contractId?: string,
+  projectId?: string,
 ): Promise<JobView[]> {
   if (contractId !== undefined && !UUID.test(contractId))
     throw new JobRequestError("contractId must be a lowercase UUID.");
+  if (projectId !== undefined && !UUID.test(projectId))
+    throw new JobRequestError("projectId must be a lowercase UUID.");
   const rows = await db
     .select({
       id: c.jobs.id,
@@ -498,6 +501,7 @@ export async function listJobs(
         contractId === undefined
           ? undefined
           : eq(c.jobs.contractId, contractId),
+        projectId === undefined ? undefined : eq(c.jobs.projectId, projectId),
       ),
     )
     .orderBy(desc(c.jobs.createdAt));
@@ -585,13 +589,19 @@ export function handleJobs(request: Request, params: { id?: string } = {}) {
       let data: unknown;
       if (request.method === "GET") {
         const url = new URL(request.url);
-        data = params.id
-          ? await getJob(db, context, params.id)
-          : await listJobs(
-              db,
-              context,
-              url.searchParams.get("contractId") ?? undefined,
-            );
+        const projectId = url.searchParams.get("projectId") ?? undefined;
+        if (params.id) data = await getJob(db, context, params.id);
+        else if (projectId !== undefined) {
+          // A project has at most one job (unique tenant/project); the project
+          // billing panel reads it as { job } and treats null as "no contract yet".
+          const [job] = await listJobs(db, context, undefined, projectId);
+          data = { job: job ?? null };
+        } else
+          data = await listJobs(
+            db,
+            context,
+            url.searchParams.get("contractId") ?? undefined,
+          );
       } else if (params.id) {
         data = await transitionJob(
           db,

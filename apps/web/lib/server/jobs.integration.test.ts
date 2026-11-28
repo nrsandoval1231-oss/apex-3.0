@@ -352,6 +352,17 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(await listJobs(db, outsider)).toEqual([]);
       const visible = await listJobs(db, manager, seed.contractId);
       expect(visible.map((job) => job.id)).toEqual([created.jobId]);
+      // The project billing panel finds the job from its project.
+      const byProject = await listJobs(
+        db,
+        manager,
+        undefined,
+        created.projectId,
+      );
+      expect(byProject.map((job) => job.id)).toEqual([created.jobId]);
+      expect(
+        await listJobs(db, outsider, undefined, created.projectId),
+      ).toEqual([]);
     });
 
     it("moves a job through the domain transition table idempotently", async () => {

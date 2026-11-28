@@ -36,8 +36,7 @@ export class BillingScheduleFormError extends RangeError {
 export type BillingTermKind = "deposit" | "progress" | "final";
 export type BillingTermBasis = "percent" | "fixed";
 export type BillingTermTriggerType =
-  | "contract-executed"
-  | "substantial-completion";
+  "contract-executed" | "substantial-completion";
 
 /** One editable row in the form. `value` is percent text or dollar text. */
 export interface BillingTermRow {
@@ -71,14 +70,17 @@ const MAX_BPS = 10_000;
 /** Converts exact dollar text to integer minor units without float math. */
 export function parseDollarsToMinor(value: string): number {
   if (typeof value !== "string")
-    throw new BillingScheduleFormError("Dollar amount must be entered as text.");
+    throw new BillingScheduleFormError(
+      "Dollar amount must be entered as text.",
+    );
   const match = DOLLARS.exec(value.trim());
   if (!match)
     throw new BillingScheduleFormError(
       `Dollar amount "${value}" must be a positive number with at most two decimals.`,
     );
   const minor =
-    BigInt(match[1] ?? "0") * 100n + BigInt((match[2] ?? "").padEnd(2, "0"));
+    BigInt(match[1] ?? "0") * BigInt(100) +
+    BigInt((match[2] ?? "").padEnd(2, "0"));
   if (minor > BigInt(Number.MAX_SAFE_INTEGER))
     throw new BillingScheduleFormError(
       "Dollar amount exceeds the safe integer range of minor units.",
@@ -114,9 +116,7 @@ function toTrigger(type: BillingTermTriggerType): BillingTrigger {
  * Maps editable rows to the domain terms the API request carries. Every reject
  * throws BillingScheduleFormError so the form can show the message inline.
  */
-export function toBillingTerms(
-  rows: readonly BillingTermRow[],
-): BillingTerm[] {
+export function toBillingTerms(rows: readonly BillingTermRow[]): BillingTerm[] {
   if (!Array.isArray(rows) || rows.length === 0)
     throw new BillingScheduleFormError(
       "A billing schedule requires at least one term.",
@@ -195,7 +195,10 @@ export function previewBillingSchedule(
       ),
     };
   } catch (cause) {
-    if (cause instanceof BillingError || cause instanceof BillingScheduleFormError)
+    if (
+      cause instanceof BillingError ||
+      cause instanceof BillingScheduleFormError
+    )
       return { ok: false, error: cause.message };
     throw cause;
   }
@@ -254,9 +257,8 @@ export function BillingScheduleForm({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [rows, setRows] = useState<readonly BillingTermRow[]>(
-    DEFAULT_TERM_ROWS,
-  );
+  const [rows, setRows] =
+    useState<readonly BillingTermRow[]>(DEFAULT_TERM_ROWS);
   const nextId = useRef(1);
 
   const load = useCallback(async () => {
@@ -267,7 +269,8 @@ export function BillingScheduleForm({
     const result = await readJsonBody(response);
     if (!response.ok)
       throw new Error(result.error ?? "Billing information is unavailable.");
-    if (result.milestones === undefined || result.milestones === null) return [];
+    if (result.milestones === undefined || result.milestones === null)
+      return [];
     if (!Array.isArray(result.milestones))
       throw new Error("The server returned an invalid billing schedule.");
     return result.milestones as readonly BillingMilestone[];
@@ -282,7 +285,8 @@ export function BillingScheduleForm({
         if (alive) setMilestones(schedule);
       })
       .catch((cause) => {
-        if (alive) setError(messageOf(cause, "Could not load the billing schedule."));
+        if (alive)
+          setError(messageOf(cause, "Could not load the billing schedule."));
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -293,8 +297,7 @@ export function BillingScheduleForm({
   }, [load]);
 
   const preview = useMemo(
-    () =>
-      previewBillingSchedule(rows, { currency, amountMinor: totalMinor }),
+    () => previewBillingSchedule(rows, { currency, amountMinor: totalMinor }),
     [rows, currency, totalMinor],
   );
 
@@ -357,7 +360,8 @@ export function BillingScheduleForm({
       const result = await readJsonBody(response);
       if (!response.ok)
         throw new Error(
-          result.error ?? "The billing schedule could not be saved. Please retry.",
+          result.error ??
+            "The billing schedule could not be saved. Please retry.",
         );
       setMilestones(await load());
     } catch (cause) {
@@ -377,7 +381,10 @@ export function BillingScheduleForm({
 
   if (milestones && milestones.length > 0) {
     return (
-      <section className="contract-panel" aria-labelledby="billing-schedule-heading">
+      <section
+        className="contract-panel"
+        aria-labelledby="billing-schedule-heading"
+      >
         <div className="contract-panel-head">
           <h2 id="billing-schedule-heading">Billing schedule created</h2>
         </div>
@@ -385,7 +392,9 @@ export function BillingScheduleForm({
           {milestones.map((milestone) => (
             <div key={milestone.id}>
               <dt>
-                {milestone.label} · {KIND_LABELS[milestone.kind as BillingTermKind] ?? milestone.kind}
+                {milestone.label} ·{" "}
+                {KIND_LABELS[milestone.kind as BillingTermKind] ??
+                  milestone.kind}
               </dt>
               <dd>
                 {formatMinor(
@@ -422,10 +431,15 @@ export function BillingScheduleForm({
         ) : null}
       </div>
 
-      <form noValidate onSubmit={submit} aria-labelledby="billing-schedule-heading">
+      <form
+        noValidate
+        onSubmit={submit}
+        aria-labelledby="billing-schedule-heading"
+      >
         <p className="contract-panel-hint">
           Percent terms must total 100% of the amount left after fixed terms. A
-          deposit, when present, must come first and the final term must be last.
+          deposit, when present, must come first and the final term must be
+          last.
         </p>
 
         {rows.map((row, index) => {
@@ -541,7 +555,11 @@ export function BillingScheduleForm({
           >
             Add term
           </Button>
-          <Button type="submit" variant="primary" disabled={busy || !preview.ok}>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={busy || !preview.ok}
+          >
             Create billing schedule
           </Button>
         </div>

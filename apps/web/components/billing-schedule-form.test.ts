@@ -103,9 +103,11 @@ describe("toBillingTerms", () => {
       "progress",
       "final",
     ]);
-    expect(terms.map((term) => (term.basis.type === "percent" ? term.basis.bps : -1))).toEqual([
-      3000, 4000, 3000,
-    ]);
+    expect(
+      terms.map((term) =>
+        term.basis.type === "percent" ? term.basis.bps : -1,
+      ),
+    ).toEqual([3000, 4000, 3000]);
     expect(terms[0]?.trigger).toEqual({ type: "contract-executed" });
     expect(terms[1]?.trigger).toEqual({ type: "substantial-completion" });
   });
@@ -193,10 +195,10 @@ describe("previewBillingSchedule", () => {
   });
 
   it("allocates leftover cents deterministically", () => {
-    const preview = previewBillingSchedule(
-      DEFAULT_TERM_ROWS,
-      { currency: "USD", amountMinor: 100001 },
-    );
+    const preview = previewBillingSchedule(DEFAULT_TERM_ROWS, {
+      currency: "USD",
+      amountMinor: 100001,
+    });
     if (!preview.ok) throw new Error(preview.error);
     expect(preview.totalMinor).toBe(100001);
     expect(preview.milestones.map((m) => m.amount.amountMinor)).toEqual([

@@ -34,7 +34,10 @@ const MILESTONE_KINDS: readonly BillingMilestoneKind[] = [
   "final",
   "change-order",
 ];
-const ELIGIBILITIES: readonly BillingEligibility[] = ["eligible", "not-eligible"];
+const ELIGIBILITIES: readonly BillingEligibility[] = [
+  "eligible",
+  "not-eligible",
+];
 const ACCOUNTING_STATUSES = [
   "not-requested",
   "requested",
@@ -111,7 +114,10 @@ export interface ChangeOrderResponse {
 
 export interface ChangeOrdersResponse {
   readonly changeOrders: readonly ChangeOrderResponse[];
-  readonly revisedTotal: { readonly currency: Currency; readonly amountMinor: number };
+  readonly revisedTotal: {
+    readonly currency: Currency;
+    readonly amountMinor: number;
+  };
 }
 
 export interface ProjectBillingView {
@@ -123,17 +129,17 @@ export interface ProjectBillingView {
 
 export interface ProjectChangeOrdersView {
   readonly changeOrders: readonly BillingPanelChangeOrder[];
-  readonly revisedTotal: { readonly currency: Currency; readonly amountMinor: number };
+  readonly revisedTotal: {
+    readonly currency: Currency;
+    readonly amountMinor: number;
+  };
 }
 
 // ---------------------------------------------------------------------------
 // Runtime validation helpers. Every rejection is a ProjectBillingError.
 // ---------------------------------------------------------------------------
 
-function requireRecord(
-  value: unknown,
-  field: string,
-): Record<string, unknown> {
+function requireRecord(value: unknown, field: string): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     throw new ProjectBillingError(`${field} must be an object.`);
   return value as Record<string, unknown>;
@@ -185,9 +191,7 @@ function requireCurrency(value: unknown, field: string): Currency {
 // ---------------------------------------------------------------------------
 
 /** Parses the `GET /api/jobs` body; a project without a job maps to null. */
-export function parseJobResponse(
-  payload: unknown,
-): ProjectJobResponse | null {
+export function parseJobResponse(payload: unknown): ProjectJobResponse | null {
   const body = requireRecord(payload, "Job response");
   if (body.job === null || body.job === undefined) return null;
   const job = requireRecord(body.job, "job");
@@ -284,7 +288,10 @@ function mapMilestone(
     sequence: requireSequence(milestone.sequence, `${field}.sequence`),
     kind: kind as BillingMilestoneKind,
     label: requireString(milestone.label, `${field}.label`),
-    amountMinor: requireSafeMinor(milestone.amountMinor, `${field}.amountMinor`),
+    amountMinor: requireSafeMinor(
+      milestone.amountMinor,
+      `${field}.amountMinor`,
+    ),
     eligibility: eligibility as BillingEligibility,
     accounting: mapAccountingStatus(mapped),
     discrepancy: mapped.discrepancy,
@@ -392,10 +399,11 @@ export function dollarsToMinor(input: string): number {
     );
   const whole = text.split(".")[0].replaceAll(",", "");
   const fraction = (match[1] ?? "").padEnd(2, "0");
-  const minor = BigInt(whole) * 100n + BigInt(fraction);
+  const minor = BigInt(whole) * BigInt(100) + BigInt(fraction);
   if (minor > BigInt(Number.MAX_SAFE_INTEGER))
     throw new ProjectBillingError("Amount is too large.");
-  if (minor <= 0n) throw new ProjectBillingError("Amount must be greater than zero.");
+  if (minor <= BigInt(0))
+    throw new ProjectBillingError("Amount must be greater than zero.");
   return Number(minor);
 }
 
@@ -568,7 +576,9 @@ export function ProjectBilling({
       if (!trimmedReason)
         throw new ProjectBillingError("A change order needs a reason.");
       if (lines.length === 0)
-        throw new ProjectBillingError("A change order needs at least one line.");
+        throw new ProjectBillingError(
+          "A change order needs at least one line.",
+        );
       const parsed = lines.map((line) => {
         const description = line.description.trim();
         if (!description)
@@ -620,7 +630,9 @@ export function ProjectBilling({
     return (
       <section className="panel operations-section">
         <h2>Billing and change orders</h2>
-        <p>No contract yet. Billing starts once a proposal becomes a contract.</p>
+        <p>
+          No contract yet. Billing starts once a proposal becomes a contract.
+        </p>
       </section>
     );
 

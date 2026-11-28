@@ -66,8 +66,7 @@ function manager(context: Context) {
     throw new OperationError(403, "A manager is required for billing");
 }
 
-const UUID =
-  /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
 const CURRENCIES: readonly Currency[] = ["USD", "CAD", "EUR", "GBP"];
 
@@ -162,7 +161,10 @@ function milestoneFromRow(row: MilestoneRow): BillingMilestone {
     sequence: row.sequence,
     kind: row.kind,
     label: row.label,
-    amount: { currency: currencyOf(row.currency), amountMinor: row.amountMinor },
+    amount: {
+      currency: currencyOf(row.currency),
+      amountMinor: row.amountMinor,
+    },
     trigger: row.trigger as unknown as BillingTrigger,
   };
 }
@@ -228,10 +230,7 @@ async function contractRow(
     .select()
     .from(c.contracts)
     .where(
-      and(
-        eq(c.contracts.tenantId, tenantId),
-        eq(c.contracts.id, contractId),
-      ),
+      and(eq(c.contracts.tenantId, tenantId), eq(c.contracts.id, contractId)),
     );
   if (!row) throw new OperationError(404, "Contract not found");
   return row;
@@ -465,7 +464,10 @@ export async function getContractBilling(
               ),
             ),
           )
-          .orderBy(asc(c.accountingReceipts.verifiedAt), asc(c.accountingReceipts.createdAt));
+          .orderBy(
+            asc(c.accountingReceipts.verifiedAt),
+            asc(c.accountingReceipts.createdAt),
+          );
   // Ascending order means the final write per milestone is its newest evidence.
   const newest = new Map<string, ReceiptRow>();
   for (const receipt of receipts) newest.set(receipt.milestoneId, receipt);
@@ -514,7 +516,8 @@ type ActionOutcome =
 
 function accountingFailure(error: unknown): never {
   if (error instanceof AccountingError) {
-    if (error.code === "validation") throw new BillingRequestError(error.message);
+    if (error.code === "validation")
+      throw new BillingRequestError(error.message);
     if (error.code === "conflict") throw new OperationError(409, error.message);
     if (error.code === "not-found")
       throw new OperationError(
