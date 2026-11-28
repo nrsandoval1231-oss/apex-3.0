@@ -489,6 +489,10 @@ describe.skipIf(!enabled)(
           erased.id,
         ),
       ).rejects.toMatchObject({ status: 409 });
+      // Notes skip the optimistic lock but not the redaction guard.
+      await expect(
+        mutateLead(db, ctx, { note: "After erasure" }, erased.id),
+      ).rejects.toMatchObject({ status: 409 });
       const snap = (await getCrmSnapshot(db, ctx))!;
       expect(
         snap.leads.find((l) => l.id === erased.id)?.redactedAt,

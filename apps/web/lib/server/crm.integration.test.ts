@@ -160,6 +160,17 @@ describe.skipIf(!process.env.DATABASE_URL)(
         mutateLead(db, { ...ctx, role: "member" }, {}, leadId),
       ).rejects.toMatchObject({ status: 403 });
       await expect(
+        mutateLead(db, { ...ctx, role: "member" }, { note: "x" }, leadId),
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(
+        mutateLead(
+          db,
+          { ...ctx, tenantId: otherTenant },
+          { note: "x" },
+          leadId,
+        ),
+      ).rejects.toMatchObject({ status: 404 });
+      await expect(
         mutateLead(
           db,
           { ...ctx, tenantId: otherTenant },
@@ -195,6 +206,61 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(event.before?.stage).toBe("new");
       expect(event.after?.stage).toBe("contacted");
       expect(snap.leads.find((l) => l.id === leadId)?.stage).toBe("contacted");
+    });
+    it("adds notes outside the optimistic lock without changing the version", async () => {
+      const { id } = await mutateLead(db, ctx, {
+        name: "Note Lock",
+        email: "note-lock@example.test",
+        division: "designer-pools",
+        details: "Notes beside a save",
+      });
+      expect(
+        (await mutateLead(db, ctx, { version: 1, stage: "contacted" }, id))
+          .version,
+      ).toBe(2);
+      // A note built from a page that has not refreshed yet still lands.
+      expect(
+        await mutateLead(db, ctx, { version: 1, note: "Stale page note" }, id),
+      ).toEqual({ id, version: 2 });
+      expect(
+        await mutateLead(db, ctx, { note: "Versionless note" }, id),
+      ).toEqual({ id, version: 2 });
+      const afterNotes = await getOpportunity(db, ctx, id);
+      expect(afterNotes.lead.version).toBe(2);
+      expect(afterNotes.lead.stage).toBe("contacted");
+      for (const summary of ["Stale page note", "Versionless note"]) {
+        const event = afterNotes.activities.find((a) => a.summary === summary)!;
+        expect(event.eventType).toBe("lead.note_added");
+        expect(event.actorId).toBe(userId);
+        expect(event.before?.version).toBe(2);
+        expect(event.after?.version).toBe(2);
+        expect(event.after?.stage).toBe("contacted");
+      }
+      // Field edits stay optimistically locked, alone or with a note.
+      expect(
+        (await mutateLead(db, ctx, { version: 2, stage: "qualified" }, id))
+          .version,
+      ).toBe(3);
+      await expect(
+        mutateLead(db, ctx, { version: 2, stage: "consultation" }, id),
+      ).rejects.toMatchObject({ status: 409 });
+      await expect(
+        mutateLead(
+          db,
+          ctx,
+          { version: 2, stage: "consultation", note: "Stale with a field" },
+          id,
+        ),
+      ).rejects.toMatchObject({ status: 409 });
+      await expect(
+        mutateLead(db, ctx, { stage: "consultation", note: "No version" }, id),
+      ).rejects.toMatchObject({ status: 400 });
+      const final = await getOpportunity(db, ctx, id);
+      expect(final.lead.version).toBe(3);
+      expect(final.lead.stage).toBe("qualified");
+      expect(
+        final.activities.some((a) => a.summary === "Stale with a field"),
+      ).toBe(false);
     });
     it("rejects modification or removal of inquiry and audit evidence in PostgreSQL", async () => {
       await expect(
@@ -381,7 +447,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
         mutateLead(
           db,
           ctx,
-          { version: 1, note: "Reviewed long attribution" },
+          {
+            version: 1,
+            stage: "contacted",
+            note: "Reviewed long attribution",
+          },
           lead.id,
         ),
       ).resolves.toMatchObject({ version: 2 });

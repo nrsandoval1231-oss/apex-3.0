@@ -89,12 +89,21 @@ export const leadUpdateInput = leadInput
   })
   .partial()
   .extend({
-    version: z.number().int().positive(),
+    version: z.number().int().positive().optional(),
     note: text(4000).min(1).optional(),
     // Create a site for the lead's customer and link it to this opportunity.
     newProperty: z.lazy(() => propertyInput).optional(),
   })
-  .strict();
+  .strict()
+  // Field edits are optimistically locked. A note on its own is append-only
+  // activity, so it is the one patch that may omit the version.
+  .refine(
+    (patch) =>
+      patch.version !== undefined ||
+      (patch.note !== undefined &&
+        Object.keys(patch).every((key) => key === "note")),
+    { path: ["version"], message: "Provide the opportunity version" },
+  );
 export const leadUpdate = leadUpdateInput;
 export const propertyInput = z
   .object({

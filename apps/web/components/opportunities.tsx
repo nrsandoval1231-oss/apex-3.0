@@ -934,7 +934,6 @@ export function OpportunityDetail({ id }: { id: string }) {
     setMessage("");
     try {
       await mutate(`/api/opportunities/${id}`, "PATCH", {
-        version: lead.version,
         note: new FormData(form).get("note"),
       });
       form.reset();

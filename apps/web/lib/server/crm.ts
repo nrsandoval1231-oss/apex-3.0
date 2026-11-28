@@ -460,17 +460,48 @@ export async function mutateLead(
       let newProperty: PropertyInput | undefined;
       if (existing) {
         const patch = parsed(leadUpdateInput.safeParse(input));
-        if (patch.version !== existing.version)
-          throw new OperationError(
-            409,
-            "This opportunity changed. Refresh before saving.",
-          );
         const {
-          version: _,
+          version: submittedVersion,
           note: submittedNote,
           newProperty: submittedProperty,
           ...changes
         } = patch;
+        // A note alone is append-only activity, not a lead field: it skips the
+        // optimistic lock (any submitted version is ignored) and keeps the
+        // version, so it neither fails beside an in-flight save nor marks an
+        // open edit form stale. The row is locked above; only updatedAt moves.
+        if (
+          submittedNote !== undefined &&
+          !submittedProperty &&
+          Object.keys(changes).length === 0
+        ) {
+          const [touched] = await tx
+            .update(s.leads)
+            .set({ updatedAt: new Date() })
+            .where(
+              and(
+                eq(s.leads.tenantId, context.tenantId),
+                eq(s.leads.id, existing.id),
+              ),
+            )
+            .returning();
+          await tx.insert(s.leadActivities).values({
+            id: crypto.randomUUID(),
+            tenantId: context.tenantId,
+            leadId: existing.id,
+            actorId: context.userId,
+            eventType: "lead.note_added",
+            summary: submittedNote,
+            before: publicLead(existing),
+            after: publicLead(touched),
+          });
+          return { id: existing.id, version: existing.version };
+        }
+        if (submittedVersion !== existing.version)
+          throw new OperationError(
+            409,
+            "This opportunity changed. Refresh before saving.",
+          );
         note = submittedNote;
         newProperty = submittedProperty;
         // Moving the opportunity to another customer drops a site that belongs to the old one.
