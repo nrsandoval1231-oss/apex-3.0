@@ -1,0 +1,666 @@
+"use client";
+// Presentational contract panel: no fetching, no clocks. Every fact comes from props
+// and every timestamp the caller supplies is an ISO-8601 UTC instant.
+import { useMemo, useState, type FormEvent } from "react";
+import type {
+  AcceptanceMethod,
+  ContractState,
+} from "../../../packages/domain/src/contract";
+import { Button, EmptyState, StatusBadge } from "./ui";
+import "./contract-panel.css";
+
+export type { AcceptanceMethod, ContractState };
+
+/** The only error this module throws for rejected input or an illegal form value. */
+export class ContractPanelError extends RangeError {
+  constructor(message: string) {
+    super(message);
+    this.name = "ContractPanelError";
+  }
+}
+
+export const ACCEPTANCE_METHODS: readonly AcceptanceMethod[] = [
+  "click-accept",
+  "e-sign",
+  "wet-ink-upload",
+];
+
+const MAX_SIGNER_NAME = 200;
+const MIN_VOID_REASON = 10;
+const MAX_VOID_REASON = 500;
+const SHA256_HEX = /^[a-f0-9]{64}$/;
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+const LOCAL_INPUT =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
+
+export interface ContractSignerView {
+  readonly signerName: string;
+  readonly signerEmail: string | null;
+  readonly method: AcceptanceMethod;
+  readonly acceptedAt: string;
+  readonly evidenceSha256: string | null;
+}
+
+export interface ContractView {
+  readonly id: string;
+  readonly state: ContractState;
+  readonly versionNumber: number;
+  readonly contentHash: string;
+  readonly totalMinor: number;
+  readonly currency: string;
+  readonly termsRevision: string;
+  readonly createdAt: string;
+  readonly signer: ContractSignerView | null;
+  readonly executedAt: string | null;
+  readonly voidedAt: string | null;
+  readonly voidReason: string | null;
+}
+
+export interface RecordAcceptanceInput {
+  readonly signerName: string;
+  readonly signerEmail: string | null;
+  readonly method: AcceptanceMethod;
+  readonly acceptedAt: string;
+  readonly evidenceSha256: string | null;
+}
+
+export interface AcceptanceForm {
+  readonly signerName: string;
+  readonly signerEmail: string;
+  readonly method: AcceptanceMethod;
+  readonly acceptedAt: string;
+  readonly evidenceSha256: string;
+}
+
+export type AcceptanceFieldErrors = Partial<
+  Record<keyof AcceptanceForm, string>
+>;
+
+export interface ContractPanelProps {
+  readonly contract: ContractView | null;
+  readonly canCreate: boolean;
+  readonly canVoid: boolean;
+  readonly busy: boolean;
+  readonly error: string | null;
+  onCreate(): void;
+  onRecordAcceptance(input: RecordAcceptanceInput): void;
+  onVoid(reason: string): void;
+}
+
+/**
+ * Formats integer minor units as a currency string with Intl.NumberFormat. The
+ * currency's own fraction digits drive the major-unit value, so cents are never
+ * silently dropped for two-decimal currencies (USD, CAD, EUR, GBP).
+ */
+export function formatMinor(amountMinor: number, currency: string): string {
+  if (typeof amountMinor !== "number" || !Number.isSafeInteger(amountMinor))
+    throw new ContractPanelError(
+      "Contract total must be a safe integer of minor units.",
+    );
+  if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency))
+    throw new ContractPanelError(
+      "Currency must be a 3-letter ISO-4217 code such as USD.",
+    );
+  let digits: number;
+  try {
+    digits =
+      new Intl.NumberFormat("en-US", { style: "currency", currency })
+        .resolvedOptions().maximumFractionDigits ?? 2;
+  } catch {
+    throw new ContractPanelError(
+      `Currency ${currency} is not recognized by Intl.NumberFormat.`,
+    );
+  }
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(amountMinor / 10 ** digits);
+}
+
+/**
+ * Converts a datetime-local form value (interpreted as UTC wall-clock time) to an
+ * ISO-8601 UTC instant. No ambient clock or timezone is consulted.
+ */
+export function localInputToIsoUtc(value: string): string {
+  const match = typeof value === "string" ? LOCAL_INPUT.exec(value) : null;
+  if (!match)
+    throw new ContractPanelError(
+      "Acceptance time must be entered as UTC in YYYY-MM-DDTHH:mm form.",
+    );
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6] ?? "0");
+  const ms = Date.UTC(year, month - 1, day, hour, minute, second);
+  const instant = new Date(ms);
+  if (
+    Number.isNaN(ms) ||
+    instant.getUTCFullYear() !== year ||
+    instant.getUTCMonth() !== month - 1 ||
+    instant.getUTCDate() !== day ||
+    instant.getUTCHours() !== hour ||
+    instant.getUTCMinutes() !== minute ||
+    instant.getUTCSeconds() !== second
+  )
+    throw new ContractPanelError(
+      "Acceptance time is not a real calendar instant.",
+    );
+  return instant.toISOString();
+}
+
+/** Validates an ISO-8601 UTC instant for display; never consults the clock. */
+export function formatContractInstant(iso: string): string {
+  if (typeof iso !== "string" || !ISO_UTC.test(iso))
+    throw new ContractPanelError(
+      "Timestamp must be an ISO-8601 UTC instant ending in Z.",
+    );
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed))
+    throw new ContractPanelError("Timestamp is not a valid instant.");
+  return `${new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  }).format(parsed)} UTC`;
+}
+
+function isEvidenceMethod(method: AcceptanceMethod): boolean {
+  return method === "e-sign" || method === "wet-ink-upload";
+}
+
+/** Every acceptance-field rule; an empty object means the form is submittable. */
+export function acceptanceErrors(
+  form: AcceptanceForm,
+): AcceptanceFieldErrors {
+  const errors: AcceptanceFieldErrors = {};
+  const signerName = form.signerName.trim();
+  if (!signerName)
+    errors.signerName = "Signer name is required.";
+  else if (signerName.length > MAX_SIGNER_NAME)
+    errors.signerName = `Signer name must be at most ${MAX_SIGNER_NAME} characters.`;
+  const signerEmail = form.signerEmail.trim();
+  if (signerEmail) {
+    if (/\s/.test(signerEmail) || signerEmail.split("@").length !== 2)
+      errors.signerEmail = "Signer email must contain exactly one @.";
+  }
+  if (!ACCEPTANCE_METHODS.includes(form.method))
+    errors.method = "Choose click-accept, e-sign or wet-ink-upload.";
+  if (!form.acceptedAt)
+    errors.acceptedAt = "Acceptance time is required.";
+  else {
+    try {
+      localInputToIsoUtc(form.acceptedAt);
+    } catch (cause) {
+      errors.acceptedAt =
+        cause instanceof ContractPanelError
+          ? cause.message
+          : "Acceptance time is invalid.";
+    }
+  }
+  if (isEvidenceMethod(form.method)) {
+    const digest = form.evidenceSha256.trim();
+    if (!digest)
+      errors.evidenceSha256 = `Signature method ${form.method} requires a 64-character evidence digest.`;
+    else if (!SHA256_HEX.test(digest))
+      errors.evidenceSha256 =
+        "Evidence digest must be 64 lowercase hexadecimal characters.";
+  }
+  return errors;
+}
+
+/** The validated callback payload, or null when any field is invalid. */
+export function toAcceptanceInput(
+  form: AcceptanceForm,
+): RecordAcceptanceInput | null {
+  if (Object.keys(acceptanceErrors(form)).length > 0) return null;
+  return {
+    signerName: form.signerName.trim(),
+    signerEmail: form.signerEmail.trim() || null,
+    method: form.method,
+    acceptedAt: localInputToIsoUtc(form.acceptedAt),
+    evidenceSha256: isEvidenceMethod(form.method)
+      ? form.evidenceSha256.trim()
+      : null,
+  };
+}
+
+/** Null when the void reason is acceptable, otherwise the message to display. */
+export function voidReasonError(reason: string): string | null {
+  const trimmed = typeof reason === "string" ? reason.trim() : "";
+  if (trimmed.length < MIN_VOID_REASON)
+    return `Void reason must be at least ${MIN_VOID_REASON} characters.`;
+  if (trimmed.length > MAX_VOID_REASON)
+    return `Void reason must be at most ${MAX_VOID_REASON} characters.`;
+  return null;
+}
+
+const METHOD_LABELS: Readonly<Record<AcceptanceMethod, string>> = {
+  "click-accept": "Click to accept",
+  "e-sign": "E-sign",
+  "wet-ink-upload": "Wet-ink upload",
+};
+
+const STATE_LABELS: Readonly<Record<ContractState, string>> = {
+  "pending-signature": "Pending signature",
+  executed: "Executed",
+  voided: "Voided",
+};
+
+const EMPTY_FORM: AcceptanceForm = {
+  signerName: "",
+  signerEmail: "",
+  method: "click-accept",
+  acceptedAt: "",
+  evidenceSha256: "",
+};
+
+export function ContractPanel({
+  contract,
+  canCreate,
+  canVoid,
+  busy,
+  error,
+  onCreate,
+  onRecordAcceptance,
+  onVoid,
+}: ContractPanelProps) {
+  const [form, setForm] = useState<AcceptanceForm>(EMPTY_FORM);
+  const [attempted, setAttempted] = useState(false);
+  const [voidOpen, setVoidOpen] = useState(false);
+  const [voidReason, setVoidReason] = useState("");
+  const errors = useMemo(() => acceptanceErrors(form), [form]);
+  const invalid = Object.keys(errors).length > 0;
+  const voidError = voidReason.trim() ? voidReasonError(voidReason) : null;
+
+  function update<K extends keyof AcceptanceForm>(
+    field: K,
+    value: AcceptanceForm[K],
+  ) {
+    setForm((current) => ({ ...current, [field]: value }));
+  }
+
+  function submitAcceptance(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAttempted(true);
+    if (busy) return;
+    const input = toAcceptanceInput(form);
+    if (input) onRecordAcceptance(input);
+  }
+
+  function show(field: keyof AcceptanceForm): boolean {
+    return attempted || form[field].trim().length > 0;
+  }
+
+  const voided = contract?.state === "voided";
+  const canShowVoid = canVoid && !!contract && !voided;
+
+  return (
+    <section className="contract-panel" aria-busy={busy || undefined}>
+      <div className="contract-panel-head">
+        <h2>Contract</h2>
+        {contract && (
+          <StatusBadge>{STATE_LABELS[contract.state]}</StatusBadge>
+        )}
+      </div>
+
+      <div
+        className="contract-panel-live"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {error ? (
+          <p className="contract-panel-error">{error}</p>
+        ) : null}
+      </div>
+
+      {!contract ? (
+        <EmptyState
+          kind="locked"
+          title="No contract yet"
+          description="A contract is created from the proposal version the customer accepted. The accepted version is pinned, so later edits cannot change what was agreed."
+          action={
+            canCreate ? (
+              <Button
+                type="button"
+                variant="primary"
+                onClick={onCreate}
+                disabled={busy}
+              >
+                Create contract
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <>
+          <dl className="contract-panel-facts">
+            <div>
+              <dt>Pinned version</dt>
+              <dd>Version {contract.versionNumber}</dd>
+            </div>
+            <div>
+              <dt>Content hash</dt>
+              <dd>
+                <code title={contract.contentHash}>
+                  {contract.contentHash.slice(0, 12)}
+                </code>
+              </dd>
+            </div>
+            <div>
+              <dt>Total</dt>
+              <dd>{formatMinor(contract.totalMinor, contract.currency)}</dd>
+            </div>
+            <div>
+              <dt>Terms revision</dt>
+              <dd>{contract.termsRevision}</dd>
+            </div>
+            <div>
+              <dt>Created</dt>
+              <dd>{formatContractInstant(contract.createdAt)}</dd>
+            </div>
+          </dl>
+
+          {contract.state === "pending-signature" && (
+            <form
+              className="contract-panel-acceptance"
+              noValidate
+              onSubmit={submitAcceptance}
+              aria-labelledby="contract-acceptance-heading"
+            >
+              <h3 id="contract-acceptance-heading">
+                Record customer acceptance
+              </h3>
+              <p className="contract-panel-hint">
+                Acceptance time is recorded in UTC and cannot be after the
+                execution time.
+              </p>
+
+              <label htmlFor="contract-signer-name">Signer name</label>
+              <input
+                id="contract-signer-name"
+                name="signerName"
+                type="text"
+                autoComplete="name"
+                value={form.signerName}
+                maxLength={MAX_SIGNER_NAME}
+                aria-invalid={errors.signerName ? true : undefined}
+                aria-describedby={
+                  errors.signerName ? "contract-signer-name-error" : undefined
+                }
+                onChange={(event) =>
+                  update("signerName", event.currentTarget.value)
+                }
+              />
+              {errors.signerName && show("signerName") && (
+                <p className="contract-panel-field-error" id="contract-signer-name-error">
+                  {errors.signerName}
+                </p>
+              )}
+
+              <label htmlFor="contract-signer-email">
+                Signer email (optional)
+              </label>
+              <input
+                id="contract-signer-email"
+                name="signerEmail"
+                type="email"
+                autoComplete="email"
+                value={form.signerEmail}
+                aria-invalid={errors.signerEmail ? true : undefined}
+                aria-describedby={
+                  errors.signerEmail ? "contract-signer-email-error" : undefined
+                }
+                onChange={(event) =>
+                  update("signerEmail", event.currentTarget.value)
+                }
+              />
+              {errors.signerEmail && show("signerEmail") && (
+                <p className="contract-panel-field-error" id="contract-signer-email-error">
+                  {errors.signerEmail}
+                </p>
+              )}
+
+              <label htmlFor="contract-method">Acceptance method</label>
+              <select
+                id="contract-method"
+                name="method"
+                value={form.method}
+                onChange={(event) =>
+                  update(
+                    "method",
+                    event.currentTarget.value as AcceptanceMethod,
+                  )
+                }
+              >
+                {ACCEPTANCE_METHODS.map((method) => (
+                  <option key={method} value={method}>
+                    {METHOD_LABELS[method]}
+                  </option>
+                ))}
+              </select>
+
+              <label htmlFor="contract-accepted-at">
+                Accepted at (UTC)
+              </label>
+              <input
+                id="contract-accepted-at"
+                name="acceptedAt"
+                type="datetime-local"
+                value={form.acceptedAt}
+                aria-invalid={errors.acceptedAt ? true : undefined}
+                aria-describedby={
+                  errors.acceptedAt ? "contract-accepted-at-error" : undefined
+                }
+                onChange={(event) =>
+                  update("acceptedAt", event.currentTarget.value)
+                }
+              />
+              {errors.acceptedAt && show("acceptedAt") && (
+                <p className="contract-panel-field-error" id="contract-accepted-at-error">
+                  {errors.acceptedAt}
+                </p>
+              )}
+
+              {isEvidenceMethod(form.method) && (
+                <>
+                  <label htmlFor="contract-evidence">
+                    Evidence SHA-256 digest
+                  </label>
+                  <input
+                    id="contract-evidence"
+                    name="evidenceSha256"
+                    type="text"
+                    inputMode="text"
+                    spellCheck={false}
+                    value={form.evidenceSha256}
+                    aria-invalid={errors.evidenceSha256 ? true : undefined}
+                    aria-describedby={
+                      errors.evidenceSha256
+                        ? "contract-evidence-error"
+                        : "contract-evidence-hint"
+                    }
+                    onChange={(event) =>
+                      update("evidenceSha256", event.currentTarget.value)
+                    }
+                  />
+                  <p className="contract-panel-hint" id="contract-evidence-hint">
+                    Required for {METHOD_LABELS[form.method].toLowerCase()}: 64
+                    lowercase hexadecimal characters.
+                  </p>
+                  {errors.evidenceSha256 && show("evidenceSha256") && (
+                    <p className="contract-panel-field-error" id="contract-evidence-error">
+                      {errors.evidenceSha256}
+                    </p>
+                  )}
+                </>
+              )}
+
+              <div className="contract-panel-actions">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={busy || invalid}
+                >
+                  Record acceptance
+                </Button>
+              </div>
+            </form>
+          )}
+
+          {contract.state === "executed" && (
+            <div className="contract-panel-executed">
+              <h3>Signer evidence</h3>
+              {contract.signer ? (
+                <dl className="contract-panel-facts">
+                  <div>
+                    <dt>Signed by</dt>
+                    <dd>{contract.signer.signerName}</dd>
+                  </div>
+                  <div>
+                    <dt>Email</dt>
+                    <dd>{contract.signer.signerEmail ?? "Not provided"}</dd>
+                  </div>
+                  <div>
+                    <dt>Method</dt>
+                    <dd>{METHOD_LABELS[contract.signer.method]}</dd>
+                  </div>
+                  <div>
+                    <dt>Accepted</dt>
+                    <dd>
+                      {formatContractInstant(contract.signer.acceptedAt)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Evidence digest</dt>
+                    <dd>
+                      {contract.signer.evidenceSha256 ? (
+                        <code title={contract.signer.evidenceSha256}>
+                          {contract.signer.evidenceSha256}
+                        </code>
+                      ) : (
+                        "Not recorded"
+                      )}
+                    </dd>
+                  </div>
+                  {contract.executedAt && (
+                    <div>
+                      <dt>Executed</dt>
+                      <dd>{formatContractInstant(contract.executedAt)}</dd>
+                    </div>
+                  )}
+                </dl>
+              ) : (
+                <p>Signer evidence is unavailable for this contract.</p>
+              )}
+              <p className="contract-panel-note">
+                Immutable record: this executed contract cannot be edited. It
+                can only be voided with a documented reason.
+              </p>
+            </div>
+          )}
+
+          {contract.state === "voided" && (
+            <div className="contract-panel-voided">
+              <h3>Voided contract</h3>
+              <dl className="contract-panel-facts">
+                <div>
+                  <dt>Voided</dt>
+                  <dd>
+                    {contract.voidedAt
+                      ? formatContractInstant(contract.voidedAt)
+                      : "Date unavailable"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Reason</dt>
+                  <dd>{contract.voidReason ?? "No reason recorded"}</dd>
+                </div>
+              </dl>
+              <p className="contract-panel-note">
+                This contract is void and cannot be reinstated.
+              </p>
+            </div>
+          )}
+
+          {canShowVoid && (
+            <div className="contract-panel-void">
+              {!voidOpen ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setVoidOpen(true)}
+                  disabled={busy}
+                >
+                  Void contract
+                </Button>
+              ) : (
+                <div>
+                  <h3>Void this contract</h3>
+                  <p className="contract-panel-hint">
+                    Voiding is permanent. A reason between{" "}
+                    {MIN_VOID_REASON} and {MAX_VOID_REASON} characters is
+                    recorded with the contract.
+                  </p>
+                  <label htmlFor="contract-void-reason">
+                    Void reason ({MIN_VOID_REASON}–{MAX_VOID_REASON} characters)
+                  </label>
+                  <textarea
+                    id="contract-void-reason"
+                    name="voidReason"
+                    rows={3}
+                    value={voidReason}
+                    maxLength={MAX_VOID_REASON}
+                    aria-invalid={voidError ? true : undefined}
+                    aria-describedby={
+                      voidError ? "contract-void-reason-error" : undefined
+                    }
+                    onChange={(event) =>
+                      setVoidReason(event.currentTarget.value)
+                    }
+                  />
+                  <p className="contract-panel-hint">
+                    {voidReason.trim().length}/{MAX_VOID_REASON} characters
+                  </p>
+                  {voidError && (
+                    <p
+                      className="contract-panel-field-error"
+                      id="contract-void-reason-error"
+                    >
+                      {voidError}
+                    </p>
+                  )}
+                  <div className="contract-panel-actions">
+                    <Button
+                      type="button"
+                      variant="primary"
+                      disabled={busy || voidError !== null}
+                      onClick={() => onVoid(voidReason.trim())}
+                    >
+                      Confirm void
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => {
+                        setVoidOpen(false);
+                        setVoidReason("");
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
