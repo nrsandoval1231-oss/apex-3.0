@@ -203,7 +203,10 @@ test("money path: accepted proposal becomes an executed contract, a billing sche
   await page
     .getByRole("button", { name: "Record acceptance", exact: true })
     .click();
-  await expect(page.getByText("Executed", { exact: true })).toBeVisible();
+  // The state badge (the "Executed" term label also exists in the details list).
+  await expect(
+    page.locator(".badge").getByText("Executed", { exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Signer evidence", exact: true }),
   ).toBeVisible();
