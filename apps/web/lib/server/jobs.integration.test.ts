@@ -116,7 +116,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
           schemaVersion: 1,
           createdAt: "2026-11-20T10:00:00.000Z",
           customer: { id: customer, name: customerName },
-          opportunity: { id: opportunityId, title: "Fictional job opportunity" },
+          opportunity: {
+            id: opportunityId,
+            title: "Fictional job opportunity",
+          },
           site,
         },
         customerDocument: {},
@@ -262,9 +265,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(job?.status).toBe("pending-schedule");
       expect(job?.contractTotalMinor).toBe(4_500_000);
       expect(job?.currency).toBe("USD");
-      expect(job?.idempotencyKey).toBe(
-        `job:${tenantId}:${seed.contractId}`,
-      );
+      expect(job?.idempotencyKey).toBe(`job:${tenantId}:${seed.contractId}`);
 
       const project = first(
         await db

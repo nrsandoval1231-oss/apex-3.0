@@ -110,9 +110,7 @@ function snapshotSite(snapshot: Record<string, unknown>): SnapshotSite {
       ? (customer as { id?: unknown; name?: unknown })
       : undefined;
   const customerName =
-    typeof customerRecord?.name === "string"
-      ? customerRecord.name.trim()
-      : "";
+    typeof customerRecord?.name === "string" ? customerRecord.name.trim() : "";
   const customerId =
     typeof customerRecord?.id === "string" && customerRecord.id.trim()
       ? customerRecord.id
@@ -355,7 +353,11 @@ export async function ensureJobForContract(
   };
 
   const [existing] = await tx
-    .select({ id: c.jobs.id, contractId: c.jobs.contractId, projectId: c.jobs.projectId })
+    .select({
+      id: c.jobs.id,
+      contractId: c.jobs.contractId,
+      projectId: c.jobs.projectId,
+    })
     .from(c.jobs)
     .where(
       and(
@@ -562,21 +564,18 @@ const privateHeaders = {
 export function jobErrorResponse(error: unknown): Response {
   const reply = (message: string, status: number) =>
     Response.json({ error: message }, { status, headers: privateHeaders });
-  if (error instanceof OperationError) return reply(error.message, error.status);
+  if (error instanceof OperationError)
+    return reply(error.message, error.status);
   if (error instanceof JobError || error instanceof JobRequestError)
     return reply(error.message, 422);
-  if (error instanceof ZodError)
-    return reply("Provide valid job details", 422);
+  if (error instanceof ZodError) return reply("Provide valid job details", 422);
   if (isJobsUniqueViolation(error))
     return reply("Idempotency key reused for a different action", 409);
   reportServerError(error, { route: "jobs", status: 503 });
   return reply("Jobs are unavailable. Please retry.", 503);
 }
 
-export function handleJobs(
-  request: Request,
-  params: { id?: string } = {},
-) {
+export function handleJobs(request: Request, params: { id?: string } = {}) {
   return withDatabase(async () => {
     try {
       if (request.method !== "GET") assertSameOrigin(request);
