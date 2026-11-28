@@ -88,6 +88,11 @@ function snapshot(): ProposalSnapshot {
     createdAt: "2026-06-01T00:00:00.000Z",
     customer: { id: "customer-1", name: "Fictional homeowner" },
     opportunity: { id: "opportunity-1", title: "Fictional pool" },
+    site: {
+      propertyId: "property-1",
+      label: "",
+      address: "1 Fictional Way, Lubbock, TX 79401",
+    },
     design: available({
       id: "design-1",
       revision: "1",

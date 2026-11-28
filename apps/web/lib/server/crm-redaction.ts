@@ -19,8 +19,10 @@ import { sql, type SQL } from "drizzle-orm";
 //    a redacted lead can no longer be edited (mutateLead answers 409).
 //  - customer_contacts for the person's email addresses are deleted.
 //  - customers created for the person are renamed to the marker only when nothing else depends on
-//    them (no project, no proposal, no other unredacted lead, no other contact). Customers that are
-//    business records of delivered or proposed work are kept and reported for manual review.
+//    them (no project, no proposal, no other unredacted lead, no other contact), and their
+//    properties' addresses are replaced by the marker under the same rule. Customers that are
+//    business records of delivered or proposed work, and their sites, are kept and reported for
+//    manual review. Inquiry projectAddress values are redacted with the other inquiry fields.
 //  - one 'lead.redacted' activity per lead records that a redaction occurred, with the operator's
 //    reference and counts only, so the audit trail survives the erasure.
 // Re-running is idempotent: already-redacted rows are never selected again.
@@ -208,6 +210,10 @@ export async function redactCrmPersonalData(
       DELETE FROM customer_contacts WHERE tenant_id = ${tenantId}::uuid AND id = ANY(${uuids(contacts.map((c) => c.id))})`);
     await tx.execute(sql`
       UPDATE customers SET name = ${REDACTION_MARKER} WHERE tenant_id = ${tenantId}::uuid AND id = ANY(${uuids(redactable)})`);
+    await tx.execute(sql`
+      UPDATE properties SET label = '', street = ${REDACTION_MARKER}, city = '', state = '', postal_code = '',
+        normalized_key = NULL
+      WHERE tenant_id = ${tenantId}::uuid AND customer_id = ANY(${uuids(redactable)})`);
     // Audit evidence that a redaction occurred, written after the redaction so it is kept as is.
     for (const id of leadIds) {
       const details = {

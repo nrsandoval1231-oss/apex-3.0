@@ -20,7 +20,7 @@ describe("deterministic proposal PDF", () => {
     expect(pdf.getPageCount()).toBe(7);
     expect(pdf.getTitle()).toBe(doc.title);
     expect(pdf.getSubject()).toContain(doc.contentHash);
-    expect(first.rendererVersion).toBe("apex-proposal-vector-v4-table-spacing");
+    expect(first.rendererVersion).toBe("apex-proposal-vector-v5-project-site");
     expect(first.assetManifest.logo.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(first.assetManifest.fonts).toHaveLength(2);
   });

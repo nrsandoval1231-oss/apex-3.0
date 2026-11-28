@@ -12,6 +12,7 @@ import {
   type ProposalScope,
 } from "../../../../packages/domain/src/proposal";
 import { PROPOSAL_ASSETS } from "../proposal-assets";
+import { formatPropertyAddress } from "../crm";
 import { OperationError, type Context } from "./operations";
 import type { Database } from "./db";
 
@@ -78,6 +79,20 @@ export async function resolveProposalSources(
       422,
       "Link a verified customer identity before contract-ready generation",
     );
+  // The linked site is frozen into the snapshot; later property edits never change issued versions.
+  const [property] =
+    customer && lead.propertyId
+      ? await db
+          .select()
+          .from(s.properties)
+          .where(
+            and(
+              eq(s.properties.tenantId, context.tenantId),
+              eq(s.properties.customerId, customer.id),
+              eq(s.properties.id, lead.propertyId),
+            ),
+          )
+      : [];
   const manual = input.manual;
   const sourced = <T>(name: string, value: T): SourceState<T> => ({
     status: "available",
@@ -165,6 +180,13 @@ export async function resolveProposalSources(
       id: lead.id,
       title: lead.serviceInterest || "Pool & outdoor living proposal",
     },
+    site: property
+      ? {
+          propertyId: property.id,
+          label: property.label,
+          address: formatPropertyAddress(property),
+        }
+      : null,
     design,
     takeoff:
       manual?.takeoff !== undefined

@@ -634,3 +634,70 @@ test("closed opportunities are found by server search and open on their own page
     page.getByText("Closed-lead follow-up recorded").first(),
   ).toBeVisible();
 });
+
+test("an inquiry address becomes the customer's property and the proposal's project site", async ({
+  page,
+}, info) => {
+  await signIn(page);
+  const suffix = `${info.project.name}-${randomUUID()}`;
+  const customer = await page.request.post("/api/customers", {
+    headers,
+    data: { name: `Fictional site owner ${suffix}` },
+  });
+  expect(customer.ok()).toBe(true);
+  const { id: customerId } = await customer.json();
+  const name = `Fictional site opportunity ${suffix}`;
+  const created = await page.request.post("/api/opportunities", {
+    headers,
+    data: {
+      name,
+      email: "site-owner@example.com",
+      division: "designer-pools",
+      details: "Fictional backyard pool",
+      source: "website",
+      customerId,
+    },
+  });
+  expect(created.ok()).toBe(true);
+  const { id } = await created.json();
+  await page.goto(`/opportunities/${id}`);
+  const section = page.getByRole("region", { name: "Project property" });
+  await expect(
+    section.getByText("No property linked. Proposals stay preliminary", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await section.getByRole("button", { name: "Add property" }).click();
+  await section.getByLabel("Street address").fill("500 Fictional Cove");
+  await section.getByLabel("City").fill("Lubbock");
+  await section.getByLabel("State").fill("TX");
+  await section.getByLabel("ZIP").fill("79423");
+  const [saved] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/opportunities/${id}`) &&
+        response.request().method() === "PATCH",
+    ),
+    section.getByRole("button", { name: "Save property" }).click(),
+  ]);
+  expect(saved.ok()).toBe(true);
+  await expect(
+    section.getByText("Site: 500 Fictional Cove, Lubbock, TX 79423"),
+  ).toBeVisible();
+  // A preliminary proposal now carries the frozen site address.
+  const generated = await page.request.post("/api/proposals", {
+    headers,
+    data: {
+      opportunityId: id,
+      requestedType: "preliminary",
+      idempotencyKey: randomUUID(),
+    },
+  });
+  expect(generated.ok()).toBe(true);
+  const { id: proposalId } = await generated.json();
+  const proposal = await page.request.get(`/api/proposals/${proposalId}`);
+  expect(proposal.ok()).toBe(true);
+  expect((await proposal.json()).document.siteAddress).toBe(
+    "500 Fictional Cove, Lubbock, TX 79423",
+  );
+});

@@ -67,6 +67,8 @@ const schema = z
     expiresAt: date.nullable(),
     customerName: text(),
     title: text(),
+    // Optional so documents stored before properties existed still parse.
+    siteAddress: text().nullable().optional(),
     readiness: z.enum(["ready", "preliminary"]),
     disclosures: list(text()),
     vision: text(),
@@ -170,6 +172,7 @@ export function proposalSections(value: ProposalDocument): ProposalSection[] {
       [
         d.customerName,
         d.title,
+        ...(d.siteAddress ? [`Project site: ${d.siteAddress}`] : []),
         d.readiness === "preliminary"
           ? "PRELIMINARY · NONBINDING"
           : "READY FOR AUTHORIZED REVIEW",
