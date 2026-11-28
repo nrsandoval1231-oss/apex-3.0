@@ -285,7 +285,9 @@ bash scripts/test-check-docs.sh
 bash scripts/check-docs.sh
 
 ci_stage "scope guard (feature freeze)"
-bash scripts/test-check-scope.sh
+# The guard's self-test must prove blocking behavior, so an owner-approved
+# exception for this change never leaks into it.
+env -u APEX_SCOPE_APPROVED bash scripts/test-check-scope.sh
 SCOPE_BASE_REF="${SCOPE_BASE_REF:-${DOCS_BASE_REF:-origin/main}}" node scripts/check-scope.mjs
 
 # Slow acceptance suites. Each runs against its own freshly created and seeded
