@@ -66,9 +66,11 @@ function changeOrdersPayload(): ChangeOrdersResponse {
         sequence: 1,
         state: "approved",
         reason: "Added spa",
-        deltaMinor: 125000,
+        delta: { currency: "USD", amountMinor: 125000 },
         createdBy: "user-1",
         approvedBy: "user-2",
+        lockVersion: 3,
+        contentHash: "a".repeat(64),
       },
     ],
     revisedTotal: { currency: "USD", amountMinor: 1125000 },
@@ -332,8 +334,26 @@ describe("mapChangeOrdersResponse", () => {
           approvedBy: "user-2",
         },
       ],
+      controls: { "co-1": { lockVersion: 3, contentHash: "a".repeat(64) } },
       revisedTotal: { currency: "USD", amountMinor: 1125000 },
     });
+  });
+
+  it("accepts the flat deltaMinor alternative and requires a lock version", () => {
+    const [order] = changeOrdersPayload().changeOrders;
+    const flat = { ...order, delta: undefined, deltaMinor: 5000 };
+    expect(
+      mapChangeOrdersResponse({
+        changeOrders: [flat],
+        revisedTotal: { currency: "USD", amountMinor: 1 },
+      }).changeOrders[0].deltaMinor,
+    ).toBe(5000);
+    expect(() =>
+      mapChangeOrdersResponse({
+        changeOrders: [{ ...order, lockVersion: undefined }],
+        revisedTotal: { currency: "USD", amountMinor: 1 },
+      }),
+    ).toThrow(/lockVersion/);
   });
 
   it("keeps an unapproved change order's approver null", () => {
@@ -371,7 +391,7 @@ describe("mapChangeOrdersResponse", () => {
     const payload = changeOrdersPayload();
     const changeOrders = payload.changeOrders.map((order) => ({
       ...order,
-      deltaMinor: 12.5,
+      delta: { currency: "USD" as const, amountMinor: 12.5 },
     }));
     expect(() => mapChangeOrdersResponse({ ...payload, changeOrders })).toThrow(
       ProjectBillingError,

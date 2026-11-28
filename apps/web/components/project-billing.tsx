@@ -107,9 +107,16 @@ export interface ChangeOrderResponse {
   readonly sequence: number;
   readonly state: ChangeOrderState;
   readonly reason: string;
-  readonly deltaMinor: number;
+  /** Server shape; `deltaMinor` is accepted as a flat alternative. */
+  readonly delta?: {
+    readonly currency: Currency;
+    readonly amountMinor: number;
+  };
+  readonly deltaMinor?: number;
   readonly createdBy: string;
   readonly approvedBy: string | null;
+  readonly lockVersion: number;
+  readonly contentHash: string | null;
 }
 
 export interface ChangeOrdersResponse {
@@ -127,8 +134,15 @@ export interface ProjectBillingView {
   readonly accountingConnected: boolean;
 }
 
+/** Per-change-order values a transition must send back to the server. */
+export interface ChangeOrderControl {
+  readonly lockVersion: number;
+  readonly contentHash: string | null;
+}
+
 export interface ProjectChangeOrdersView {
   readonly changeOrders: readonly BillingPanelChangeOrder[];
+  readonly controls: Readonly<Record<string, ChangeOrderControl>>;
   readonly revisedTotal: {
     readonly currency: Currency;
     readonly amountMinor: number;
@@ -388,9 +402,24 @@ export function mapChangeOrdersResponse(
       };
     },
   );
+  const controls: Record<string, ChangeOrderControl> = {};
+  requireArray(body.changeOrders, "changeOrders").forEach((value, index) => {
+    const order = requireRecord(value, `changeOrders[${index}]`);
+    controls[requireString(order.id, `changeOrders[${index}].id`)] = {
+      lockVersion: requireSequence(
+        order.lockVersion,
+        `changeOrders[${index}].lockVersion`,
+      ),
+      contentHash: requireNullableString(
+        order.contentHash ?? null,
+        `changeOrders[${index}].contentHash`,
+      ),
+    };
+  });
   const revised = requireRecord(body.revisedTotal, "revisedTotal");
   return {
     changeOrders: changed,
+    controls,
     revisedTotal: {
       currency: requireCurrency(revised.currency, "revisedTotal.currency"),
       amountMinor: requireSafeMinor(
@@ -573,11 +602,35 @@ export function ProjectBilling({
   };
 
   const onTransitionChangeOrder = (id: string, to: ChangeOrderState) => {
-    void runAction(`/api/change-orders/${encodeURIComponent(id)}/actions`, {
+    const control = changeOrders?.controls[id];
+    if (!control) {
+      setError("Reload the change orders before changing one.");
+      return;
+    }
+    const body: Record<string, unknown> = {
       action: "transition",
       to,
       idempotencyKey: crypto.randomUUID(),
-    });
+      expectedLockVersion: control.lockVersion,
+    };
+    if (to === "customer-accepted") {
+      // The customer accepts the exact approved change order (its content hash).
+      const signerName = window.prompt("Customer name as accepted")?.trim();
+      if (!signerName) return;
+      if (!control.contentHash) {
+        setError("Only an approved change order can be accepted.");
+        return;
+      }
+      body.customerAcceptance = {
+        signerName,
+        acceptedAt: new Date().toISOString(),
+        contentHash: control.contentHash,
+      };
+    }
+    void runAction(
+      `/api/change-orders/${encodeURIComponent(id)}/actions`,
+      body,
+    );
   };
 
   const updateLine = (index: number, patch: Partial<DraftLine>) => {

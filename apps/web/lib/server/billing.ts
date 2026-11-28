@@ -112,6 +112,8 @@ const termInput = z
 const createScheduleInput = z
   .object({
     idempotencyKey: z.string().min(1).max(160),
+    // The shared request schema carries the contract id; it must match the URL.
+    contractId: z.string().optional(),
     terms: z.array(termInput).min(1).max(20),
   })
   .strict();
@@ -325,6 +327,11 @@ export async function createBillingSchedule(
   const input = parse(createScheduleInput, raw);
   if (!UUID.test(contractId))
     throw new OperationError(404, "Contract not found");
+  if (input.contractId !== undefined && input.contractId !== contractId)
+    throw new OperationError(
+      422,
+      "The billing schedule body names a different contract",
+    );
   return db.transaction(async (tx) => {
     await lockBillingKey(tx, context.tenantId, input.idempotencyKey);
     const [contract] = await tx
