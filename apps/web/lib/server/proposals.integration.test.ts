@@ -463,9 +463,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
         message: "A different reviewer must approve this proposal",
       });
       // The failed approval wrote nothing and left the version in internal review.
-      expect((await getProposal(db, manager, created.id)).status).toBe(
-        "internal-review",
-      );
+      const pending = await getProposal(db, manager, created.id);
+      expect(pending.status).toBe("internal-review");
+      // The studio receives the submitter and creator so it can disable the Approve action.
+      expect(pending.submittedBy).toBe(managerId);
+      expect(pending.versionCreatedBy).toBe(managerId);
       // A member lacks approval permission entirely.
       await expect(
         proposalAction(db, member, created.id, {
