@@ -193,7 +193,6 @@ describe("buildInvoiceRequest", () => {
   it("rejects non-positive or unsafe amounts", () => {
     for (const amountMinor of [
       0,
-      -1,
       1.5,
       Number.NaN,
       Number.MAX_SAFE_INTEGER + 1,
@@ -203,6 +202,24 @@ describe("buildInvoiceRequest", () => {
           makeInput({ amount: { currency: "USD", amountMinor } }),
         ),
       ).toThrow(AccountingError);
+    }
+    expect(() =>
+      buildInvoiceRequest(
+        makeInput({ amount: { currency: "USD", amountMinor: -1 } }),
+      ),
+    ).toThrow(
+      "Credit memos are issued in accounting; Apex does not create them",
+    );
+  });
+
+  it("rejects an empty or whitespace line description", () => {
+    for (const label of ["", "   ", "\t\n"]) {
+      expect(() => buildInvoiceRequest(makeInput({ label }))).toThrow(
+        AccountingError,
+      );
+      expect(() => buildInvoiceRequest(makeInput({ label }))).toThrow(
+        /non-empty/,
+      );
     }
   });
 
@@ -370,6 +387,7 @@ describe("FakeAccountingAdapter", () => {
       paidMinor: 0,
       currency: "USD",
       verifiedAt: CLOCK,
+      documentType: "invoice",
     });
     const second = await adapter.createInvoice(
       buildInvoiceRequest(makeInput({ milestoneId: "milestone-2" })),
@@ -387,6 +405,23 @@ describe("FakeAccountingAdapter", () => {
       buildInvoiceRequest(makeInput({ milestoneId: "milestone-2" })),
     );
     expect(next.externalInvoiceId).toBe("fake-inv-2");
+  });
+
+  it("stamps every returned receipt with the call-time clock and an invoice document type", async () => {
+    let now = "2026-01-01T00:00:00Z";
+    const adapter = new FakeAccountingAdapter({ clock: () => now });
+    const request = buildInvoiceRequest(makeInput());
+    const created = await adapter.createInvoice(request);
+    expect(created.verifiedAt).toBe("2026-01-01T00:00:00Z");
+    expect(created.documentType).toBe("invoice");
+    now = "2026-01-02T00:00:00Z";
+    const replay = await adapter.createInvoice(request);
+    expect(replay.verifiedAt).toBe("2026-01-02T00:00:00Z");
+    expect(replay.documentType).toBe("invoice");
+    now = "2026-01-03T00:00:00Z";
+    const fetched = await adapter.fetchInvoice(created.externalInvoiceId);
+    expect(fetched.verifiedAt).toBe("2026-01-03T00:00:00Z");
+    expect(fetched.documentType).toBe("invoice");
   });
 
   it("rejects the same key with a different payload as a conflict", async () => {

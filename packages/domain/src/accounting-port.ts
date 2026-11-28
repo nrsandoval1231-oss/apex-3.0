@@ -145,7 +145,18 @@ export function buildInvoiceRequest(
       "validation",
       "sequence must be a positive safe integer.",
     );
-  requirePositiveMinor(input.amount.amountMinor, "Milestone amount");
+  const amountMinor = input.amount.amountMinor;
+  if (typeof amountMinor !== "number" || !Number.isSafeInteger(amountMinor))
+    throw new AccountingError(
+      "validation",
+      "Milestone amount must be a positive safe integer number of minor units.",
+    );
+  if (amountMinor < 0)
+    throw new AccountingError(
+      "validation",
+      "Credit memos are issued in accounting; Apex does not create them",
+    );
+  requirePositiveMinor(amountMinor, "Milestone amount");
   requireCurrency(input.amount.currency);
 
   const docNumber = `APX-${input.contractReference}-${input.sequence}`;
@@ -155,8 +166,7 @@ export function buildInvoiceRequest(
       `DocNumber must be at most ${DOC_NUMBER_MAX_LENGTH} characters.`,
     );
 
-  if (typeof input.label !== "string")
-    throw new AccountingError("validation", "label must be a string.");
+  requireNonEmptyString(input.label, "label");
   if (input.label.length > LINE_DESCRIPTION_MAX_LENGTH)
     throw new AccountingError(
       "validation",
