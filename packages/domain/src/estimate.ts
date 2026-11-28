@@ -220,6 +220,12 @@ function parseLine(
       path: `${base}.kind`,
       message: `${base}.kind must be direct, allowance, tax, change-order or excluded.`,
     });
+  } else if (raw.kind === "change-order") {
+    // Change orders are a post-execution instrument, never an estimate line.
+    issues.push({
+      path: `${base}.kind`,
+      message: "Change orders are not part of an estimate",
+    });
   } else {
     kind = raw.kind as ProposalCostKind;
   }

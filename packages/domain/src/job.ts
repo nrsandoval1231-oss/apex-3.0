@@ -41,6 +41,11 @@ export interface Job {
 const CURRENCIES: readonly Currency[] = ["USD", "CAD", "EUR", "GBP"];
 const CONTENT_HASH_PATTERN = /^[0-9a-f]{64}$/;
 
+function assertRecord(value: unknown, name: string): void {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new JobError(`${name} must be an object.`);
+}
+
 function requireIdentifier(value: string, name: string): void {
   if (typeof value !== "string" || value.trim().length === 0)
     throw new JobError(`${name} must be a non-empty string.`);
@@ -103,19 +108,15 @@ export type PlanJobResult =
 export function planJobFromContract(input: PlanJobInput): PlanJobResult {
   const { contract, existing } = input;
 
-  if (existing !== null && existing.contractId === contract.id)
-    return { action: "existing", jobId: existing.id };
-
-  if (existing !== null)
-    throw new JobError(
-      `Contract ${contract.id} cannot create a job: a job already exists for contract ${existing.contractId}.`,
-    );
-
+  // Validate every input before consulting idempotency: a retry must never
+  // short-circuit validation and return a job for an illegal request.
   requireIdentifier(input.tenantId, "tenantId");
   requireIdentifier(input.jobId, "jobId");
   requireIdentifier(input.projectId, "projectId");
   requireIdentifier(input.createdBy, "createdBy");
   requireIdentifier(input.createdAt, "createdAt");
+  assertRecord(contract, "Contract");
+  requireIdentifier(contract.id, "contract.id");
 
   if (contract.tenantId !== input.tenantId)
     throw new JobError(
@@ -127,7 +128,10 @@ export function planJobFromContract(input: PlanJobInput): PlanJobResult {
       `Contract ${contract.id} is ${contract.state}; a job requires an executed contract.`,
     );
 
-  if (contract.customerId === null || contract.customerId.trim().length === 0)
+  if (
+    typeof contract.customerId !== "string" ||
+    contract.customerId.trim().length === 0
+  )
     throw new JobError(
       `Contract ${contract.id} has no customer; a job requires a customer.`,
     );
@@ -146,6 +150,14 @@ export function planJobFromContract(input: PlanJobInput): PlanJobResult {
   if (!CONTENT_HASH_PATTERN.test(contract.contentHash))
     throw new JobError(
       "Contract content hash must be 64 lowercase hexadecimal characters.",
+    );
+
+  if (existing !== null && existing.contractId === contract.id)
+    return { action: "existing", jobId: existing.id };
+
+  if (existing !== null)
+    throw new JobError(
+      `Contract ${contract.id} cannot create a job: a job already exists for contract ${existing.contractId}.`,
     );
 
   return {

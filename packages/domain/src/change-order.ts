@@ -355,6 +355,11 @@ const permitted: PermittedEdges = {
 /**
  * Applies an approved change-order workflow transition and returns a new object.
  * Separation of duties: the creator can never approve their own change order.
+ *
+ * Callers accepting a change order MUST pass
+ * `computedContentHash = await changeOrderContentHash(co)` for the exact draft
+ * they showed the customer; the transition only verifies the customer's
+ * acceptance evidence against that caller-supplied digest.
  */
 export function transitionChangeOrder(
   co: ChangeOrder,
@@ -400,7 +405,7 @@ export function transitionChangeOrder(
       throw new ChangeOrderError(
         "A manager or administrator must approve a change order.",
       );
-    if (actorId === co.createdBy)
+    if (actorId === createdBy)
       throw new ChangeOrderError(
         "Separation of duties: the change-order creator cannot approve it.",
       );
@@ -413,6 +418,11 @@ export function transitionChangeOrder(
         "Only internal staff may send back or reject a change order under review.",
       );
   } else if (to === "customer-accepted") {
+    // An accepted change order must actually change the contract (non-zero net
+    // delta) and expose valid lines, exactly like the figure rolled into the
+    // revised contract total.
+    const lineCurrency = linesCurrency(co.lines, null);
+    calculateChangeOrderDelta(co.lines, lineCurrency);
     const computed = requireHash(
       ctx.computedContentHash,
       "Computed change-order content hash",
@@ -429,6 +439,10 @@ export function transitionChangeOrder(
       CHANGE_ORDER_LIMITS.identity,
     );
     requireIsoTimestamp(acceptance.acceptedAt, "Customer acceptance timestamp");
+    if (Date.parse(acceptance.acceptedAt) > Date.parse(ctx.now))
+      throw new ChangeOrderError(
+        "Customer acceptance cannot be later than the transition time.",
+      );
     requireHash(acceptance.contentHash, "Customer acceptance content hash");
     if (acceptance.contentHash !== computed)
       throw new ChangeOrderError(
@@ -496,17 +510,55 @@ export function revisedContractTotal(
     );
   if (!Array.isArray(changeOrders))
     throw new ChangeOrderError("Provide the contract's change orders.");
-  let total = BigInt(original.amountMinor);
+
+  // Every listed change order must belong to this contract and carry a unique
+  // identity and sequence, so a duplicated entry can never double-count.
+  const seenIds = new Set<string>();
+  const seenSequences = new Set<number>();
+  let contractId: string | null = null;
   for (const co of changeOrders) {
     assertRecord(co, "Change order");
     requireState(co.state);
-    if (co.state !== "customer-accepted") continue;
-    const currency = linesCurrency(co.lines, null);
-    if (currency !== original.currency)
+    const id = textValue(
+      co.id,
+      "Change-order identity",
+      CHANGE_ORDER_LIMITS.identity,
+    ).trim();
+    if (seenIds.has(id))
       throw new ChangeOrderError(
-        `Customer-accepted change order uses ${currency} but the contract is in ${original.currency}.`,
+        `Duplicate change-order identity "${id}" would double-count the change.`,
       );
-    total += linesDelta(co.lines);
+    seenIds.add(id);
+    if (!Number.isSafeInteger(co.sequence) || co.sequence <= 0)
+      throw new ChangeOrderError(
+        "Change-order sequence must be a positive safe integer.",
+      );
+    if (seenSequences.has(co.sequence))
+      throw new ChangeOrderError(
+        `Duplicate change-order sequence ${co.sequence} would double-count the change.`,
+      );
+    seenSequences.add(co.sequence);
+    const orderContractId = textValue(
+      co.contractId,
+      "Contract identity",
+      CHANGE_ORDER_LIMITS.identity,
+    ).trim();
+    if (contractId === null) contractId = orderContractId;
+    else if (orderContractId !== contractId)
+      throw new ChangeOrderError(
+        `Change orders span multiple contracts (${contractId} and ${orderContractId}); pass only this contract's change orders.`,
+      );
+  }
+
+  let total = BigInt(original.amountMinor);
+  for (const co of changeOrders) {
+    if (co.state !== "customer-accepted") continue;
+    if (co.customerAcceptance === null)
+      throw new ChangeOrderError(
+        `Customer-accepted change order "${co.id}" has no customer acceptance evidence.`,
+      );
+    const delta = calculateChangeOrderDelta(co.lines, original.currency);
+    total += BigInt(delta.amountMinor);
   }
   if (total <= BigInt(0))
     throw new ChangeOrderError(

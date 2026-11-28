@@ -272,6 +272,18 @@ describe("parseEstimatePricing", () => {
     ).toContain("lines[0].kind");
   });
 
+  it("rejects change-order lines at parse time", () => {
+    const result = parseEstimatePricing(
+      rawPricing({ lines: [rawLine({ kind: "change-order" })] }),
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.issues).toContainEqual({
+      path: "lines[0].kind",
+      message: "Change orders are not part of an estimate",
+    });
+  });
+
   it("requires a positive finite quantity with at most four decimals", () => {
     for (const quantity of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(

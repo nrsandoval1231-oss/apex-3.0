@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createContractFromProposal, executeContract } from "./contract.js";
 import {
   JobError,
   assertJobTransition,
@@ -87,6 +88,52 @@ describe("planJobFromContract", () => {
     expect(result.job.propertyId).toBeNull();
   });
 
+  it("plans a job directly from a real executed Contract", () => {
+    const pending = createContractFromProposal({
+      id: "contract-real",
+      tenantId: "tenant-1",
+      customerId: "customer-1",
+      propertyId: "property-1",
+      createdBy: "user-1",
+      createdAt: "2026-01-01T00:00:00Z",
+      termsRevision: "terms-2026-01",
+      proposalState: "accepted",
+      version: {
+        id: "version-3",
+        proposalId: "proposal-1",
+        contentHash: HASH,
+        total: { currency: "USD", amountMinor: 425_000 },
+      },
+      approval: {
+        versionId: "version-3",
+        contentHash: HASH,
+        actorId: "user-1",
+        approvedAt: "2025-12-31T23:00:00Z",
+      },
+    });
+    const executed = executeContract(
+      pending,
+      {
+        signerName: "Jordan Homeowner",
+        signerEmail: null,
+        method: "click-accept",
+        acceptedAt: "2026-01-02T10:00:00Z",
+        contentHash: HASH,
+        evidenceSha256: null,
+        ipAddress: "203.0.113.7",
+      },
+      "2026-01-02T12:00:00Z",
+    );
+    const result = planJobFromContract(
+      validInput({ jobId: "job-real", contract: executed }),
+    );
+    if (result.action !== "create") throw new Error("expected create");
+    expect(result.job.contractId).toBe("contract-real");
+    expect(result.job.customerId).toBe("customer-1");
+    expect(result.job.propertyId).toBe("property-1");
+    expect(result.job.contractTotalMinor).toBe(425_000);
+  });
+
   it("preserves a non-USD currency and exact minor units", () => {
     const result = planJobFromContract(
       withContract({ total: { currency: "CAD", amountMinor: 1 } }),
@@ -105,15 +152,12 @@ describe("planJobFromContract", () => {
     expect(result).toEqual({ action: "existing", jobId: "job-existing" });
   });
 
-  it("returns the existing job even if the retry payload looks invalid", () => {
+  it("validates the request before returning an idempotent result", () => {
     const input = validInput({
       existing: { id: "job-existing", contractId: "contract-1" },
       contract: { ...validInput().contract, state: "voided" },
     });
-    expect(planJobFromContract(input)).toEqual({
-      action: "existing",
-      jobId: "job-existing",
-    });
+    expect(() => planJobFromContract(input)).toThrow(JobError);
   });
 
   it("rejects a job already originating from a different contract", () => {

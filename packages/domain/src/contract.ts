@@ -31,6 +31,10 @@ export interface SignerEvidence {
 export interface Contract {
   readonly id: string;
   readonly tenantId: string;
+  /** The customer who owns the accepted proposal; required to plan a job. */
+  readonly customerId: string;
+  /** The serviced property, or null when the customer has none on file. */
+  readonly propertyId: string | null;
   readonly proposalId: string;
   readonly versionId: string;
   readonly contentHash: string;
@@ -48,6 +52,8 @@ export interface Contract {
 export interface CreateContractInput {
   readonly id: string;
   readonly tenantId: string;
+  readonly customerId: string;
+  readonly propertyId: string | null;
   readonly createdBy: string;
   readonly createdAt: string;
   readonly termsRevision: string;
@@ -149,6 +155,11 @@ export function createContractFromProposal(
     throw new ContractError("Contract input must be an object.");
   const id = requireText(input.id, "Contract identity");
   const tenantId = requireText(input.tenantId, "Tenant identity");
+  const customerId = requireText(input.customerId, "Customer identity");
+  const propertyId =
+    input.propertyId === null
+      ? null
+      : requireText(input.propertyId, "Property identity");
   const createdBy = requireText(input.createdBy, "Contract author");
   const termsRevision = requireText(input.termsRevision, "Terms revision");
   const createdAt = requireText(input.createdAt, "Contract creation time");
@@ -188,6 +199,8 @@ export function createContractFromProposal(
   return {
     id,
     tenantId,
+    customerId,
+    propertyId,
     proposalId,
     versionId,
     contentHash,
@@ -372,6 +385,8 @@ export async function contractEvidenceDigest(
   const canonical = canonicalProposalJson({
     id: contract.id,
     tenantId: contract.tenantId,
+    customerId: contract.customerId,
+    propertyId: contract.propertyId,
     proposalId: contract.proposalId,
     versionId: contract.versionId,
     contentHash: contract.contentHash,
