@@ -1,0 +1,499 @@
+"use client";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  CircleHelp,
+  CircleOff,
+  Clock3,
+  Send,
+  XCircle,
+} from "lucide-react";
+import type { ChangeOrderState } from "../../../packages/domain/src/change-order";
+import type { Currency } from "../../../packages/domain/src/proposal";
+import { Button } from "./ui";
+import "./billing-panel.css";
+
+/** Intentional, user-safe failure raised for invalid billing-panel input. */
+export class BillingPanelInputError extends RangeError {
+  constructor(message: string) {
+    super(message);
+    this.name = "BillingPanelInputError";
+  }
+}
+
+export type BillingMilestoneKind =
+  "deposit" | "progress" | "final" | "change-order";
+
+export type BillingAccountingStatus =
+  | "not-requested"
+  | "requested"
+  | "unknown"
+  | "verified-open"
+  | "verified-paid"
+  | "verified-void";
+
+export type BillingEligibility = "eligible" | "not-eligible";
+
+export interface BillingPanelMilestone {
+  readonly id: string;
+  readonly sequence: number;
+  readonly kind: BillingMilestoneKind;
+  readonly label: string;
+  readonly amountMinor: number;
+  readonly eligibility: BillingEligibility;
+  readonly accounting: BillingAccountingStatus;
+  readonly discrepancy: string | null;
+  readonly externalInvoiceId: string | null;
+  readonly verifiedAt: string | null;
+}
+
+export interface BillingPanelSummary {
+  readonly scheduledMinor: number;
+  readonly verifiedInvoicedMinor: number;
+  readonly verifiedPaidMinor: number;
+  readonly unverifiedMinor: number;
+  readonly outstandingVerifiedMinor: number;
+}
+
+export interface BillingPanelChangeOrder {
+  readonly id: string;
+  readonly sequence: number;
+  readonly state: ChangeOrderState;
+  readonly reason: string;
+  readonly deltaMinor: number;
+  readonly createdBy: string;
+  readonly approvedBy: string | null;
+}
+
+export interface BillingPanelProps {
+  readonly currency: Currency;
+  readonly summary: BillingPanelSummary;
+  readonly milestones: readonly BillingPanelMilestone[];
+  readonly changeOrders: readonly BillingPanelChangeOrder[];
+  readonly canRequestInvoice: boolean;
+  readonly canManageChangeOrders: boolean;
+  readonly busy: boolean;
+  readonly error: string | null;
+  readonly onRequestInvoice: (milestoneId: string) => void;
+  readonly onRefreshStatus: (milestoneId: string) => void;
+  readonly onOpenChangeOrder: () => void;
+  readonly onTransitionChangeOrder: (id: string, to: ChangeOrderState) => void;
+}
+
+const SUPPORTED_CURRENCIES: readonly Currency[] = ["USD", "CAD", "EUR", "GBP"];
+
+/** Transitions allowed by the change-order domain workflow. */
+const CHANGE_ORDER_TRANSITIONS: Readonly<
+  Record<ChangeOrderState, readonly ChangeOrderState[]>
+> = {
+  draft: ["internal-review", "voided"],
+  "internal-review": ["approved", "draft", "rejected"],
+  approved: ["customer-accepted", "voided"],
+  "customer-accepted": [],
+  rejected: [],
+  voided: [],
+};
+
+const ACCOUNTING_META: Readonly<
+  Record<
+    BillingAccountingStatus,
+    { readonly label: string; readonly Icon: typeof CircleHelp }
+  >
+> = {
+  "not-requested": { label: "Not requested", Icon: CircleOff },
+  requested: { label: "Invoice requested", Icon: Send },
+  unknown: { label: "Status unknown", Icon: CircleHelp },
+  "verified-open": { label: "Verified open", Icon: Clock3 },
+  "verified-paid": { label: "Verified paid", Icon: CheckCircle2 },
+  "verified-void": { label: "Verified void", Icon: XCircle },
+};
+
+const KIND_LABELS: Readonly<Record<BillingMilestoneKind, string>> = {
+  deposit: "Deposit",
+  progress: "Progress",
+  final: "Final",
+  "change-order": "Change order",
+};
+
+const STATE_LABELS: Readonly<Record<ChangeOrderState, string>> = {
+  draft: "Draft",
+  "internal-review": "Internal review",
+  approved: "Approved",
+  "customer-accepted": "Customer accepted",
+  rejected: "Rejected",
+  voided: "Voided",
+};
+
+function requireCurrency(currency: Currency): void {
+  if (!SUPPORTED_CURRENCIES.includes(currency))
+    throw new BillingPanelInputError(
+      `currency must be one of ${SUPPORTED_CURRENCIES.join(", ")}.`,
+    );
+}
+
+function requireSafeMinor(amountMinor: number): void {
+  if (!Number.isSafeInteger(amountMinor))
+    throw new BillingPanelInputError(
+      "amountMinor must be a safe integer in minor units.",
+    );
+}
+
+const currencyFormatters = new Map<string, Intl.NumberFormat>();
+
+function currencyFormatter(currency: Currency): Intl.NumberFormat {
+  const existing = currencyFormatters.get(currency);
+  if (existing) return existing;
+  const created = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  currencyFormatters.set(currency, created);
+  return created;
+}
+
+// Integer-only rendering: the currency symbol/grouping come from Intl, while the
+// fraction digits are spliced in from integer minor units (no float division).
+function renderMinor(amountMinor: number, currency: Currency): string {
+  requireSafeMinor(amountMinor);
+  requireCurrency(currency);
+  const absolute = Math.abs(amountMinor);
+  const whole = Math.floor(absolute / 100);
+  const cents = absolute % 100;
+  const text = currencyFormatter(currency)
+    .formatToParts(whole)
+    .map((part) =>
+      part.type === "fraction" ? String(cents).padStart(2, "0") : part.value,
+    )
+    .join("");
+  return amountMinor < 0 ? `-${text}` : text;
+}
+
+/** Formats integer minor units for display, always showing the sign of non-zero values. */
+export function formatMinorSigned(
+  amountMinor: number,
+  currency: Currency,
+): string {
+  const text = renderMinor(amountMinor, currency);
+  return amountMinor > 0 ? `+${text}` : text;
+}
+
+/** Allowed change-order transitions for a state, mirroring the domain workflow. */
+export function allowedChangeOrderActions(
+  state: ChangeOrderState,
+): ChangeOrderState[] {
+  const allowed = CHANGE_ORDER_TRANSITIONS[state];
+  if (!allowed)
+    throw new BillingPanelInputError(
+      "state must be a documented change-order state.",
+    );
+  return [...allowed];
+}
+
+function formatVerifiedAt(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.valueOf())) return "Unknown time";
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+function AccountingChip({
+  status,
+}: {
+  readonly status: BillingAccountingStatus;
+}) {
+  const meta = ACCOUNTING_META[status];
+  if (!meta) throw new BillingPanelInputError("Unknown accounting status.");
+  const { Icon, label } = meta;
+  return (
+    <span className="billing-chip" data-status={status}>
+      <Icon aria-hidden="true" size={14} strokeWidth={2} />
+      {label}
+    </span>
+  );
+}
+
+function StateChip({ state }: { readonly state: ChangeOrderState }) {
+  const label = STATE_LABELS[state];
+  if (!label) throw new BillingPanelInputError("Unknown change-order state.");
+  return (
+    <span className="billing-state-chip" data-state={state}>
+      {label}
+    </span>
+  );
+}
+
+export function BillingPanel({
+  currency,
+  summary,
+  milestones,
+  changeOrders,
+  canRequestInvoice,
+  canManageChangeOrders,
+  busy,
+  error,
+  onRequestInvoice,
+  onRefreshStatus,
+  onOpenChangeOrder,
+  onTransitionChangeOrder,
+}: BillingPanelProps) {
+  const stats: readonly { readonly label: string; readonly value: number }[] = [
+    { label: "Contract value (scheduled)", value: summary.scheduledMinor },
+    { label: "Verified invoiced", value: summary.verifiedInvoicedMinor },
+    { label: "Verified paid", value: summary.verifiedPaidMinor },
+    { label: "Not yet verified", value: summary.unverifiedMinor },
+    { label: "Outstanding verified", value: summary.outstandingVerifiedMinor },
+  ];
+  const orderedMilestones = [...milestones].sort(
+    (a, b) => a.sequence - b.sequence,
+  );
+  const orderedChangeOrders = [...changeOrders].sort(
+    (a, b) => a.sequence - b.sequence,
+  );
+
+  return (
+    <section className="billing-panel" aria-busy={busy}>
+      <header className="billing-panel-header">
+        <p className="billing-eyebrow">Project billing</p>
+        <h2>Billing and change orders</h2>
+        <p className="billing-lede">
+          Paid and invoiced figures reflect only invoices QuickBooks has
+          verified.
+        </p>
+      </header>
+
+      <dl className="billing-summary">
+        {stats.map((stat) => (
+          <div className="billing-stat" key={stat.label}>
+            <dt>{stat.label}</dt>
+            <dd>{renderMinor(stat.value, currency)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="billing-note">
+        QuickBooks is the accounting authority: unverified amounts are never
+        counted as invoiced or paid.
+      </p>
+
+      <p className="billing-error" aria-live="polite">
+        {error ?? ""}
+      </p>
+
+      <section
+        className="billing-section"
+        aria-labelledby="billing-milestones-heading"
+      >
+        <h3 id="billing-milestones-heading">Milestones</h3>
+        <table className="billing-table" role="table">
+          <caption className="billing-caption">
+            Billing milestones and verified accounting state
+          </caption>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">
+                #
+              </th>
+              <th scope="col" role="columnheader">
+                Milestone
+              </th>
+              <th scope="col" role="columnheader">
+                Kind
+              </th>
+              <th scope="col" role="columnheader">
+                Amount
+              </th>
+              <th scope="col" role="columnheader">
+                Eligibility
+              </th>
+              <th scope="col" role="columnheader">
+                Accounting
+              </th>
+              <th scope="col" role="columnheader">
+                Discrepancy
+              </th>
+              <th scope="col" role="columnheader">
+                Last verified
+              </th>
+              <th scope="col" role="columnheader">
+                Actions
+              </th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            {orderedMilestones.length === 0 && (
+              <tr role="row">
+                <td role="cell" className="billing-empty" colSpan={9}>
+                  No billing milestones have been scheduled yet.
+                </td>
+              </tr>
+            )}
+            {orderedMilestones.map((milestone) => {
+              const canRefresh =
+                (milestone.accounting === "requested" ||
+                  milestone.accounting === "unknown" ||
+                  milestone.accounting === "verified-open") &&
+                Boolean(milestone.externalInvoiceId);
+              const canRequest =
+                milestone.eligibility === "eligible" &&
+                milestone.accounting === "not-requested" &&
+                canRequestInvoice;
+              return (
+                <tr role="row" key={milestone.id}>
+                  <td role="cell" data-label="#">
+                    #{milestone.sequence}
+                  </td>
+                  <td role="cell" data-label="Milestone">
+                    {milestone.label}
+                  </td>
+                  <td role="cell" data-label="Kind">
+                    {KIND_LABELS[milestone.kind] ?? milestone.kind}
+                  </td>
+                  <td
+                    role="cell"
+                    data-label="Amount"
+                    className="billing-amount"
+                  >
+                    {renderMinor(milestone.amountMinor, currency)}
+                  </td>
+                  <td role="cell" data-label="Eligibility">
+                    <span
+                      className="billing-eligibility"
+                      data-eligibility={milestone.eligibility}
+                    >
+                      {milestone.eligibility === "eligible"
+                        ? "Eligible"
+                        : "Not eligible"}
+                    </span>
+                  </td>
+                  <td role="cell" data-label="Accounting">
+                    <AccountingChip status={milestone.accounting} />
+                  </td>
+                  <td role="cell" data-label="Discrepancy">
+                    {milestone.discrepancy ? (
+                      <span className="billing-warning">
+                        <AlertTriangle
+                          aria-hidden="true"
+                          size={14}
+                          strokeWidth={2}
+                        />
+                        {milestone.discrepancy}
+                      </span>
+                    ) : (
+                      "None"
+                    )}
+                  </td>
+                  <td role="cell" data-label="Last verified">
+                    {milestone.verifiedAt
+                      ? formatVerifiedAt(milestone.verifiedAt)
+                      : "Not yet"}
+                  </td>
+                  <td
+                    role="cell"
+                    data-label="Actions"
+                    className="billing-actions"
+                  >
+                    {canRequest && (
+                      <Button
+                        type="button"
+                        size="small"
+                        disabled={busy}
+                        onClick={() => onRequestInvoice(milestone.id)}
+                      >
+                        Request invoice
+                      </Button>
+                    )}
+                    {canRefresh && (
+                      <Button
+                        type="button"
+                        size="small"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => onRefreshStatus(milestone.id)}
+                      >
+                        Refresh status
+                      </Button>
+                    )}
+                    {!canRequest && !canRefresh && (
+                      <span className="billing-muted">No action</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </section>
+
+      <section
+        className="billing-section"
+        aria-labelledby="billing-change-orders-heading"
+      >
+        <div className="billing-section-header">
+          <h3 id="billing-change-orders-heading">Change orders</h3>
+          {canManageChangeOrders && (
+            <Button
+              type="button"
+              size="small"
+              disabled={busy}
+              onClick={onOpenChangeOrder}
+            >
+              New change order
+            </Button>
+          )}
+        </div>
+        {orderedChangeOrders.length === 0 ? (
+          <p className="billing-muted">No change orders for this project.</p>
+        ) : (
+          <ul className="billing-change-orders">
+            {orderedChangeOrders.map((order) => {
+              const actions = allowedChangeOrderActions(order.state);
+              return (
+                <li className="billing-change-order" key={order.id}>
+                  <div className="billing-change-order-main">
+                    <span className="billing-change-order-seq">
+                      #{order.sequence}
+                    </span>
+                    <span className="billing-change-order-reason">
+                      {order.reason}
+                    </span>
+                    <span className="billing-change-order-delta">
+                      {formatMinorSigned(order.deltaMinor, currency)}
+                    </span>
+                    <StateChip state={order.state} />
+                  </div>
+                  <p className="billing-change-order-meta">
+                    Created by {order.createdBy}
+                    {order.approvedBy
+                      ? ` · Approved by ${order.approvedBy}`
+                      : ""}
+                  </p>
+                  {canManageChangeOrders && actions.length > 0 && (
+                    <div className="billing-actions">
+                      {actions.map((to) => (
+                        <Button
+                          key={to}
+                          type="button"
+                          size="small"
+                          variant="outline"
+                          disabled={busy}
+                          aria-label={`Move change order ${order.sequence} to ${STATE_LABELS[to]}`}
+                          onClick={() => onTransitionChangeOrder(order.id, to)}
+                        >
+                          {STATE_LABELS[to]}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </section>
+  );
+}

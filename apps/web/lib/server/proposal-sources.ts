@@ -15,6 +15,7 @@ import { PROPOSAL_ASSETS } from "../proposal-assets";
 import { formatPropertyAddress } from "../crm";
 import { OperationError, type Context } from "./operations";
 import type { Database } from "./db";
+import { priceEvidenceInput } from "./proposal-pricing";
 
 export const proposalGenerationInput = z
   .object({
@@ -33,7 +34,7 @@ export const proposalGenerationInput = z
         design: z.unknown().optional(),
         takeoff: z.unknown().optional(),
         bom: z.unknown().optional(),
-        pricing: z.unknown().optional(),
+        pricing: priceEvidenceInput.optional(),
         // The domain's date format; a date-only expiration lasts through that UTC day.
         expiresAt: z.string().refine(isProposalDate).optional(),
       })
@@ -208,7 +209,7 @@ export async function resolveProposalSources(
           ),
     pricing:
       manual?.pricing !== undefined
-        ? sourced("pricing", manual.pricing as Record<string, unknown>)
+        ? sourced("pricing", manual.pricing)
         : unavailable(
             "Effective-dated supplier pricing is unavailable; provide verified quote records.",
           ),

@@ -4,6 +4,7 @@ import { useOperations } from "./operations-provider";
 import { Button, EmptyState, PageHeader } from "./ui";
 import type { contractReviewPacket } from "../lib/proposal-handoff";
 import type { ProposalDesignOption } from "./proposal-launchpad";
+import { ProposalContract } from "./proposal-contract";
 import "./proposal-studio.css";
 import { readJsonBody } from "../lib/read-json";
 
@@ -26,6 +27,8 @@ type Detail = {
   status: string;
   shareActive: boolean;
   currentVersion: number;
+  submittedBy: string | null;
+  versionCreatedBy: string | null;
   versionId: string;
   version: number;
   document: {
@@ -263,6 +266,13 @@ export function ProposalStudio({
     }
   }
   const current = detail && detail.version === detail.currentVersion;
+  // Separation of duties: the signed-in user who submitted or created this exact version
+  // may not approve it. The server still enforces this; the UI only disables the action.
+  const viewerId = data?.currentUser.id;
+  const sameReviewer =
+    !!viewerId &&
+    !!detail &&
+    (detail.submittedBy === viewerId || detail.versionCreatedBy === viewerId);
   // A revoked or lapsed link can be replaced while customer review is still open.
   const reshare =
     !!detail &&
@@ -493,9 +503,26 @@ export function ProposalStudio({
                 </Button>
               )}
               {current && detail.status === "internal-review" && (
-                <Button type="button" onClick={() => void act("approve")}>
-                  Approve exact version
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    onClick={() => void act("approve")}
+                    disabled={sameReviewer}
+                    aria-describedby={
+                      sameReviewer
+                        ? `own-approval-${detail.versionId}`
+                        : undefined
+                    }
+                  >
+                    Approve exact version
+                  </Button>
+                  {sameReviewer && (
+                    <small id={`own-approval-${detail.versionId}`}>
+                      You submitted this version, so another manager or
+                      administrator must approve it.
+                    </small>
+                  )}
+                </>
               )}
               {current && (detail.status === "approved" || reshare) && (
                 <>
@@ -604,6 +631,14 @@ export function ProposalStudio({
                   <pre>{JSON.stringify(handoff, null, 2)}</pre>
                 </details>
               )}
+            {detail.status === "accepted" && (
+              <ProposalContract
+                proposalId={detail.id}
+                versionId={detail.versionId}
+                versionNumber={detail.version}
+                canManage={data.role === "manager" || data.role === "admin"}
+              />
+            )}
             <details className="proposal-audit">
               <summary>Version and action receipt</summary>
               <p className="proposal-hash">

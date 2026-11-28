@@ -166,9 +166,24 @@ test("CRM one-click creates a private preliminary proposal and a verified revisi
   await page
     .getByRole("button", { name: "Submit for internal review", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Approve exact version", exact: true })
-    .click();
+  // Separation of duties: the submitter cannot approve; the workspace
+  // administrator approves the exact version in a separate session.
+  const reviewer = await browser.newPage({
+    viewport: page.viewportSize() ?? undefined,
+  });
+  try {
+    await signIn(reviewer, "admin@apex.local");
+    await reviewer.goto(`/proposal-studio?id=${proposalId}`);
+    await reviewer
+      .getByRole("button", { name: "Approve exact version", exact: true })
+      .click();
+    await expect(
+      reviewer.getByLabel("Private review link expires", { exact: true }),
+    ).toBeVisible();
+  } finally {
+    await reviewer.close();
+  }
+  await page.reload();
   await page
     .getByLabel("Private review link expires", { exact: true })
     .fill(new Date(Date.now() + 86400000).toISOString().slice(0, 16));

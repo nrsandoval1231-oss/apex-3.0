@@ -1,14 +1,24 @@
 /** Canonical identity boundaries; persistence and external IDs stay outside the domain. */
-export type LeadStatus = 'accepted' | 'qualified' | 'proposal' | 'signed' | 'rejected';
-export type ProposalStatus = 'draft' | 'issued' | 'signed' | 'superseded';
-export type ProjectStatus = 'active' | 'on-hold' | 'complete' | 'closed' | 'cancelled';
-export type UserRole = 'owner' | 'admin' | 'estimator' | 'office' | 'sales' | 'field' | 'customer';
+import type { ProposalWorkflowState } from "./proposal";
 
-export interface EntityRef<K extends string> { readonly kind: K; readonly id: string }
-export type LeadRef = EntityRef<'lead'>;
-export type CustomerRef = EntityRef<'customer'>;
-export type PropertyRef = EntityRef<'property'>;
-export type ProjectRef = EntityRef<'project'>;
+export type LeadStatus =
+  "accepted" | "qualified" | "proposal" | "signed" | "rejected";
+export type ProjectStatus =
+  "active" | "on-hold" | "complete" | "closed" | "cancelled";
+export type UserRole =
+  "owner" | "admin" | "estimator" | "office" | "sales" | "field" | "customer";
+
+/** A contract may only be executed after the exact accepted proposal version is pinned. */
+import type { ContractState } from "./contract";
+
+export interface EntityRef<K extends string> {
+  readonly kind: K;
+  readonly id: string;
+}
+export type LeadRef = EntityRef<"lead">;
+export type CustomerRef = EntityRef<"customer">;
+export type PropertyRef = EntityRef<"property">;
+export type ProjectRef = EntityRef<"project">;
 
 export interface ProposalVersionRef {
   readonly proposalId: string;
@@ -17,11 +27,18 @@ export interface ProposalVersionRef {
   readonly quantityDigest: string;
 }
 
-/** A project may originate only after acceptance of an exact issued version. */
-export function canCreateProject(leadStatus: LeadStatus, proposalStatus: ProposalStatus, customerAcceptanceConfirmed: boolean): boolean {
-  return customerAcceptanceConfirmed && proposalStatus === 'issued' && ['accepted', 'qualified', 'proposal'].includes(leadStatus);
+export interface CreateProjectGate {
+  readonly proposalState: ProposalWorkflowState;
+  readonly contractState: ContractState;
+}
+
+/** A project may originate only from an executed contract on an accepted proposal. */
+export function canCreateProject(input: CreateProjectGate): boolean {
+  return (
+    input.proposalState === "accepted" && input.contractState === "executed"
+  );
 }
 
 export function canMutateProject(status: ProjectStatus): boolean {
-  return status === 'active' || status === 'on-hold';
+  return status === "active" || status === "on-hold";
 }

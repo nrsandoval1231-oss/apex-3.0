@@ -22,6 +22,27 @@
       "when": 1795608287626,
       "tag": "0002_proposal_status_transitions",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795887658481,
+      "tag": "0003_contracts_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795888267529,
+      "tag": "0004_jobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795890925069,
+      "tag": "0005_review_fixes",
+      "breakpoints": true
     }
   ]
 }

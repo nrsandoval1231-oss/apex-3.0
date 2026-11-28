@@ -14,6 +14,7 @@ import {
 import { useTodayKey } from "./use-local-today";
 import { CommercialPriorities } from "./commercial-priorities";
 import { MarketingPriorities } from "./marketing-priorities";
+import { ProjectBilling } from "./project-billing";
 
 /** The viewer's local calendar day (see lib/local-date). */
 const label = (s: string) => s.replaceAll("_", " ");
@@ -374,6 +375,7 @@ export function ProjectView({ id }: { id: string }) {
         <h2>Project activity</h2>
         <ActivityList projectId={id} />
       </section>
+      <ProjectBilling projectId={id} canManage={data.role !== "member"} />
     </>
   );
 }

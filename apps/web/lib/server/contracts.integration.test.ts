@@ -1,0 +1,552 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
+import { ZodError } from "zod";
+import * as s from "../../../../packages/database/src/schema";
+import * as p from "../../../../packages/database/src/schema-proposals";
+import * as c from "../../../../packages/database/src/schema-contracts";
+import { ContractError } from "../../../../packages/domain/src/contract";
+import { closeDatabase, getDatabase, type Database } from "./db";
+import {
+  acceptanceRecordedFromIp,
+  contractAction,
+  contractsErrorResponse,
+  createContract,
+  getContract,
+  listContracts,
+} from "./contracts";
+import { OperationError, type Context } from "./operations";
+
+/**
+ * The recorded acceptance IP is evidence, so it must come only from the edge
+ * header the runtime writes. Client-set forwarding headers are forgeable.
+ */
+describe("Contract acceptance IP evidence", () => {
+  function requestWith(headers: Record<string, string>) {
+    return new Request("https://apex.test/api/contracts/action", {
+      method: "POST",
+      headers,
+    });
+  }
+
+  it("reads the cloudflare edge address", () => {
+    expect(
+      acceptanceRecordedFromIp(
+        requestWith({ "cf-connecting-ip": "203.0.113.7" }),
+      ),
+    ).toBe("203.0.113.7");
+  });
+
+  it("trims surrounding whitespace from the edge address", () => {
+    expect(
+      acceptanceRecordedFromIp(
+        requestWith({ "cf-connecting-ip": "  203.0.113.7  " }),
+      ),
+    ).toBe("203.0.113.7");
+  });
+
+  it("ignores a client-supplied x-forwarded-for header", () => {
+    expect(
+      acceptanceRecordedFromIp(
+        requestWith({ "x-forwarded-for": "198.51.100.9, 10.0.0.1" }),
+      ),
+    ).toBeNull();
+  });
+
+  it("prefers the edge address over any forwarding header", () => {
+    expect(
+      acceptanceRecordedFromIp(
+        requestWith({
+          "cf-connecting-ip": "203.0.113.7",
+          "x-forwarded-for": "198.51.100.9",
+        }),
+      ),
+    ).toBe("203.0.113.7");
+  });
+
+  it("returns null when the edge header is blank", () => {
+    expect(
+      acceptanceRecordedFromIp(
+        requestWith({
+          "cf-connecting-ip": "   ",
+          "x-forwarded-for": "198.51.100.9",
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("returns null when no address header is present", () => {
+    expect(acceptanceRecordedFromIp(requestWith({}))).toBeNull();
+  });
+});
+
+const HASH_A = "a".repeat(64);
+const HASH_B = "b".repeat(64);
+const HASH_C = "c".repeat(64);
+const HASH_OTHER = "d".repeat(64);
+const ACCEPTED_AT = "2026-01-01T00:00:00Z";
+const SIGNER_IP = "203.0.113.7";
+
+/** A frozen snapshot shaped exactly as proposal generation writes it. */
+function snapshotFixture(
+  customerId: string,
+  opportunityId: string,
+  propertyId: string,
+  totalMinor: number,
+) {
+  return {
+    source: {
+      schemaVersion: 1,
+      createdAt: "2026-01-01T00:00:00Z",
+      customer: { id: customerId, name: "Fictional contract homeowner" },
+      opportunity: { id: opportunityId, title: "Fictional pool build" },
+      site: {
+        propertyId,
+        label: "Home",
+        address: "1 Fictional Way, Lubbock, TX 79401",
+      },
+      design: { status: "unavailable", reason: "fixture" },
+      takeoff: { status: "unavailable", reason: "fixture" },
+      bom: { status: "unavailable", reason: "fixture" },
+      materials: { status: "unavailable", reason: "fixture" },
+      pricing: { status: "unavailable", reason: "fixture" },
+      financial: {
+        status: "available",
+        reference: { kind: "manual", reference: "fixture" },
+        verified: true,
+        value: {
+          currency: "USD",
+          lines: [
+            {
+              id: "line-1",
+              scopeId: "scope-1",
+              description: "Pool excavation",
+              kind: "direct",
+              amount: { currency: "USD", amountMinor: totalMinor - 50000 },
+              reimbursable: true,
+              source: {
+                module: "estimating",
+                recordId: "quote-1",
+                revision: "1",
+                provenance: "Fictional verified subcontractor quote",
+              },
+            },
+          ],
+          terms: {
+            id: "terms-1",
+            revision: "2026-01",
+            sourceReference: "owner-approved",
+            fee: {
+              kind: "fixed",
+              amount: { currency: "USD", amountMinor: 50000 },
+            },
+            disclosure: "total-only",
+          },
+          committed: null,
+          actual: null,
+          forecast: null,
+        },
+      },
+      scope: { inclusions: [], exclusions: [], allowances: [] },
+      assets: {
+        rendererVersion: "fixture-v1",
+        logo: { path: "logo.svg", sha256: HASH_A },
+        fonts: [],
+      },
+      expiresAt: null,
+    },
+    validationReceipt: {
+      state: "Ready",
+      requested: "contract-ready",
+      issues: [],
+    },
+  };
+}
+
+describe.skipIf(!process.env.DATABASE_URL)(
+  "Contract PostgreSQL lifecycle security and evidence",
+  () => {
+    let db: Database;
+    const tenantId = crypto.randomUUID(),
+      otherTenant = crypto.randomUUID();
+    const managerId = crypto.randomUUID(),
+      memberId = crypto.randomUUID(),
+      otherManagerId = crypto.randomUUID();
+    const customerId = crypto.randomUUID(),
+      propertyId = crypto.randomUUID(),
+      opportunityId = crypto.randomUUID();
+    const manager: Context = { tenantId, userId: managerId, role: "manager" };
+    const member: Context = { tenantId, userId: memberId, role: "member" };
+    const outsider: Context = {
+      tenantId: otherTenant,
+      userId: otherManagerId,
+      role: "manager",
+    };
+    const proposalA = crypto.randomUUID(),
+      versionA = crypto.randomUUID();
+    const proposalB = crypto.randomUUID(),
+      versionB = crypto.randomUUID();
+    const proposalC = crypto.randomUUID(),
+      versionC = crypto.randomUUID();
+    const proposalD = crypto.randomUUID(),
+      versionD = crypto.randomUUID();
+
+    async function seedAcceptedProposal(
+      proposalId: string,
+      versionId: string,
+      contentHash: string,
+      totalMinor: number,
+    ) {
+      await db.insert(p.proposals).values({
+        id: proposalId,
+        tenantId,
+        opportunityId,
+        customerId,
+        currentVersion: 1,
+        status: "accepted",
+        createdBy: managerId,
+      });
+      await db.insert(p.proposalVersions).values({
+        id: versionId,
+        tenantId,
+        proposalId,
+        version: 1,
+        snapshot: snapshotFixture(
+          customerId,
+          opportunityId,
+          propertyId,
+          totalMinor,
+        ),
+        customerDocument: {},
+        contentHash,
+        readiness: "ready",
+        createdBy: managerId,
+      });
+      await db.insert(p.proposalEvents).values({
+        id: crypto.randomUUID(),
+        tenantId,
+        proposalId,
+        versionId,
+        actorId: managerId,
+        eventType: "approved",
+        fromState: "internal-review",
+        toState: "approved",
+        payload: { contentHash },
+        idempotencyKey: `approved:${versionId}`,
+        requestHash: HASH_C,
+      });
+    }
+
+    beforeAll(async () => {
+      db = await getDatabase();
+      await db.insert(s.tenants).values([
+        { id: tenantId, name: "Contract acceptance" },
+        { id: otherTenant, name: "Other contract acceptance" },
+      ]);
+      await db.insert(s.user).values([
+        {
+          id: managerId,
+          name: "Contract Manager",
+          email: `${managerId}@example.test`,
+        },
+        {
+          id: memberId,
+          name: "Contract Member",
+          email: `${memberId}@example.test`,
+        },
+        {
+          id: otherManagerId,
+          name: "Other Contract Manager",
+          email: `${otherManagerId}@example.test`,
+        },
+      ]);
+      await db.insert(s.memberships).values([
+        { tenantId, userId: managerId, role: "manager" },
+        { tenantId, userId: memberId, role: "member" },
+        { tenantId: otherTenant, userId: otherManagerId, role: "manager" },
+      ]);
+      await db.insert(s.customers).values({
+        id: customerId,
+        tenantId,
+        name: "Fictional contract homeowner",
+      });
+      await db.insert(s.properties).values({
+        id: propertyId,
+        tenantId,
+        customerId,
+        street: "1 Fictional Way",
+        city: "Lubbock",
+        state: "TX",
+        postalCode: "79401",
+        normalizedKey: "1 fictional way|79401",
+      });
+      await db.insert(s.leads).values({
+        id: opportunityId,
+        customerId,
+        propertyId,
+        tenantId,
+        name: "Fictional contracted pool",
+        email: "contract@example.test",
+        division: "designer-pools",
+        details: "Independent contract fixture",
+        source: "test",
+      });
+      await seedAcceptedProposal(proposalA, versionA, HASH_A, 250000);
+      await seedAcceptedProposal(proposalB, versionB, HASH_B, 275000);
+      await seedAcceptedProposal(proposalC, versionC, HASH_C, 300000);
+      await seedAcceptedProposal(proposalD, versionD, HASH_OTHER, 325000);
+    });
+
+    afterAll(async () => {
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`set local session_replication_role = replica`);
+        for (const table of [
+          c.contractAcceptances,
+          c.contracts,
+          p.proposalEvents,
+          p.proposalVersions,
+          p.proposals,
+        ])
+          await tx
+            .delete(table)
+            .where(sql`${table.tenantId} in (${tenantId},${otherTenant})`);
+        await tx
+          .delete(s.leads)
+          .where(sql`${s.leads.tenantId} in (${tenantId},${otherTenant})`);
+        await tx
+          .delete(s.properties)
+          .where(sql`${s.properties.tenantId} in (${tenantId},${otherTenant})`);
+        await tx
+          .delete(s.customers)
+          .where(sql`${s.customers.tenantId} in (${tenantId},${otherTenant})`);
+        await tx
+          .delete(s.memberships)
+          .where(
+            sql`${s.memberships.tenantId} in (${tenantId},${otherTenant})`,
+          );
+        await tx
+          .delete(s.user)
+          .where(
+            sql`${s.user.id} in (${managerId},${memberId},${otherManagerId})`,
+          );
+        await tx
+          .delete(s.tenants)
+          .where(sql`${s.tenants.id} in (${tenantId},${otherTenant})`);
+      });
+      await closeDatabase();
+    });
+
+    it("freezes an accepted, approved proposal version into a pending contract", async () => {
+      const contract = await createContract(db, manager, {
+        idempotencyKey: crypto.randomUUID(),
+        proposalId: proposalA,
+        versionId: versionA,
+        termsRevision: "2026-01",
+      });
+      expect(contract).toMatchObject({
+        proposalId: proposalA,
+        versionId: versionA,
+        contentHash: HASH_A,
+        termsRevision: "2026-01",
+        state: "pending-signature",
+        executedAt: null,
+        voidedAt: null,
+        total: { currency: "USD", amountMinor: 250000 },
+      });
+      const live = await listContracts(db, manager, proposalA);
+      expect(live).toMatchObject({ id: contract.id });
+    });
+
+    it("is idempotent for a replayed key and for the same proposal version", async () => {
+      const key = crypto.randomUUID();
+      const first = await createContract(db, manager, {
+        idempotencyKey: key,
+        proposalId: proposalA,
+        versionId: versionA,
+        termsRevision: "2026-01",
+      });
+      const replayed = await createContract(db, manager, {
+        idempotencyKey: key,
+        proposalId: proposalA,
+        versionId: versionA,
+        termsRevision: "2026-01",
+      });
+      const freshKey = await createContract(db, manager, {
+        idempotencyKey: crypto.randomUUID(),
+        proposalId: proposalA,
+        versionId: versionA,
+        termsRevision: "2026-01",
+      });
+      expect(replayed.id).toBe(first.id);
+      expect(freshKey.id).toBe(first.id);
+    });
+
+    it("refuses a fresh key for a contracted version under different terms", async () => {
+      const first = await createContract(db, manager, {
+        idempotencyKey: crypto.randomUUID(),
+        proposalId: proposalD,
+        versionId: versionD,
+        termsRevision: "2026-01",
+      });
+      const sameTerms = await createContract(db, manager, {
+        idempotencyKey: crypto.randomUUID(),
+        proposalId: proposalD,
+        versionId: versionD,
+        termsRevision: "2026-01",
+      });
+      expect(sameTerms.id).toBe(first.id);
+
+      const differentTerms = await createContract(db, manager, {
+        idempotencyKey: crypto.randomUUID(),
+        proposalId: proposalD,
+        versionId: versionD,
+        termsRevision: "2026-02",
+      }).catch((error: unknown) => error);
+      expect(differentTerms).toBeInstanceOf(OperationError);
+      expect((differentTerms as OperationError).status).toBe(409);
+      expect((differentTerms as OperationError).message).toBe(
+        "This proposal version is already contracted under different terms",
+      );
+      const live = await listContracts(db, manager, proposalD);
+      expect(live).toMatchObject({ id: first.id, termsRevision: "2026-01" });
+    });
+
+    it("executes a contract and stores the signer's acceptance evidence", async () => {
+      const contract = (await listContracts(db, manager, proposalA)) as {
+        id: string;
+      };
+      const executed = await contractAction(
+        db,
+        manager,
+        contract.id,
+        {
+          action: "execute",
+          idempotencyKey: crypto.randomUUID(),
+          signerName: "Fictional Homeowner",
+          signerEmail: "homeowner@example.test",
+          method: "click-accept",
+          acceptedAt: ACCEPTED_AT,
+          contentHash: HASH_A,
+          evidenceSha256: null,
+        },
+        SIGNER_IP,
+      );
+      expect(executed.state).toBe("executed");
+      expect(executed.executedAt).not.toBeNull();
+      const detail = await getContract(db, manager, contract.id);
+      expect(detail.acceptance).toMatchObject({
+        signerName: "Fictional Homeowner",
+        signerEmail: "homeowner@example.test",
+        method: "click-accept",
+        contentHash: HASH_A,
+        ipAddress: SIGNER_IP,
+        recordedBy: managerId,
+      });
+      // Execution creates exactly one job and project in the same transaction.
+      const jobs = await db
+        .select()
+        .from(c.jobs)
+        .where(sql`${c.jobs.contractId} = ${contract.id}`);
+      expect(jobs).toHaveLength(1);
+      expect(jobs[0].status).toBe("pending-schedule");
+      const projects = await db
+        .select()
+        .from(s.projects)
+        .where(sql`${s.projects.id} = ${jobs[0].projectId}`);
+      expect(projects).toHaveLength(1);
+    });
+
+    it("rejects a signature for a different content hash with 422", async () => {
+      const contract = await createContract(db, manager, {
+        idempotencyKey: crypto.randomUUID(),
+        proposalId: proposalB,
+        versionId: versionB,
+        termsRevision: "2026-01",
+      });
+      const failure = await contractAction(
+        db,
+        manager,
+        contract.id,
+        {
+          action: "execute",
+          idempotencyKey: crypto.randomUUID(),
+          signerName: "Fictional Homeowner",
+          signerEmail: null,
+          method: "click-accept",
+          acceptedAt: ACCEPTED_AT,
+          contentHash: HASH_OTHER,
+          evidenceSha256: null,
+        },
+        SIGNER_IP,
+      ).catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(ContractError);
+      expect(contractsErrorResponse(failure).status).toBe(422);
+    });
+
+    it("requires a manager and hides other tenants' contracts", async () => {
+      const denied = await createContract(db, member, {
+        idempotencyKey: crypto.randomUUID(),
+        proposalId: proposalB,
+        versionId: versionB,
+        termsRevision: "2026-01",
+      }).catch((error: unknown) => error);
+      expect(denied).toBeInstanceOf(OperationError);
+      expect((denied as OperationError).status).toBe(403);
+
+      const hidden = await createContract(db, outsider, {
+        idempotencyKey: crypto.randomUUID(),
+        proposalId: proposalB,
+        versionId: versionB,
+        termsRevision: "2026-01",
+      }).catch((error: unknown) => error);
+      expect(hidden).toBeInstanceOf(OperationError);
+      expect((hidden as OperationError).status).toBe(404);
+
+      const contract = await createContract(db, manager, {
+        idempotencyKey: crypto.randomUUID(),
+        proposalId: proposalC,
+        versionId: versionC,
+        termsRevision: "2026-01",
+      });
+      const crossTenant = await getContract(db, outsider, contract.id).catch(
+        (error: unknown) => error,
+      );
+      expect(crossTenant).toBeInstanceOf(OperationError);
+      expect((crossTenant as OperationError).status).toBe(404);
+    });
+
+    it("voids only with a documented reason of sufficient length", async () => {
+      const contract = (await listContracts(db, manager, proposalC)) as {
+        id: string;
+      };
+      const target = (await getContract(db, manager, contract.id)).id;
+      const short = await contractAction(
+        db,
+        manager,
+        target,
+        {
+          action: "void",
+          idempotencyKey: crypto.randomUUID(),
+          reason: "too short",
+        },
+        null,
+      ).catch((error: unknown) => error);
+      expect(short).toBeInstanceOf(ZodError);
+      expect(contractsErrorResponse(short).status).toBe(422);
+
+      const voided = await contractAction(
+        db,
+        manager,
+        target,
+        {
+          action: "void",
+          idempotencyKey: crypto.randomUUID(),
+          reason: "Customer cancelled before mobilization",
+        },
+        null,
+      );
+      expect(voided.state).toBe("voided");
+      expect(voided.voidReason).toBe("Customer cancelled before mobilization");
+      expect(voided.voidedAt).not.toBeNull();
+    });
+  },
+);
