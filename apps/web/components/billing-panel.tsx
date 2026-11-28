@@ -288,27 +288,45 @@ export function BillingPanel({
         aria-labelledby="billing-milestones-heading"
       >
         <h3 id="billing-milestones-heading">Milestones</h3>
-        <table className="billing-table">
+        <table className="billing-table" role="table">
           <caption className="billing-caption">
             Billing milestones and verified accounting state
           </caption>
-          <thead>
-            <tr>
-              <th scope="col">#</th>
-              <th scope="col">Milestone</th>
-              <th scope="col">Kind</th>
-              <th scope="col">Amount</th>
-              <th scope="col">Eligibility</th>
-              <th scope="col">Accounting</th>
-              <th scope="col">Discrepancy</th>
-              <th scope="col">Last verified</th>
-              <th scope="col">Actions</th>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">
+                #
+              </th>
+              <th scope="col" role="columnheader">
+                Milestone
+              </th>
+              <th scope="col" role="columnheader">
+                Kind
+              </th>
+              <th scope="col" role="columnheader">
+                Amount
+              </th>
+              <th scope="col" role="columnheader">
+                Eligibility
+              </th>
+              <th scope="col" role="columnheader">
+                Accounting
+              </th>
+              <th scope="col" role="columnheader">
+                Discrepancy
+              </th>
+              <th scope="col" role="columnheader">
+                Last verified
+              </th>
+              <th scope="col" role="columnheader">
+                Actions
+              </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {orderedMilestones.length === 0 && (
-              <tr>
-                <td className="billing-empty" colSpan={9}>
+              <tr role="row">
+                <td role="cell" className="billing-empty" colSpan={9}>
                   No billing milestones have been scheduled yet.
                 </td>
               </tr>
@@ -324,16 +342,24 @@ export function BillingPanel({
                 milestone.accounting === "not-requested" &&
                 canRequestInvoice;
               return (
-                <tr key={milestone.id}>
-                  <td data-label="#">#{milestone.sequence}</td>
-                  <td data-label="Milestone">{milestone.label}</td>
-                  <td data-label="Kind">
+                <tr role="row" key={milestone.id}>
+                  <td role="cell" data-label="#">
+                    #{milestone.sequence}
+                  </td>
+                  <td role="cell" data-label="Milestone">
+                    {milestone.label}
+                  </td>
+                  <td role="cell" data-label="Kind">
                     {KIND_LABELS[milestone.kind] ?? milestone.kind}
                   </td>
-                  <td data-label="Amount" className="billing-amount">
+                  <td
+                    role="cell"
+                    data-label="Amount"
+                    className="billing-amount"
+                  >
                     {renderMinor(milestone.amountMinor, currency)}
                   </td>
-                  <td data-label="Eligibility">
+                  <td role="cell" data-label="Eligibility">
                     <span
                       className="billing-eligibility"
                       data-eligibility={milestone.eligibility}
@@ -343,10 +369,10 @@ export function BillingPanel({
                         : "Not eligible"}
                     </span>
                   </td>
-                  <td data-label="Accounting">
+                  <td role="cell" data-label="Accounting">
                     <AccountingChip status={milestone.accounting} />
                   </td>
-                  <td data-label="Discrepancy">
+                  <td role="cell" data-label="Discrepancy">
                     {milestone.discrepancy ? (
                       <span className="billing-warning">
                         <AlertTriangle
@@ -360,12 +386,16 @@ export function BillingPanel({
                       "None"
                     )}
                   </td>
-                  <td data-label="Last verified">
+                  <td role="cell" data-label="Last verified">
                     {milestone.verifiedAt
                       ? formatVerifiedAt(milestone.verifiedAt)
                       : "Not yet"}
                   </td>
-                  <td data-label="Actions" className="billing-actions">
+                  <td
+                    role="cell"
+                    data-label="Actions"
+                    className="billing-actions"
+                  >
                     {canRequest && (
                       <Button
                         type="button"
