@@ -49,8 +49,7 @@ export interface EstimateIssue {
 }
 
 export type ParseEstimateResult =
-  | { ok: true; value: EstimatePricing }
-  | { ok: false; issues: EstimateIssue[] };
+  { ok: true; value: EstimatePricing } | { ok: false; issues: EstimateIssue[] };
 
 export interface EstimateIssuability {
   issuable: boolean;
@@ -77,8 +76,7 @@ const TOP_LEVEL_KEYS = new Set(["currency", "lines", "feeRateBps", "basis"]);
 const MAX_LINES = 500;
 const MAX_DESCRIPTION_LENGTH = 500;
 const MAX_FEE_RATE_BPS = 10_000;
-const ISO_UTC =
-  /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z)?$/;
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z)?$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -127,13 +125,26 @@ function parseSource(
   issues: EstimateIssue[],
 ): ProposalSourceReference | null {
   if (!isRecord(value)) {
-    issues.push({ path, message: `${path} must be a source reference object.` });
+    issues.push({
+      path,
+      message: `${path} must be a source reference object.`,
+    });
     return null;
   }
   const before = issues.length;
   const module = requireText(value.module, `${path}.module`, null, issues);
-  const recordId = requireText(value.recordId, `${path}.recordId`, null, issues);
-  const revision = requireText(value.revision, `${path}.revision`, null, issues);
+  const recordId = requireText(
+    value.recordId,
+    `${path}.recordId`,
+    null,
+    issues,
+  );
+  const revision = requireText(
+    value.revision,
+    `${path}.revision`,
+    null,
+    issues,
+  );
   const provenance = requireText(
     value.provenance,
     `${path}.provenance`,
@@ -298,11 +309,7 @@ function parseLine(
     }
   }
 
-  if (
-    quantity !== null &&
-    unitPriceMinor !== null &&
-    amountMinor !== null
-  ) {
+  if (quantity !== null && unitPriceMinor !== null && amountMinor !== null) {
     const expected = Math.round(quantity * unitPriceMinor);
     if (!Number.isSafeInteger(expected) || amountMinor !== expected) {
       issues.push({
@@ -395,7 +402,10 @@ export function parseEstimatePricing(input: unknown): ParseEstimateResult {
   }
 
   let currency: Currency | null = null;
-  if (typeof input.currency !== "string" || !CURRENCIES.includes(input.currency)) {
+  if (
+    typeof input.currency !== "string" ||
+    !CURRENCIES.includes(input.currency)
+  ) {
     issues.push({
       path: "currency",
       message: "currency must be USD, CAD, EUR or GBP.",
@@ -454,7 +464,9 @@ export function parseEstimatePricing(input: unknown): ParseEstimateResult {
 }
 
 /** Business readiness only; this never throws for missing or suspicious data. */
-export function assessEstimateIssuable(p: EstimatePricing): EstimateIssuability {
+export function assessEstimateIssuable(
+  p: EstimatePricing,
+): EstimateIssuability {
   const blockers: string[] = [];
   if (p.basis === null) {
     blockers.push("The estimate has no approved price basis.");

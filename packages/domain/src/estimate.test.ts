@@ -16,7 +16,9 @@ const source = {
   provenance: "approved-rate",
 };
 
-function rawLine(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+function rawLine(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
   return {
     id: "line-1",
     scopeId: "scope-1",
@@ -32,7 +34,9 @@ function rawLine(overrides: Record<string, unknown> = {}): Record<string, unknow
   };
 }
 
-function rawPricing(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+function rawPricing(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
   return {
     currency: "USD",
     lines: [rawLine()],
@@ -78,7 +82,9 @@ function typedLine(overrides: Partial<EstimateLine> = {}): EstimateLine {
   };
 }
 
-function typedPricing(overrides: Partial<EstimatePricing> = {}): EstimatePricing {
+function typedPricing(
+  overrides: Partial<EstimatePricing> = {},
+): EstimatePricing {
   return {
     currency: "USD",
     lines: [typedLine()],
@@ -174,7 +180,10 @@ describe("parseEstimatePricing", () => {
       rawLine({ id: `line-${index}`, scopeId: `scope-${index}` }),
     );
     expect(parseOk(rawPricing({ lines })).lines).toHaveLength(500);
-    const tooMany = [...lines, rawLine({ id: "line-500", scopeId: "scope-500" })];
+    const tooMany = [
+      ...lines,
+      rawLine({ id: "line-500", scopeId: "scope-500" }),
+    ];
     expect(issuePaths(rawPricing({ lines: tooMany }))).toContain("lines");
     expect(issuePaths(rawPricing({ lines: undefined }))).toContain("lines");
   });
@@ -182,10 +191,7 @@ describe("parseEstimatePricing", () => {
   it("rejects duplicate line ids", () => {
     const paths = issuePaths(
       rawPricing({
-        lines: [
-          rawLine(),
-          rawLine({ scopeId: "scope-2" }),
-        ],
+        lines: [rawLine(), rawLine({ scopeId: "scope-2" })],
       }),
     );
     expect(paths).toContain("lines[1].id");
@@ -393,9 +399,9 @@ describe("parseEstimatePricing", () => {
   });
 
   it("requires each line amount currency to match the estimate currency", () => {
-    expect(
-      issuePaths(rawPricing({ currency: "CAD" })),
-    ).toContain("lines[0].amount.currency");
+    expect(issuePaths(rawPricing({ currency: "CAD" }))).toContain(
+      "lines[0].amount.currency",
+    );
   });
 
   it("rejects an incomplete source reference", () => {
@@ -458,7 +464,12 @@ describe("parseEstimatePricing", () => {
         ).basis?.approvedAt,
       ).toBe(approvedAt);
     }
-    for (const approvedAt of ["", "2026-01-01T12:30:00", "01/01/2026", "2026-13-01"]) {
+    for (const approvedAt of [
+      "",
+      "2026-01-01T12:30:00",
+      "01/01/2026",
+      "2026-13-01",
+    ]) {
       expect(
         issuePaths(
           rawPricing({
@@ -475,9 +486,7 @@ describe("parseEstimatePricing", () => {
     expect(issuePaths(rawPricing({ basis: [] }))).toContain("basis");
     expect(
       issuePaths(rawPricing({ basis: { rateLibraryRevision: "rl-1" } })),
-    ).toEqual(
-      expect.arrayContaining(["basis.approvedBy", "basis.approvedAt"]),
-    );
+    ).toEqual(expect.arrayContaining(["basis.approvedBy", "basis.approvedAt"]));
   });
 });
 

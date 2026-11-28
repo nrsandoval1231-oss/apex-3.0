@@ -1,12 +1,12 @@
 // QuickBooks (external accounting authority) port, mapping and deterministic fake.
 // Apex never marks an invoice paid on its own: payments are reported by the provider.
+import type { AccountingInvoiceReceipt } from "./billing.js";
 import type { Currency, Money } from "./proposal.js";
 
+export type { AccountingInvoiceReceipt };
+
 export type AccountingErrorCode =
-  | "validation"
-  | "conflict"
-  | "transient"
-  | "not-found";
+  "validation" | "conflict" | "transient" | "not-found";
 
 /** Every rejected input or illegal provider transition surfaces as this class. */
 export class AccountingError extends RangeError {
@@ -84,21 +84,9 @@ export interface InvoiceRequest {
   readonly memo: string;
 }
 
-export interface AccountingInvoiceReceipt {
-  readonly source: "quickbooks" | "fake";
-  readonly externalInvoiceId: string;
-  readonly status: "open" | "paid" | "void";
-  readonly totalMinor: number;
-  readonly paidMinor: number;
-  readonly currency: Currency;
-  readonly verifiedAt: string;
-}
-
 export interface AccountingPort {
   createInvoice(req: InvoiceRequest): Promise<AccountingInvoiceReceipt>;
-  fetchInvoice(
-    externalInvoiceId: string,
-  ): Promise<AccountingInvoiceReceipt>;
+  fetchInvoice(externalInvoiceId: string): Promise<AccountingInvoiceReceipt>;
 }
 
 const CURRENCIES: readonly Currency[] = ["USD", "CAD", "EUR", "GBP"];
@@ -111,7 +99,10 @@ export const CUSTOMER_NAME_MAX_LENGTH = 100;
 
 function requireNonEmptyString(value: unknown, name: string): void {
   if (typeof value !== "string" || value.trim().length === 0)
-    throw new AccountingError("validation", `${name} must be a non-empty string.`);
+    throw new AccountingError(
+      "validation",
+      `${name} must be a non-empty string.`,
+    );
 }
 
 function requireCurrency(value: unknown): asserts value is Currency {
@@ -190,7 +181,9 @@ export function buildInvoiceRequest(
     milestoneId: input.milestoneId,
     docNumber,
     currency: input.amount.currency,
-    lines: [{ description: input.label, amountMinor: input.amount.amountMinor }],
+    lines: [
+      { description: input.label, amountMinor: input.amount.amountMinor },
+    ],
     memo,
   };
   validateInvoiceRequest(request);
@@ -238,7 +231,10 @@ export function validateInvoiceRequest(req: InvoiceRequest): void {
     );
 
   if (!Array.isArray(req.lines) || req.lines.length === 0)
-    throw new AccountingError("validation", "Invoice must have at least one line.");
+    throw new AccountingError(
+      "validation",
+      "Invoice must have at least one line.",
+    );
   let total = 0;
   for (const [index, line] of req.lines.entries()) {
     if (line === null || typeof line !== "object")
@@ -385,7 +381,8 @@ export class FakeAccountingAdapter implements AccountingPort {
       );
     requirePositiveMinor(amountMinor, "Payment amount");
     record.paidMinor += amountMinor;
-    record.status = record.paidMinor >= record.receipt.totalMinor ? "paid" : "open";
+    record.status =
+      record.paidMinor >= record.receipt.totalMinor ? "paid" : "open";
   }
 
   /** Test helper: provider-issued void. */
@@ -397,7 +394,10 @@ export class FakeAccountingAdapter implements AccountingPort {
   /** Test helper: the next provider call fails once with a transient error. */
   failNext(code: "transient"): void {
     if (code !== "transient")
-      throw new AccountingError("validation", 'failNext only supports "transient".');
+      throw new AccountingError(
+        "validation",
+        'failNext only supports "transient".',
+      );
     this.failNextCall = true;
   }
 }

@@ -50,11 +50,16 @@ function requireColonFree(value: string, name: string): void {
   if (typeof value !== "string" || value.trim().length === 0)
     throw new JobError(`${name} must be a non-empty string.`);
   if (value.includes(":"))
-    throw new JobError(`${name} must not contain ':' so idempotency keys stay unambiguous.`);
+    throw new JobError(
+      `${name} must not contain ':' so idempotency keys stay unambiguous.`,
+    );
 }
 
 /** Stable key: one contract can never originate more than one job in a tenant. */
-export function jobIdempotencyKey(tenantId: string, contractId: string): string {
+export function jobIdempotencyKey(
+  tenantId: string,
+  contractId: string,
+): string {
   requireColonFree(tenantId, "tenantId");
   requireColonFree(contractId, "contractId");
   return "job:" + tenantId + ":" + contractId;
@@ -118,20 +123,30 @@ export function planJobFromContract(input: PlanJobInput): PlanJobResult {
     );
 
   if (contract.state !== "executed")
-    throw new JobError(`Contract ${contract.id} is ${contract.state}; a job requires an executed contract.`);
+    throw new JobError(
+      `Contract ${contract.id} is ${contract.state}; a job requires an executed contract.`,
+    );
 
   if (contract.customerId === null || contract.customerId.trim().length === 0)
-    throw new JobError(`Contract ${contract.id} has no customer; a job requires a customer.`);
+    throw new JobError(
+      `Contract ${contract.id} has no customer; a job requires a customer.`,
+    );
 
   const total = contract.total.amountMinor;
   if (!Number.isSafeInteger(total) || total <= 0)
-    throw new JobError(`Contract total must be a positive safe integer of minor units, received ${total}.`);
+    throw new JobError(
+      `Contract total must be a positive safe integer of minor units, received ${total}.`,
+    );
 
   if (!CURRENCIES.includes(contract.total.currency))
-    throw new JobError(`Unsupported contract currency: ${String(contract.total.currency)}.`);
+    throw new JobError(
+      `Unsupported contract currency: ${String(contract.total.currency)}.`,
+    );
 
   if (!CONTENT_HASH_PATTERN.test(contract.contentHash))
-    throw new JobError("Contract content hash must be 64 lowercase hexadecimal characters.");
+    throw new JobError(
+      "Contract content hash must be 64 lowercase hexadecimal characters.",
+    );
 
   return {
     action: "create",

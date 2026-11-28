@@ -96,7 +96,9 @@ function assertRecord(value: unknown, label: string): void {
 
 function textValue(value: unknown, label: string, max: number): string {
   if (typeof value !== "string" || !value.trim() || value.length > max)
-    throw new ChangeOrderError(`${label} must be non-empty text of at most ${max} characters.`);
+    throw new ChangeOrderError(
+      `${label} must be non-empty text of at most ${max} characters.`,
+    );
   return value;
 }
 
@@ -109,7 +111,9 @@ function requireCurrency(value: unknown): asserts value is Currency {
 
 function requireState(value: unknown): asserts value is ChangeOrderState {
   if (typeof value !== "string" || !states.includes(value))
-    throw new ChangeOrderError("Use one of the documented change-order states.");
+    throw new ChangeOrderError(
+      "Use one of the documented change-order states.",
+    );
 }
 
 function requireRole(value: unknown): asserts value is UserRole {
@@ -129,7 +133,9 @@ function requireIsoTimestamp(value: unknown, label: string): string {
 
 function requireHash(value: unknown, label: string): string {
   if (typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value))
-    throw new ChangeOrderError(`${label} must be a lowercase SHA-256 hex digest.`);
+    throw new ChangeOrderError(
+      `${label} must be a lowercase SHA-256 hex digest.`,
+    );
   return value;
 }
 
@@ -269,7 +275,11 @@ export function calculateChangeOrderDelta(
 /** SHA-256 of the canonical change-order content that the customer accepts. */
 export async function changeOrderContentHash(co: ChangeOrder): Promise<string> {
   assertRecord(co, "Change order");
-  const id = textValue(co.id, "Change-order identity", CHANGE_ORDER_LIMITS.identity);
+  const id = textValue(
+    co.id,
+    "Change-order identity",
+    CHANGE_ORDER_LIMITS.identity,
+  );
   const contractId = textValue(
     co.contractId,
     "Contract identity",
@@ -375,11 +385,7 @@ export function transitionChangeOrder(
   let customerAcceptance = co.customerAcceptance;
   if (from === "draft" && to === "internal-review") {
     const creator = co.createdBy;
-    if (
-      actorId !== creator &&
-      !ownerOrAdmin &&
-      ctx.actorRole !== "estimator"
-    )
+    if (actorId !== creator && !ownerOrAdmin && ctx.actorRole !== "estimator")
       throw new ChangeOrderError(
         "Only the creator, an estimator, a manager or an administrator may submit a change order for internal review.",
       );
@@ -392,7 +398,10 @@ export function transitionChangeOrder(
       throw new ChangeOrderError(
         "Separation of duties: the change-order creator cannot approve it.",
       );
-  } else if (from === "internal-review" && (to === "draft" || to === "rejected")) {
+  } else if (
+    from === "internal-review" &&
+    (to === "draft" || to === "rejected")
+  ) {
     if (ctx.actorRole === "customer")
       throw new ChangeOrderError(
         "Only internal staff may send back or reject a change order under review.",

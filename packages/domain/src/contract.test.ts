@@ -18,7 +18,9 @@ const HASH = "a".repeat(64);
 const HASH_B = "b".repeat(64);
 const EVIDENCE_HASH = "c".repeat(64);
 
-function input(overrides: Partial<CreateContractInput> = {}): CreateContractInput {
+function input(
+  overrides: Partial<CreateContractInput> = {},
+): CreateContractInput {
   return {
     id: "contract-1",
     tenantId: "tenant-1",
@@ -264,7 +266,11 @@ describe("executeContract", () => {
   it("executes with e-sign when an evidence digest is present", () => {
     const after = executeContract(
       pending(),
-      evidence({ method: "e-sign", evidenceSha256: EVIDENCE_HASH, ipAddress: null }),
+      evidence({
+        method: "e-sign",
+        evidenceSha256: EVIDENCE_HASH,
+        ipAddress: null,
+      }),
       NOW,
     );
     expect(after.state).toBe("executed");
@@ -303,10 +309,18 @@ describe("executeContract", () => {
 
   it("accepts a 200-character signer name and rejects 201", () => {
     expect(() =>
-      executeContract(pending(), evidence({ signerName: "n".repeat(200) }), NOW),
+      executeContract(
+        pending(),
+        evidence({ signerName: "n".repeat(200) }),
+        NOW,
+      ),
     ).not.toThrow();
     expect(() =>
-      executeContract(pending(), evidence({ signerName: "n".repeat(201) }), NOW),
+      executeContract(
+        pending(),
+        evidence({ signerName: "n".repeat(201) }),
+        NOW,
+      ),
     ).toThrow(ContractError);
   });
 
@@ -347,7 +361,11 @@ describe("executeContract", () => {
   it("requires an evidence digest for e-sign and wet-ink upload", () => {
     for (const method of ["e-sign", "wet-ink-upload"] as AcceptanceMethod[])
       expect(() =>
-        executeContract(pending(), evidence({ method, evidenceSha256: null }), NOW),
+        executeContract(
+          pending(),
+          evidence({ method, evidenceSha256: null }),
+          NOW,
+        ),
       ).toThrow(/requires a 64-character evidence digest/i);
   });
 
@@ -400,7 +418,9 @@ describe("executeContract", () => {
       reason: "Customer withdrew before signing.",
       now: NOW,
     });
-    expect(() => executeContract(voided, evidence(), NOW)).toThrow(ContractError);
+    expect(() => executeContract(voided, evidence(), NOW)).toThrow(
+      ContractError,
+    );
   });
 });
 

@@ -60,9 +60,7 @@ export interface AccountingInvoiceReceipt {
 }
 
 export type BillingDiscrepancy =
-  | "amount-mismatch"
-  | "currency-mismatch"
-  | "overpaid";
+  "amount-mismatch" | "currency-mismatch" | "overpaid";
 
 export type BillingAccountingState =
   | { readonly status: "not-requested" | "requested" | "unknown" }
@@ -112,7 +110,10 @@ function requirePositiveMinor(value: unknown, name: string): number {
 }
 
 function requireKind(value: unknown, name: string): BillingMilestoneKind {
-  if (typeof value !== "string" || !KINDS.includes(value as BillingMilestoneKind))
+  if (
+    typeof value !== "string" ||
+    !KINDS.includes(value as BillingMilestoneKind)
+  )
     fail(`${name} must be a known billing milestone kind.`);
   return value as BillingMilestoneKind;
 }
@@ -125,7 +126,10 @@ function requireTrigger(value: BillingTrigger, name: string): BillingTrigger {
     case "substantial-completion":
       return value;
     case "milestone-complete":
-      requireNonEmptyText(value.projectMilestoneId, `${name}.projectMilestoneId`);
+      requireNonEmptyText(
+        value.projectMilestoneId,
+        `${name}.projectMilestoneId`,
+      );
       return value;
     case "change-order-accepted":
       requireNonEmptyText(value.changeOrderId, `${name}.changeOrderId`);
@@ -197,7 +201,10 @@ export function buildBillingSchedule(
 ): BillingMilestone[] {
   if (contractTotal === null || typeof contractTotal !== "object")
     fail("Contract total must be a Money value.");
-  const currency = requireCurrency(contractTotal.currency, "Contract total currency");
+  const currency = requireCurrency(
+    contractTotal.currency,
+    "Contract total currency",
+  );
   const totalMinor = requirePositiveMinor(
     contractTotal.amountMinor,
     "Contract total amount",
@@ -215,7 +222,9 @@ export function buildBillingSchedule(
     seenIds.add(id);
     const kind = requireKind(term.kind, `${name} kind`);
     if (kind === "change-order")
-      fail("Change-order milestones are issued separately from the contract schedule.");
+      fail(
+        "Change-order milestones are issued separately from the contract schedule.",
+      );
     const label = requireNonEmptyText(term.label, `${name} label`);
     const trigger = requireTrigger(term.trigger, `${name} trigger`);
     const basis = term.basis;
@@ -228,7 +237,9 @@ export function buildBillingSchedule(
         basis.bps < 0 ||
         basis.bps > MAX_BPS
       )
-        fail(`${name} basis points must be an integer from 0 through ${MAX_BPS}.`);
+        fail(
+          `${name} basis points must be an integer from 0 through ${MAX_BPS}.`,
+        );
       return {
         id,
         kind,
@@ -238,7 +249,10 @@ export function buildBillingSchedule(
       };
     }
     if (basis.type === "fixed") {
-      const amountMinor = requireSafeMinor(basis.amountMinor, `${name} fixed amount`);
+      const amountMinor = requireSafeMinor(
+        basis.amountMinor,
+        `${name} fixed amount`,
+      );
       if (amountMinor < 0) fail(`${name} fixed amount must be non-negative.`);
       return {
         id,
@@ -272,7 +286,9 @@ export function buildBillingSchedule(
   if (remainderMinor < 0)
     fail("Fixed billing amounts exceed the contract total.");
 
-  const percentTerms = normalized.filter((term) => term.basis.type === "percent");
+  const percentTerms = normalized.filter(
+    (term) => term.basis.type === "percent",
+  );
   const percentAmounts = new Map<string, number>();
   if (percentTerms.length > 0) {
     const bpsTotal = percentTerms.reduce(
@@ -283,20 +299,24 @@ export function buildBillingSchedule(
       fail(`Percent terms must total exactly ${MAX_BPS} basis points.`);
     const allocated = allocatePercentages(
       remainderMinor,
-      percentTerms.map((term) => (term.basis.type === "percent" ? term.basis.bps : 0)),
+      percentTerms.map((term) =>
+        term.basis.type === "percent" ? term.basis.bps : 0,
+      ),
     );
     percentTerms.forEach((term, index) => {
       percentAmounts.set(term.id, allocated[index] ?? 0);
     });
   } else if (remainderMinor !== 0) {
-    fail("A schedule without percent terms must allocate the full contract total.");
+    fail(
+      "A schedule without percent terms must allocate the full contract total.",
+    );
   }
 
   const milestones: BillingMilestone[] = normalized.map((term, index) => {
     const amountMinor =
       term.basis.type === "fixed"
         ? term.basis.amountMinor
-        : percentAmounts.get(term.id) ?? 0;
+        : (percentAmounts.get(term.id) ?? 0);
     requireSafeMinor(amountMinor, `Milestone ${index + 1} amount`);
     if (amountMinor < 0) fail("Billing milestones may not be negative here.");
     return {
@@ -360,7 +380,11 @@ export function applyAccountingReceipt(
   if (receipt.source !== "quickbooks" && receipt.source !== "fake")
     fail('Receipt source must be "quickbooks" or "fake".');
   requireNonEmptyText(receipt.externalInvoiceId, "Receipt external invoice id");
-  if (receipt.status !== "open" && receipt.status !== "paid" && receipt.status !== "void")
+  if (
+    receipt.status !== "open" &&
+    receipt.status !== "paid" &&
+    receipt.status !== "void"
+  )
     fail('Receipt status must be "open", "paid" or "void".');
   const totalMinor = requireSafeMinor(receipt.totalMinor, "Receipt total");
   if (totalMinor < 0) fail("Receipt total must be non-negative.");
@@ -397,15 +421,29 @@ export function changeOrderMilestone(input: {
   const id = requireNonEmptyText(input.id, "Change-order milestone id");
   if (!Number.isSafeInteger(input.sequence) || input.sequence < 1)
     fail("Change-order milestone sequence must be a positive integer.");
-  const changeOrderId = requireNonEmptyText(input.changeOrderId, "Change order id");
-  const label = requireNonEmptyText(input.label, "Change-order milestone label");
+  const changeOrderId = requireNonEmptyText(
+    input.changeOrderId,
+    "Change order id",
+  );
+  const label = requireNonEmptyText(
+    input.label,
+    "Change-order milestone label",
+  );
   const delta = input.delta;
   if (delta === null || typeof delta !== "object")
     fail("Change-order delta must be a Money value.");
-  const currency = requireCurrency(delta.currency, "Change-order delta currency");
-  const amountMinor = requireSafeMinor(delta.amountMinor, "Change-order delta amount");
+  const currency = requireCurrency(
+    delta.currency,
+    "Change-order delta currency",
+  );
+  const amountMinor = requireSafeMinor(
+    delta.amountMinor,
+    "Change-order delta amount",
+  );
   if (amountMinor === 0)
-    fail("A change-order milestone must move the contract total by a non-zero amount.");
+    fail(
+      "A change-order milestone must move the contract total by a non-zero amount.",
+    );
   return {
     id,
     sequence: input.sequence,
@@ -446,8 +484,7 @@ export function summarizeBilling(
   let currency: Currency | null = null;
   const assertCurrency = (value: Currency): void => {
     if (currency === null) currency = value;
-    else if (currency !== value)
-      fail("Billing summary cannot mix currencies.");
+    else if (currency !== value) fail("Billing summary cannot mix currencies.");
   };
 
   let scheduledMinor = 0;
@@ -462,7 +499,10 @@ export function summarizeBilling(
     if (amount === null || typeof amount !== "object")
       fail("Each billing milestone must carry a Money amount.");
     assertCurrency(requireCurrency(amount.currency, "Milestone currency"));
-    const milestoneMinor = requireSafeMinor(amount.amountMinor, "Milestone amount");
+    const milestoneMinor = requireSafeMinor(
+      amount.amountMinor,
+      "Milestone amount",
+    );
     scheduledMinor += milestoneMinor;
     if (!Number.isSafeInteger(scheduledMinor))
       fail("Scheduled billing total exceeds safe integer minor units.");
@@ -480,7 +520,10 @@ export function summarizeBilling(
     }
     assertCurrency(requireCurrency(receipt.currency, "Receipt currency"));
     const totalMinor = requireSafeMinor(receipt.totalMinor, "Receipt total");
-    const paidMinor = requireSafeMinor(receipt.paidMinor, "Receipt paid amount");
+    const paidMinor = requireSafeMinor(
+      receipt.paidMinor,
+      "Receipt paid amount",
+    );
     verifiedInvoicedMinor += totalMinor;
     verifiedPaidMinor += paidMinor;
     if (

@@ -66,7 +66,9 @@ describe("canOpenChangeOrder", () => {
   });
 
   it("throws for an undocumented contract state", () => {
-    expect(() => canOpenChangeOrder("draft" as never)).toThrow(ChangeOrderError);
+    expect(() => canOpenChangeOrder("draft" as never)).toThrow(
+      ChangeOrderError,
+    );
   });
 });
 
@@ -110,9 +112,9 @@ describe("nextChangeOrderSequence", () => {
 
 describe("calculateChangeOrderDelta", () => {
   it("adds additions", () => {
-    expect(calculateChangeOrderDelta([line("l1", "add", 250000)], "USD")).toEqual(
-      usd(250000),
-    );
+    expect(
+      calculateChangeOrderDelta([line("l1", "add", 250000)], "USD"),
+    ).toEqual(usd(250000));
   });
 
   it("subtracts credits from additions", () => {
@@ -144,7 +146,9 @@ describe("calculateChangeOrderDelta", () => {
   });
 
   it("rejects zero lines and more than 100 lines", () => {
-    expect(() => calculateChangeOrderDelta([], "USD")).toThrow(ChangeOrderError);
+    expect(() => calculateChangeOrderDelta([], "USD")).toThrow(
+      ChangeOrderError,
+    );
     const tooMany = Array.from({ length: 101 }, (_, index) =>
       line(`l${index}`, "add", 100),
     );
@@ -170,10 +174,16 @@ describe("calculateChangeOrderDelta", () => {
       calculateChangeOrderDelta([line("l1", "add", 100, "   ")], "USD"),
     ).toThrow(ChangeOrderError);
     expect(
-      calculateChangeOrderDelta([line("l1", "add", 100, "x".repeat(500))], "USD"),
+      calculateChangeOrderDelta(
+        [line("l1", "add", 100, "x".repeat(500))],
+        "USD",
+      ),
     ).toEqual(usd(100));
     expect(() =>
-      calculateChangeOrderDelta([line("l1", "add", 100, "x".repeat(501))], "USD"),
+      calculateChangeOrderDelta(
+        [line("l1", "add", 100, "x".repeat(501))],
+        "USD",
+      ),
     ).toThrow(ChangeOrderError);
   });
 
@@ -187,7 +197,14 @@ describe("calculateChangeOrderDelta", () => {
   it("rejects a line currency that differs from the change-order currency", () => {
     expect(() =>
       calculateChangeOrderDelta(
-        [{ id: "l1", description: "Spa", kind: "add", amount: { currency: "CAD", amountMinor: 100 } }],
+        [
+          {
+            id: "l1",
+            description: "Spa",
+            kind: "add",
+            amount: { currency: "CAD", amountMinor: 100 },
+          },
+        ],
         "USD",
       ),
     ).toThrow(ChangeOrderError);
@@ -198,7 +215,12 @@ describe("calculateChangeOrderDelta", () => {
       calculateChangeOrderDelta(
         [
           line("l1", "add", 100),
-          { id: "l2", description: "Credit", kind: "credit", amount: { currency: "CAD", amountMinor: 10 } },
+          {
+            id: "l2",
+            description: "Credit",
+            kind: "credit",
+            amount: { currency: "CAD", amountMinor: 10 },
+          },
         ],
         "CAD",
       ),
@@ -410,17 +432,21 @@ describe("transitionChangeOrder", () => {
   });
 
   it("records customer acceptance that matches the computed hash", () => {
-    const accepted = transitionChangeOrder(inState("approved"), "customer-accepted", {
-      actorId: "customer-1",
-      actorRole: "customer",
-      now: "2026-11-28T12:00:00Z",
-      computedContentHash: COMPUTED_HASH,
-      customerAcceptance: {
-        signerName: "Dana Homeowner",
-        acceptedAt: "2026-11-28T11:59:00Z",
-        contentHash: COMPUTED_HASH,
+    const accepted = transitionChangeOrder(
+      inState("approved"),
+      "customer-accepted",
+      {
+        actorId: "customer-1",
+        actorRole: "customer",
+        now: "2026-11-28T12:00:00Z",
+        computedContentHash: COMPUTED_HASH,
+        customerAcceptance: {
+          signerName: "Dana Homeowner",
+          acceptedAt: "2026-11-28T11:59:00Z",
+          contentHash: COMPUTED_HASH,
+        },
       },
-    });
+    );
     expect(accepted.state).toBe("customer-accepted");
     expect(accepted.customerAcceptance).toEqual({
       signerName: "Dana Homeowner",
@@ -558,11 +584,7 @@ describe("transitionChangeOrder", () => {
   });
 
   it("treats accepted, rejected and voided as terminal", () => {
-    for (const state of [
-      "customer-accepted",
-      "rejected",
-      "voided",
-    ] as const)
+    for (const state of ["customer-accepted", "rejected", "voided"] as const)
       for (const to of ["internal-review", "approved", "voided"] as const)
         expect(() =>
           transitionChangeOrder(inState(state), to, {
@@ -693,7 +715,10 @@ describe("revisedContractTotal", () => {
     expect(
       revisedContractTotal(original, [
         accepted([line("l1", "add", 250000)]),
-        accepted([line("l1", "add", 10000), line("l2", "credit", 60000)], "co-2"),
+        accepted(
+          [line("l1", "add", 10000), line("l2", "credit", 60000)],
+          "co-2",
+        ),
       ]),
     ).toEqual(usd(1200000));
   });
@@ -702,7 +727,12 @@ describe("revisedContractTotal", () => {
     expect(() =>
       revisedContractTotal(original, [
         accepted([
-          { id: "l1", description: "Spa", kind: "add", amount: { currency: "CAD", amountMinor: 100 } },
+          {
+            id: "l1",
+            description: "Spa",
+            kind: "add",
+            amount: { currency: "CAD", amountMinor: 100 },
+          },
         ]),
       ]),
     ).toThrow(ChangeOrderError);
@@ -714,7 +744,12 @@ describe("revisedContractTotal", () => {
         makeChangeOrder({
           state: "internal-review",
           lines: [
-            { id: "l1", description: "Spa", kind: "add", amount: { currency: "CAD", amountMinor: 100 } },
+            {
+              id: "l1",
+              description: "Spa",
+              kind: "add",
+              amount: { currency: "CAD", amountMinor: 100 },
+            },
           ],
         }),
       ]),

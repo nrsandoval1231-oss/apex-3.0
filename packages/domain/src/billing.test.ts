@@ -22,7 +22,9 @@ const EXECUTED: BillingFacts = {
   acceptedChangeOrderIds: [],
 };
 
-function term(overrides: Partial<BillingTerm> & Pick<BillingTerm, "id">): BillingTerm {
+function term(
+  overrides: Partial<BillingTerm> & Pick<BillingTerm, "id">,
+): BillingTerm {
   return {
     kind: "progress",
     label: `Term ${overrides.id}`,
@@ -157,7 +159,11 @@ describe("buildBillingSchedule", () => {
   it("accepts an all-fixed schedule that sums to the total", () => {
     const schedule = buildBillingSchedule({ ...USD, amountMinor: 900 }, [
       term({ id: "a", basis: { type: "fixed", amountMinor: 400 } }),
-      term({ id: "b", kind: "final", basis: { type: "fixed", amountMinor: 500 } }),
+      term({
+        id: "b",
+        kind: "final",
+        basis: { type: "fixed", amountMinor: 500 },
+      }),
     ]);
     expect(schedule.map((item) => item.amount.amountMinor)).toEqual([400, 500]);
   });
@@ -174,7 +180,10 @@ describe("buildBillingSchedule", () => {
       ],
     );
     expect(schedule).toHaveLength(1);
-    expect(schedule[0]?.amount).toEqual({ currency: "CAD", amountMinor: 12_345 });
+    expect(schedule[0]?.amount).toEqual({
+      currency: "CAD",
+      amountMinor: 12_345,
+    });
   });
 
   it("allows a zero-bps term without losing cents", () => {
@@ -192,9 +201,14 @@ describe("buildBillingSchedule", () => {
       term({ id: "b", basis: { type: "percent", bps: 3333 } }),
       term({ id: "c", kind: "final", basis: { type: "percent", bps: 3334 } }),
     ]);
-    const sum = schedule.reduce((acc, item) => acc + item.amount.amountMinor, 0);
+    const sum = schedule.reduce(
+      (acc, item) => acc + item.amount.amountMinor,
+      0,
+    );
     expect(sum).toBe(total);
-    schedule.forEach((item) => expect(Number.isSafeInteger(item.amount.amountMinor)).toBe(true));
+    schedule.forEach((item) =>
+      expect(Number.isSafeInteger(item.amount.amountMinor)).toBe(true),
+    );
   });
 
   it("is deterministic across repeated calls", () => {
@@ -202,24 +216,34 @@ describe("buildBillingSchedule", () => {
       term({ id: "a", basis: { type: "percent", bps: 3333 } }),
       term({ id: "b", kind: "final", basis: { type: "percent", bps: 6667 } }),
     ];
-    const first = buildBillingSchedule({ ...USD, amountMinor: 1_000_000 }, terms);
-    const second = buildBillingSchedule({ ...USD, amountMinor: 1_000_000 }, terms);
+    const first = buildBillingSchedule(
+      { ...USD, amountMinor: 1_000_000 },
+      terms,
+    );
+    const second = buildBillingSchedule(
+      { ...USD, amountMinor: 1_000_000 },
+      terms,
+    );
     expect(second).toEqual(first);
   });
 
   it("rejects a non-positive, non-integer or unsafe contract total", () => {
     const terms = [
-      term({ id: "final", kind: "final", basis: { type: "percent", bps: 10_000 } }),
+      term({
+        id: "final",
+        kind: "final",
+        basis: { type: "percent", bps: 10_000 },
+      }),
     ];
-    expect(() => buildBillingSchedule({ ...USD, amountMinor: 0 }, terms)).toThrow(
-      BillingError,
-    );
-    expect(() => buildBillingSchedule({ ...USD, amountMinor: -1 }, terms)).toThrow(
-      /positive integer/,
-    );
-    expect(() => buildBillingSchedule({ ...USD, amountMinor: 10.5 }, terms)).toThrow(
-      BillingError,
-    );
+    expect(() =>
+      buildBillingSchedule({ ...USD, amountMinor: 0 }, terms),
+    ).toThrow(BillingError);
+    expect(() =>
+      buildBillingSchedule({ ...USD, amountMinor: -1 }, terms),
+    ).toThrow(/positive integer/);
+    expect(() =>
+      buildBillingSchedule({ ...USD, amountMinor: 10.5 }, terms),
+    ).toThrow(BillingError);
     expect(() =>
       buildBillingSchedule(
         { ...USD, amountMinor: Number.MAX_SAFE_INTEGER + 1 },
@@ -230,17 +254,20 @@ describe("buildBillingSchedule", () => {
 
   it("rejects an unknown currency", () => {
     expect(() =>
-      buildBillingSchedule(
-        { currency: "JPY" as never, amountMinor: 100 },
-        [term({ id: "final", kind: "final", basis: { type: "percent", bps: 10_000 } })],
-      ),
+      buildBillingSchedule({ currency: "JPY" as never, amountMinor: 100 }, [
+        term({
+          id: "final",
+          kind: "final",
+          basis: { type: "percent", bps: 10_000 },
+        }),
+      ]),
     ).toThrow(BillingError);
   });
 
   it("rejects empty and oversized term lists", () => {
-    expect(() => buildBillingSchedule({ ...USD, amountMinor: 100 }, [])).toThrow(
-      /at least one term/,
-    );
+    expect(() =>
+      buildBillingSchedule({ ...USD, amountMinor: 100 }, []),
+    ).toThrow(/at least one term/);
     const many: BillingTerm[] = Array.from({ length: 21 }, (_, index) =>
       term({
         id: `t${index}`,
@@ -248,16 +275,20 @@ describe("buildBillingSchedule", () => {
         basis: { type: "percent", bps: index === 20 ? 0 : 0 },
       }),
     );
-    expect(() => buildBillingSchedule({ ...USD, amountMinor: 100 }, many)).toThrow(
-      /may not exceed 20/,
-    );
+    expect(() =>
+      buildBillingSchedule({ ...USD, amountMinor: 100 }, many),
+    ).toThrow(/may not exceed 20/);
   });
 
   it("rejects duplicate ids and blank labels", () => {
     expect(() =>
       buildBillingSchedule({ ...USD, amountMinor: 100 }, [
         term({ id: "dup", basis: { type: "percent", bps: 5000 } }),
-        term({ id: "dup", kind: "final", basis: { type: "percent", bps: 5000 } }),
+        term({
+          id: "dup",
+          kind: "final",
+          basis: { type: "percent", bps: 5000 },
+        }),
       ]),
     ).toThrow(/Duplicate/);
     expect(() =>
@@ -277,7 +308,11 @@ describe("buildBillingSchedule", () => {
   it("rejects change-order terms", () => {
     expect(() =>
       buildBillingSchedule({ ...USD, amountMinor: 100 }, [
-        term({ id: "co", kind: "change-order", basis: { type: "percent", bps: 5000 } }),
+        term({
+          id: "co",
+          kind: "change-order",
+          basis: { type: "percent", bps: 5000 },
+        }),
         term({ id: "b", kind: "final", basis: { type: "percent", bps: 5000 } }),
       ]),
     ).toThrow(/Change-order/);
@@ -316,13 +351,21 @@ describe("buildBillingSchedule", () => {
     expect(() =>
       buildBillingSchedule({ ...USD, amountMinor: 100 }, [
         term({ id: "a", basis: { type: "percent", bps: -1 } }),
-        term({ id: "b", kind: "final", basis: { type: "percent", bps: 10_001 } }),
+        term({
+          id: "b",
+          kind: "final",
+          basis: { type: "percent", bps: 10_001 },
+        }),
       ]),
     ).toThrow(/basis points/);
     expect(() =>
       buildBillingSchedule({ ...USD, amountMinor: 100 }, [
         term({ id: "a", basis: { type: "percent", bps: 10.5 } }),
-        term({ id: "b", kind: "final", basis: { type: "percent", bps: 9989.5 } }),
+        term({
+          id: "b",
+          kind: "final",
+          basis: { type: "percent", bps: 9989.5 },
+        }),
       ]),
     ).toThrow(/basis points/);
     expect(() =>
@@ -337,19 +380,31 @@ describe("buildBillingSchedule", () => {
     expect(() =>
       buildBillingSchedule({ ...USD, amountMinor: 100 }, [
         term({ id: "a", basis: { type: "fixed", amountMinor: -5 } }),
-        term({ id: "b", kind: "final", basis: { type: "fixed", amountMinor: 105 } }),
+        term({
+          id: "b",
+          kind: "final",
+          basis: { type: "fixed", amountMinor: 105 },
+        }),
       ]),
     ).toThrow(/non-negative/);
     expect(() =>
       buildBillingSchedule({ ...USD, amountMinor: 100 }, [
         term({ id: "a", basis: { type: "fixed", amountMinor: 60 } }),
-        term({ id: "b", kind: "final", basis: { type: "fixed", amountMinor: 60 } }),
+        term({
+          id: "b",
+          kind: "final",
+          basis: { type: "fixed", amountMinor: 60 },
+        }),
       ]),
     ).toThrow(/exceed the contract total/);
     expect(() =>
       buildBillingSchedule({ ...USD, amountMinor: 100 }, [
         term({ id: "a", basis: { type: "fixed", amountMinor: 1.5 } }),
-        term({ id: "b", kind: "final", basis: { type: "fixed", amountMinor: 98.5 } }),
+        term({
+          id: "b",
+          kind: "final",
+          basis: { type: "fixed", amountMinor: 98.5 },
+        }),
       ]),
     ).toThrow(/safe integer/);
   });
@@ -358,7 +413,11 @@ describe("buildBillingSchedule", () => {
     expect(() =>
       buildBillingSchedule({ ...USD, amountMinor: 100 }, [
         term({ id: "a", basis: { type: "fixed", amountMinor: 40 } }),
-        term({ id: "b", kind: "final", basis: { type: "fixed", amountMinor: 50 } }),
+        term({
+          id: "b",
+          kind: "final",
+          basis: { type: "fixed", amountMinor: 50 },
+        }),
       ]),
     ).toThrow(/full contract total/);
   });
@@ -367,13 +426,21 @@ describe("buildBillingSchedule", () => {
     expect(() =>
       buildBillingSchedule({ ...USD, amountMinor: 100 }, [
         term({ id: "a", basis: { type: "rates" } as never }),
-        term({ id: "b", kind: "final", basis: { type: "percent", bps: 10_000 } }),
+        term({
+          id: "b",
+          kind: "final",
+          basis: { type: "percent", bps: 10_000 },
+        }),
       ]),
     ).toThrow(/percent.*fixed|fixed.*percent/);
     expect(() =>
       buildBillingSchedule({ ...USD, amountMinor: 100 }, [
         term({ id: "a", trigger: { type: "nope" } as never }),
-        term({ id: "b", kind: "final", basis: { type: "percent", bps: 10_000 } }),
+        term({
+          id: "b",
+          kind: "final",
+          basis: { type: "percent", bps: 10_000 },
+        }),
       ]),
     ).toThrow(/trigger/);
     expect(() =>
@@ -382,7 +449,11 @@ describe("buildBillingSchedule", () => {
           id: "a",
           trigger: { type: "milestone-complete", projectMilestoneId: " " },
         }),
-        term({ id: "b", kind: "final", basis: { type: "percent", bps: 10_000 } }),
+        term({
+          id: "b",
+          kind: "final",
+          basis: { type: "percent", bps: 10_000 },
+        }),
       ]),
     ).toThrow(/projectMilestoneId/);
     expect(() =>
@@ -391,7 +462,11 @@ describe("buildBillingSchedule", () => {
           id: "a",
           trigger: { type: "change-order-accepted", changeOrderId: "" },
         }),
-        term({ id: "b", kind: "final", basis: { type: "percent", bps: 10_000 } }),
+        term({
+          id: "b",
+          kind: "final",
+          basis: { type: "percent", bps: 10_000 },
+        }),
       ]),
     ).toThrow(/changeOrderId/);
   });
@@ -400,7 +475,11 @@ describe("buildBillingSchedule", () => {
     expect(() =>
       buildBillingSchedule({ ...USD, amountMinor: 100 }, [
         term({ id: "a", kind: "retention" as never }),
-        term({ id: "b", kind: "final", basis: { type: "percent", bps: 10_000 } }),
+        term({
+          id: "b",
+          kind: "final",
+          basis: { type: "percent", bps: 10_000 },
+        }),
       ]),
     ).toThrow(/kind/);
   });
@@ -462,15 +541,23 @@ describe("billingEligibility", () => {
   });
 
   it("rejects missing inputs", () => {
-    expect(() => billingEligibility(null as never, EXECUTED)).toThrow(BillingError);
-    expect(() => billingEligibility(milestone(), null as never)).toThrow(BillingError);
+    expect(() => billingEligibility(null as never, EXECUTED)).toThrow(
+      BillingError,
+    );
+    expect(() => billingEligibility(milestone(), null as never)).toThrow(
+      BillingError,
+    );
   });
 });
 
 describe("applyAccountingReceipt", () => {
   it("returns a verified state with no discrepancy on an exact match", () => {
     const result = applyAccountingReceipt(milestone(), receipt());
-    expect(result).toEqual({ status: "verified", receipt: receipt(), discrepancy: null });
+    expect(result).toEqual({
+      status: "verified",
+      receipt: receipt(),
+      discrepancy: null,
+    });
   });
 
   it("flags amount, currency and overpaid discrepancies", () => {
@@ -524,7 +611,9 @@ describe("applyAccountingReceipt", () => {
       receipt({ totalMinor: Number.MAX_SAFE_INTEGER + 1 }),
     ];
     for (const value of bad) {
-      expect(() => applyAccountingReceipt(milestone(), value)).toThrow(BillingError);
+      expect(() => applyAccountingReceipt(milestone(), value)).toThrow(
+        BillingError,
+      );
     }
     expect(() => applyAccountingReceipt(null as never, receipt())).toThrow(
       BillingError,
@@ -584,10 +673,16 @@ describe("changeOrderMilestone", () => {
       delta: { currency: "USD" as const, amountMinor: 100 },
     };
     expect(() =>
-      changeOrderMilestone({ ...base, delta: { currency: "USD", amountMinor: 0 } }),
+      changeOrderMilestone({
+        ...base,
+        delta: { currency: "USD", amountMinor: 0 },
+      }),
     ).toThrow(/non-zero/);
     expect(() =>
-      changeOrderMilestone({ ...base, delta: { currency: "USD", amountMinor: 1.5 } }),
+      changeOrderMilestone({
+        ...base,
+        delta: { currency: "USD", amountMinor: 1.5 },
+      }),
     ).toThrow(/safe integer/);
     expect(() =>
       changeOrderMilestone({
@@ -595,8 +690,12 @@ describe("changeOrderMilestone", () => {
         delta: { currency: "JPY" as never, amountMinor: 1 },
       }),
     ).toThrow(BillingError);
-    expect(() => changeOrderMilestone({ ...base, id: "" })).toThrow(/non-empty/);
-    expect(() => changeOrderMilestone({ ...base, label: " " })).toThrow(/non-empty/);
+    expect(() => changeOrderMilestone({ ...base, id: "" })).toThrow(
+      /non-empty/,
+    );
+    expect(() => changeOrderMilestone({ ...base, label: " " })).toThrow(
+      /non-empty/,
+    );
     expect(() => changeOrderMilestone({ ...base, changeOrderId: "" })).toThrow(
       /non-empty/,
     );
@@ -611,7 +710,10 @@ describe("changeOrderMilestone", () => {
 });
 
 describe("summarizeBilling", () => {
-  const contract = milestone({ id: "a", amount: { currency: "USD", amountMinor: 60_000 } });
+  const contract = milestone({
+    id: "a",
+    amount: { currency: "USD", amountMinor: 60_000 },
+  });
   const final = milestone({
     id: "b",
     sequence: 2,
@@ -675,7 +777,13 @@ describe("summarizeBilling", () => {
     expect(() =>
       summarizeBilling([
         { milestone: contract, state: { status: "not-requested" } },
-        { milestone: { ...final, amount: { currency: "EUR", amountMinor: 40_000 } }, state: { status: "not-requested" } },
+        {
+          milestone: {
+            ...final,
+            amount: { currency: "EUR", amountMinor: 40_000 },
+          },
+          state: { status: "not-requested" },
+        },
       ]),
     ).toThrow(/mix currencies/);
     expect(() =>
@@ -694,7 +802,10 @@ describe("summarizeBilling", () => {
     expect(() =>
       summarizeBilling([
         {
-          milestone: { ...contract, amount: { currency: "USD", amountMinor: 1.5 } },
+          milestone: {
+            ...contract,
+            amount: { currency: "USD", amountMinor: 1.5 },
+          },
           state: { status: "not-requested" },
         },
       ]),
