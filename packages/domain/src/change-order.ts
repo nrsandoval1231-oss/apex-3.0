@@ -365,11 +365,18 @@ export function transitionChangeOrder(
   requireState(co.state);
   requireState(to);
   assertRecord(ctx, "Transition context");
+  // Actor identities are compared case-sensitively but never with stray
+  // surrounding whitespace; storing the trimmed id keeps evidence consistent.
   const actorId = textValue(
     ctx.actorId,
     "Transition actor identity",
     CHANGE_ORDER_LIMITS.identity,
-  );
+  ).trim();
+  const createdBy = typeof co.createdBy === "string" ? co.createdBy.trim() : "";
+  if (!createdBy)
+    throw new ChangeOrderError(
+      "Change-order creator identity must be non-empty.",
+    );
   requireRole(ctx.actorRole);
   requireIsoTimestamp(ctx.now, "Transition timestamp");
   const from = co.state;
@@ -384,8 +391,7 @@ export function transitionChangeOrder(
   const ownerOrAdmin = ctx.actorRole === "owner" || ctx.actorRole === "admin";
   let customerAcceptance = co.customerAcceptance;
   if (from === "draft" && to === "internal-review") {
-    const creator = co.createdBy;
-    if (actorId !== creator && !ownerOrAdmin && ctx.actorRole !== "estimator")
+    if (actorId !== createdBy && !ownerOrAdmin && ctx.actorRole !== "estimator")
       throw new ChangeOrderError(
         "Only the creator, an estimator, a manager or an administrator may submit a change order for internal review.",
       );
