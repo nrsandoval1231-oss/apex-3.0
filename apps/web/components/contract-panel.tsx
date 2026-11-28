@@ -87,6 +87,8 @@ export interface ContractPanelProps {
   onVoid(reason: string): void;
 }
 
+const SUPPORTED_CURRENCIES: readonly string[] = ["USD", "CAD", "EUR", "GBP"];
+
 /**
  * Formats integer minor units as a currency string with Intl.NumberFormat. The
  * currency's own fraction digits drive the major-unit value, so cents are never
@@ -97,20 +99,13 @@ export function formatMinor(amountMinor: number, currency: string): string {
     throw new ContractPanelError(
       "Contract total must be a safe integer of minor units.",
     );
-  if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency))
+  if (typeof currency !== "string" || !SUPPORTED_CURRENCIES.includes(currency))
     throw new ContractPanelError(
-      "Currency must be a 3-letter ISO-4217 code such as USD.",
+      `Currency ${String(currency)} is not supported; use USD, CAD, EUR or GBP.`,
     );
-  let digits: number;
-  try {
-    digits =
-      new Intl.NumberFormat("en-US", { style: "currency", currency })
-        .resolvedOptions().maximumFractionDigits ?? 2;
-  } catch {
-    throw new ContractPanelError(
-      `Currency ${currency} is not recognized by Intl.NumberFormat.`,
-    );
-  }
+  const digits =
+    new Intl.NumberFormat("en-US", { style: "currency", currency })
+      .resolvedOptions().maximumFractionDigits ?? 2;
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency,
@@ -161,6 +156,22 @@ export function formatContractInstant(iso: string): string {
   const parsed = Date.parse(iso);
   if (!Number.isFinite(parsed))
     throw new ContractPanelError("Timestamp is not a valid instant.");
+  // Date.parse normalizes impossible calendar values (e.g. Feb 30 -> Mar 2),
+  // so the formatted output must round-trip to the same wall-clock fields.
+  const instant = new Date(parsed);
+  const [year, month, day] = iso.slice(0, 10).split("-").map(Number);
+  const [hour, minute, second] = iso.slice(11, 19).split(":").map(Number);
+  if (
+    instant.getUTCFullYear() !== year ||
+    instant.getUTCMonth() !== month - 1 ||
+    instant.getUTCDate() !== day ||
+    instant.getUTCHours() !== hour ||
+    instant.getUTCMinutes() !== minute ||
+    instant.getUTCSeconds() !== second
+  )
+    throw new ContractPanelError(
+      "Timestamp is not a real calendar instant in UTC.",
+    );
   return `${new Intl.DateTimeFormat("en-US", {
     dateStyle: "medium",
     timeStyle: "short",

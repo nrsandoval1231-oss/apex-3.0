@@ -32,6 +32,10 @@ describe("formatMinor", () => {
       expect(() => formatMinor(value, "USD")).toThrow(ContractPanelError);
     expect(() => formatMinor(1, "USD")).not.toThrow();
   });
+  it("accepts each supported currency", () => {
+    expect(formatMinor(100, "EUR")).toBe("€1.00");
+    expect(formatMinor(100, "GBP")).toBe("£1.00");
+  });
   it("rejects malformed or unknown currencies", () => {
     for (const currency of ["usd", "US", "USDX", "", "XYZ"])
       expect(() => formatMinor(1, currency)).toThrow(ContractPanelError);
@@ -67,8 +71,18 @@ describe("formatContractInstant", () => {
       "Nov 28, 2026, 2:30 PM UTC",
     );
   });
+  it("accepts an ISO instant without fractional seconds", () => {
+    expect(formatContractInstant("2026-11-28T14:30:00Z")).toBe(
+      "Nov 28, 2026, 2:30 PM UTC",
+    );
+  });
   it("rejects non-UTC or invalid timestamps", () => {
-    for (const value of ["2026-11-28T14:30:00Z", "2026-02-30T00:00:00Z", "x"])
+    for (const value of [
+      "2026-11-28T14:30:00+00:00",
+      "2026-02-30T00:00:00Z",
+      "2026-11-31T00:00:00Z",
+      "x",
+    ])
       expect(() => formatContractInstant(value)).toThrow(ContractPanelError);
   });
 });
