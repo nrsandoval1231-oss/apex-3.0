@@ -158,12 +158,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
         .returning();
       const [first, second] = await Promise.all([
         createOrReuseProperty(db, ctx, customer.id, {
+          label: "Home",
           street: "9 Race Way",
           city: "Lubbock",
           state: "TX",
           postalCode: "79401",
         }),
         createOrReuseProperty(db, ctx, customer.id, {
+          label: "Home",
           street: "9 race way.",
           city: "Lubbock",
           state: "TX",
