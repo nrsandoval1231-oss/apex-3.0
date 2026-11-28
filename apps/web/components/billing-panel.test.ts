@@ -58,13 +58,17 @@ describe("formatMinorSigned", () => {
     ["an unsafe integer", Number.MAX_SAFE_INTEGER + 1],
     ["a non-number", "100" as unknown as number],
   ])("rejects %s as an amount", (_label, value) => {
-    expect(() => formatMinorSigned(value, "USD")).toThrow(BillingPanelInputError);
+    expect(() => formatMinorSigned(value, "USD")).toThrow(
+      BillingPanelInputError,
+    );
     expect(() => formatMinorSigned(value, "USD")).toThrow(RangeError);
     expect(() => formatMinorSigned(value, "USD")).toThrow(/safe integer/);
   });
 
   it("rejects an unsupported currency", () => {
-    expect(() => formatMinorSigned(100, "JPY" as never)).toThrow(BillingPanelInputError);
+    expect(() => formatMinorSigned(100, "JPY" as never)).toThrow(
+      BillingPanelInputError,
+    );
     expect(() => formatMinorSigned(100, "JPY" as never)).toThrow(/currency/);
   });
 
@@ -74,7 +78,9 @@ describe("formatMinorSigned", () => {
       expect.unreachable("expected a rejection");
     } catch (error) {
       expect(error).toBeInstanceOf(RangeError);
-      expect((error as BillingPanelInputError).name).toBe("BillingPanelInputError");
+      expect((error as BillingPanelInputError).name).toBe(
+        "BillingPanelInputError",
+      );
     }
   });
 });
@@ -87,7 +93,10 @@ describe("BillingPanel", () => {
 
 describe("allowedChangeOrderActions", () => {
   it("allows draft to move to internal review or voided", () => {
-    expect(allowedChangeOrderActions("draft")).toEqual(["internal-review", "voided"]);
+    expect(allowedChangeOrderActions("draft")).toEqual([
+      "internal-review",
+      "voided",
+    ]);
   });
 
   it("allows internal review to be approved, sent back to draft, or rejected", () => {
@@ -121,14 +130,18 @@ describe("allowedChangeOrderActions", () => {
       "rejected",
       "voided",
     ];
-    for (const state of states) expect(() => allowedChangeOrderActions(state)).not.toThrow();
+    for (const state of states)
+      expect(() => allowedChangeOrderActions(state)).not.toThrow();
   });
 
   it("returns a mutable copy so callers cannot corrupt the rules", () => {
     const first = allowedChangeOrderActions("draft");
     first.push("approved");
     first.splice(0, first.length);
-    expect(allowedChangeOrderActions("draft")).toEqual(["internal-review", "voided"]);
+    expect(allowedChangeOrderActions("draft")).toEqual([
+      "internal-review",
+      "voided",
+    ]);
   });
 
   it("rejects an undocumented state", () => {

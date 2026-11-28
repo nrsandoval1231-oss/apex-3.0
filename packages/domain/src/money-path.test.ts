@@ -98,6 +98,8 @@ function makeContract(state: ContractState): Contract {
   return {
     id: "contract-1",
     tenantId: "tenant-1",
+    customerId: "customer-1",
+    propertyId: null,
     proposalId: "proposal-1",
     versionId: "proposal-version-1",
     contentHash: HASH_CONTRACT,
@@ -116,18 +118,26 @@ function makeContract(state: ContractState): Contract {
 function makeChangeOrder(
   state: ChangeOrder["state"],
   lines: ChangeOrder["lines"],
+  sequence = 1,
 ): ChangeOrder {
   return {
-    id: "co-1",
+    id: `co-${sequence}`,
     contractId: "contract-1",
     contractContentHash: HASH_CONTRACT,
-    sequence: 1,
+    sequence,
     state,
     reason: "Add waterfall feature and credit unused allowance",
     lines,
     createdBy: "user-estimator",
-    approvedBy: null,
-    customerAcceptance: null,
+    approvedBy: state === "customer-accepted" ? "user-manager" : null,
+    customerAcceptance:
+      state === "customer-accepted"
+        ? {
+            signerName: "Dana Customer",
+            acceptedAt: "2026-01-05T00:00:00Z",
+            contentHash: "d".repeat(64),
+          }
+        : null,
   };
 }
 
@@ -390,7 +400,7 @@ describe("contractTotalWithChangeOrders", () => {
   it("adds only customer-accepted change orders", () => {
     const contract = makeContract("executed");
     const accepted = makeChangeOrder("customer-accepted", lines);
-    const draft = makeChangeOrder("draft", lines);
+    const draft = makeChangeOrder("draft", lines, 2);
     expect(contractTotalWithChangeOrders(contract, [accepted, draft])).toEqual({
       currency: "USD",
       amountMinor: 1_210_000,
@@ -556,6 +566,8 @@ describe("money path end-to-end", () => {
     const pending = createContractFromProposal({
       id: "contract-1",
       tenantId: "tenant-1",
+      customerId: "customer-1",
+      propertyId: null,
       createdBy: "user-office",
       createdAt: "2026-01-02T00:00:00Z",
       termsRevision: "terms-v1",

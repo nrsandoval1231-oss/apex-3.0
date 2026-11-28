@@ -19,8 +19,10 @@ const KEY3 = "33333333-3333-4333-8333-333333333333";
 const HASH = "a".repeat(64);
 const HASH2 = "b".repeat(64);
 
-const ok = (schema: { safeParse: (v: unknown) => { success: boolean } }, v: unknown) =>
-  schema.safeParse(v).success;
+const ok = (
+  schema: { safeParse: (v: unknown) => { success: boolean } },
+  v: unknown,
+) => schema.safeParse(v).success;
 
 const errorsOf = (
   schema: { safeParse: (v: unknown) => { success: boolean } },
@@ -157,10 +159,12 @@ describe("executeContractRequest", () => {
     expect(
       ok(executeContractRequest, { ...clickAccept, ipAddress: "1.2.3.4" }),
     ).toBe(false);
-    expect(errorsOf(executeContractRequest, {
-      ...clickAccept,
-      ipAddress: "1.2.3.4",
-    })).toBeGreaterThan(0);
+    expect(
+      errorsOf(executeContractRequest, {
+        ...clickAccept,
+        ipAddress: "1.2.3.4",
+      }),
+    ).toBeGreaterThan(0);
   });
 
   it("accepts a null signer email", () => {
@@ -213,10 +217,16 @@ describe("executeContractRequest", () => {
 
   it("rejects malformed hashes", () => {
     expect(
-      ok(executeContractRequest, { ...clickAccept, contentHash: "A".repeat(64) }),
+      ok(executeContractRequest, {
+        ...clickAccept,
+        contentHash: "A".repeat(64),
+      }),
     ).toBe(false);
     expect(
-      ok(executeContractRequest, { ...clickAccept, contentHash: "a".repeat(63) }),
+      ok(executeContractRequest, {
+        ...clickAccept,
+        contentHash: "a".repeat(63),
+      }),
     ).toBe(false);
     expect(
       ok(executeContractRequest, {
@@ -238,7 +248,10 @@ describe("executeContractRequest", () => {
       }),
     ).toBe(false);
     expect(
-      ok(executeContractRequest, { ...clickAccept, signerName: "x".repeat(200) }),
+      ok(executeContractRequest, {
+        ...clickAccept,
+        signerName: "x".repeat(200),
+      }),
     ).toBe(true);
   });
 });
@@ -320,9 +333,9 @@ describe("changeOrderLineInput", () => {
     expect(
       ok(changeOrderLineInput, line({ description: "x".repeat(501) })),
     ).toBe(false);
-    expect(ok(changeOrderLineInput, line({ description: "x".repeat(500) }))).toBe(
-      true,
-    );
+    expect(
+      ok(changeOrderLineInput, line({ description: "x".repeat(500) })),
+    ).toBe(true);
   });
 
   it("rejects unknown keys", () => {
@@ -363,7 +376,9 @@ describe("createChangeOrderRequest", () => {
   });
 
   it("rejects an empty or overlong reason", () => {
-    expect(ok(createChangeOrderRequest, { ...valid, reason: "  " })).toBe(false);
+    expect(ok(createChangeOrderRequest, { ...valid, reason: "  " })).toBe(
+      false,
+    );
     expect(
       ok(createChangeOrderRequest, { ...valid, reason: "x".repeat(1001) }),
     ).toBe(false);
@@ -392,7 +407,9 @@ describe("editChangeOrderRequest", () => {
   });
 
   it("accepts lines only", () => {
-    expect(ok(editChangeOrderRequest, { ...valid, lines: [line()] })).toBe(true);
+    expect(ok(editChangeOrderRequest, { ...valid, lines: [line()] })).toBe(
+      true,
+    );
   });
 
   it("accepts both", () => {
@@ -417,7 +434,9 @@ describe("editChangeOrderRequest", () => {
         lines: [line({ amountMinor: -5 })],
       }),
     ).toBe(false);
-    expect(ok(editChangeOrderRequest, { ...valid, state: "draft" })).toBe(false);
+    expect(ok(editChangeOrderRequest, { ...valid, state: "draft" })).toBe(
+      false,
+    );
   });
 
   it("rejects duplicate line ids", () => {
@@ -431,15 +450,12 @@ describe("editChangeOrderRequest", () => {
 });
 
 describe("transitionChangeOrderRequest", () => {
-  it.each([
-    "internal-review",
-    "approved",
-    "draft",
-    "rejected",
-    "voided",
-  ])("accepts the bare %s transition", (to) => {
-    expect(ok(transitionChangeOrderRequest, { to })).toBe(true);
-  });
+  it.each(["internal-review", "approved", "draft", "rejected", "voided"])(
+    "accepts the bare %s transition",
+    (to) => {
+      expect(ok(transitionChangeOrderRequest, { to })).toBe(true);
+    },
+  );
 
   it("accepts customer-accepted with evidence", () => {
     expect(
@@ -633,10 +649,12 @@ describe("billingScheduleRequest", () => {
         terms: [term({ label: "x".repeat(121) })],
       }),
     ).toBe(false);
-    expect(ok(billingScheduleRequest, {
-      ...valid,
-      terms: [term({ kind: "retainage" })],
-    })).toBe(false);
+    expect(
+      ok(billingScheduleRequest, {
+        ...valid,
+        terms: [term({ kind: "retainage" })],
+      }),
+    ).toBe(false);
   });
 });
 
@@ -671,7 +689,9 @@ describe("toSignerEvidence", () => {
   });
 
   it("rejects a blank injected IP", () => {
-    expect(() => toSignerEvidence(request, "   ")).toThrow(MoneyPathRequestError);
+    expect(() => toSignerEvidence(request, "   ")).toThrow(
+      MoneyPathRequestError,
+    );
   });
 });
 
@@ -681,7 +701,12 @@ describe("toChangeOrderLines", () => {
       toChangeOrderLines(
         [
           line({ id: "L1", description: "Heater", amountMinor: 125_00 }),
-          line({ id: "L2", kind: "credit", description: "Rock", amountMinor: 5_00 }),
+          line({
+            id: "L2",
+            kind: "credit",
+            description: "Rock",
+            amountMinor: 5_00,
+          }),
         ],
         "CAD",
       ),
@@ -714,9 +739,9 @@ describe("toChangeOrderLines", () => {
   });
 
   it("rejects non-positive or non-integer amounts", () => {
-    expect(() =>
-      toChangeOrderLines([line({ amountMinor: 0 })], "USD"),
-    ).toThrow(MoneyPathRequestError);
+    expect(() => toChangeOrderLines([line({ amountMinor: 0 })], "USD")).toThrow(
+      MoneyPathRequestError,
+    );
     expect(() =>
       toChangeOrderLines([line({ amountMinor: 2.5 })], "USD"),
     ).toThrow(MoneyPathRequestError);

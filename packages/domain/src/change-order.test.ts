@@ -792,10 +792,9 @@ describe("revisedContractTotal", () => {
 
   it("returns the original total without accepted change orders", () => {
     expect(revisedContractTotal(original, [])).toEqual(original);
-    const ignored = (
-      ["approved", "rejected", "voided", "draft"] as const
-    ).map((state, index) =>
-      makeChangeOrder({ id: `co-${index}`, sequence: index + 1, state }),
+    const ignored = (["approved", "rejected", "voided", "draft"] as const).map(
+      (state, index) =>
+        makeChangeOrder({ id: `co-${index}`, sequence: index + 1, state }),
     );
     expect(revisedContractTotal(original, ignored)).toEqual(original);
   });

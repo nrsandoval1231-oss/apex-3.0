@@ -239,15 +239,15 @@ describe("createContractFromProposal", () => {
   });
 
   it("rejects an empty customer or blank property identity", () => {
-    expect(() =>
-      createContractFromProposal(input({ customerId: "" })),
-    ).toThrow(ContractError);
+    expect(() => createContractFromProposal(input({ customerId: "" }))).toThrow(
+      ContractError,
+    );
     expect(() =>
       createContractFromProposal(input({ customerId: "   " })),
     ).toThrow(ContractError);
-    expect(() =>
-      createContractFromProposal(input({ propertyId: "" })),
-    ).toThrow(ContractError);
+    expect(() => createContractFromProposal(input({ propertyId: "" }))).toThrow(
+      ContractError,
+    );
     expect(() =>
       createContractFromProposal(input({ propertyId: "   " })),
     ).toThrow(ContractError);

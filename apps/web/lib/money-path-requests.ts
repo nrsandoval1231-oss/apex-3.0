@@ -28,15 +28,10 @@ const LINE_ID = /^[A-Za-z0-9_-]+$/;
 const CURRENCIES: readonly string[] = ["USD", "CAD", "EUR", "GBP"];
 
 const uuid = () =>
-  z
-    .string()
-    .regex(UUID, "must be a lowercase UUID")
-    .describe("UUID");
+  z.string().regex(UUID, "must be a lowercase UUID").describe("UUID");
 
 const sha256 = () =>
-  z
-    .string()
-    .regex(SHA256_HEX, "must be 64 lowercase hexadecimal characters");
+  z.string().regex(SHA256_HEX, "must be 64 lowercase hexadecimal characters");
 
 const isoUtc = () =>
   z
@@ -82,10 +77,10 @@ export const executeContractRequest = z
   })
   .strict()
   .refine(
-    (value) =>
-      value.method === "click-accept" || value.evidenceSha256 !== null,
+    (value) => value.method === "click-accept" || value.evidenceSha256 !== null,
     {
-      message: "e-sign and wet-ink-upload require a 64-character evidence digest",
+      message:
+        "e-sign and wet-ink-upload require a 64-character evidence digest",
       path: ["evidenceSha256"],
     },
   );
@@ -105,7 +100,12 @@ export type VoidContractRequest = z.infer<typeof voidContractRequest>;
 // 4. One change-order line. `kind` decides the sign; amounts stay positive.
 export const changeOrderLineInput = z
   .object({
-    id: z.string().trim().min(1).max(64).regex(LINE_ID, "must match [A-Za-z0-9_-]"),
+    id: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(LINE_ID, "must match [A-Za-z0-9_-]"),
     description: optionalText(500),
     kind: z.enum(["add", "credit"]),
     amountMinor: positiveSafeInteger(),
@@ -133,9 +133,7 @@ export const createChangeOrderRequest = z
   })
   .strict();
 
-export type CreateChangeOrderRequest = z.infer<
-  typeof createChangeOrderRequest
->;
+export type CreateChangeOrderRequest = z.infer<typeof createChangeOrderRequest>;
 
 // 6. Edit a draft change order's reason and/or lines.
 export const editChangeOrderRequest = z
@@ -295,4 +293,3 @@ export function toChangeOrderLines(
     };
   });
 }
-
