@@ -7,6 +7,7 @@ import * as c from "../../../../packages/database/src/schema-contracts";
 import { ContractError } from "../../../../packages/domain/src/contract";
 import { closeDatabase, getDatabase, type Database } from "./db";
 import {
+  acceptanceRecordedFromIp,
   contractAction,
   contractsErrorResponse,
   createContract,
@@ -14,6 +15,69 @@ import {
   listContracts,
 } from "./contracts";
 import { OperationError, type Context } from "./operations";
+
+/**
+ * The recorded acceptance IP is evidence, so it must come only from the edge
+ * header the runtime writes. Client-set forwarding headers are forgeable.
+ */
+describe("Contract acceptance IP evidence", () => {
+  function requestWith(headers: Record<string, string>) {
+    return new Request("https://apex.test/api/contracts/action", {
+      method: "POST",
+      headers,
+    });
+  }
+
+  it("reads the cloudflare edge address", () => {
+    expect(
+      acceptanceRecordedFromIp(
+        requestWith({ "cf-connecting-ip": "203.0.113.7" }),
+      ),
+    ).toBe("203.0.113.7");
+  });
+
+  it("trims surrounding whitespace from the edge address", () => {
+    expect(
+      acceptanceRecordedFromIp(
+        requestWith({ "cf-connecting-ip": "  203.0.113.7  " }),
+      ),
+    ).toBe("203.0.113.7");
+  });
+
+  it("ignores a client-supplied x-forwarded-for header", () => {
+    expect(
+      acceptanceRecordedFromIp(
+        requestWith({ "x-forwarded-for": "198.51.100.9, 10.0.0.1" }),
+      ),
+    ).toBeNull();
+  });
+
+  it("prefers the edge address over any forwarding header", () => {
+    expect(
+      acceptanceRecordedFromIp(
+        requestWith({
+          "cf-connecting-ip": "203.0.113.7",
+          "x-forwarded-for": "198.51.100.9",
+        }),
+      ),
+    ).toBe("203.0.113.7");
+  });
+
+  it("returns null when the edge header is blank", () => {
+    expect(
+      acceptanceRecordedFromIp(
+        requestWith({
+          "cf-connecting-ip": "   ",
+          "x-forwarded-for": "198.51.100.9",
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("returns null when no address header is present", () => {
+    expect(acceptanceRecordedFromIp(requestWith({}))).toBeNull();
+  });
+});
 
 const HASH_A = "a".repeat(64);
 const HASH_B = "b".repeat(64);
@@ -123,6 +187,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       versionB = crypto.randomUUID();
     const proposalC = crypto.randomUUID(),
       versionC = crypto.randomUUID();
+    const proposalD = crypto.randomUUID(),
+      versionD = crypto.randomUUID();
 
     async function seedAcceptedProposal(
       proposalId: string,
@@ -227,6 +293,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await seedAcceptedProposal(proposalA, versionA, HASH_A, 250000);
       await seedAcceptedProposal(proposalB, versionB, HASH_B, 275000);
       await seedAcceptedProposal(proposalC, versionC, HASH_C, 300000);
+      await seedAcceptedProposal(proposalD, versionD, HASH_OTHER, 325000);
     });
 
     afterAll(async () => {
@@ -311,6 +378,36 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
       expect(replayed.id).toBe(first.id);
       expect(freshKey.id).toBe(first.id);
+    });
+
+    it("refuses a fresh key for a contracted version under different terms", async () => {
+      const first = await createContract(db, manager, {
+        idempotencyKey: crypto.randomUUID(),
+        proposalId: proposalD,
+        versionId: versionD,
+        termsRevision: "2026-01",
+      });
+      const sameTerms = await createContract(db, manager, {
+        idempotencyKey: crypto.randomUUID(),
+        proposalId: proposalD,
+        versionId: versionD,
+        termsRevision: "2026-01",
+      });
+      expect(sameTerms.id).toBe(first.id);
+
+      const differentTerms = await createContract(db, manager, {
+        idempotencyKey: crypto.randomUUID(),
+        proposalId: proposalD,
+        versionId: versionD,
+        termsRevision: "2026-02",
+      }).catch((error: unknown) => error);
+      expect(differentTerms).toBeInstanceOf(OperationError);
+      expect((differentTerms as OperationError).status).toBe(409);
+      expect((differentTerms as OperationError).message).toBe(
+        "This proposal version is already contracted under different terms",
+      );
+      const live = await listContracts(db, manager, proposalD);
+      expect(live).toMatchObject({ id: first.id, termsRevision: "2026-01" });
     });
 
     it("executes a contract and stores the signer's acceptance evidence", async () => {

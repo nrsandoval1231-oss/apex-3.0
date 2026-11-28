@@ -381,6 +381,29 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(replay.lockVersion).toBe(2);
     });
 
+    it("treats a repeated transition under a fresh idempotency key as a no-op", async () => {
+      const seed = await seedContract();
+      const created = await ensure(seed.contractId);
+      const moved = await transitionJob(db, manager, created.jobId, {
+        action: "transition",
+        to: "scheduled",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      expect(moved.lockVersion).toBe(2);
+      const replay = await transitionJob(db, manager, created.jobId, {
+        action: "transition",
+        to: "scheduled",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      expect(replay).toEqual(moved);
+      const [stored] = await db
+        .select()
+        .from(c.jobs)
+        .where(eq(c.jobs.id, created.jobId));
+      expect(stored?.status).toBe("scheduled");
+      expect(stored?.lockVersion).toBe(2);
+    });
+
     it("rejects an illegal transition, a member mutation and a malformed body", async () => {
       const seed = await seedContract();
       const created = await ensure(seed.contractId);
@@ -421,6 +444,23 @@ describe.skipIf(!process.env.DATABASE_URL)(
       );
       expect(missing).toBeInstanceOf(OperationError);
       expect((missing as OperationError).status).toBe(404);
+
+      // Terminal states accept no further move, even one legal elsewhere.
+      const cancelled = await transitionJob(db, manager, created.jobId, {
+        action: "transition",
+        to: "cancelled",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      expect(cancelled.status).toBe("cancelled");
+      const terminal = await rejection(
+        transitionJob(db, manager, created.jobId, {
+          action: "transition",
+          to: "scheduled",
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      );
+      expect(terminal).toBeInstanceOf(JobError);
+      expect(jobErrorResponse(terminal).status).toBe(422);
     });
 
     it("rejects a contract from another tenant with a 404", async () => {
