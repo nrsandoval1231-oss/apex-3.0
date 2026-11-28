@@ -11,7 +11,13 @@ import {
   type ContractState,
   type SignerEvidence,
 } from "../../../../packages/domain/src/contract";
-import { canonicalProposalJson, type Currency } from "../../../../packages/domain/src/proposal";
+import {
+  calculateProposalFinancials,
+  canonicalProposalJson,
+  ProposalInputError,
+  type Currency,
+  type ProposalSnapshot,
+} from "../../../../packages/domain/src/proposal";
 import type { UserRole } from "../../../../packages/domain/src/lifecycle";
 import {
   createContractRequest,
@@ -30,6 +36,8 @@ import { readJsonBody } from "./http";
 import { reportServerError } from "./observability";
 import { withDatabase, type Database } from "./db";
 
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
 /** The domain owns permissions; this maps API roles onto the domain's role names. */
 function domainRole(role: Context["role"]): UserRole {
   return role === "admin" ? "owner" : role === "manager" ? "admin" : "office";
@@ -45,12 +53,6 @@ function parse<T>(schema: { parse(value: unknown): T }, value: unknown): T {
   return schema.parse(value);
 }
 
-function required<T>(value: T | null | undefined): T {
-  if (value === null || value === undefined)
-    throw new OperationError(400, "Provide valid contract details");
-  return value;
-}
-
 async function digest(value: string): Promise<string> {
   const bytes = await crypto.subtle.digest(
     "SHA-256",
@@ -61,9 +63,9 @@ async function digest(value: string): Promise<string> {
   ).join("");
 }
 
-/** Staff and contract actions share proposal_events' tenant-wide idempotency space. */
+/** Contract actions share proposal_events' tenant-wide idempotency space. */
 function lockIdempotencyKey(
-  tx: { execute: Database["execute"] },
+  tx: Tx,
   tenantId: string,
   idempotencyKey: string,
 ) {
@@ -73,11 +75,7 @@ function lockIdempotencyKey(
 }
 
 /** Serializes creation for one proposal version so the unique index is never raced. */
-function lockVersion(
-  tx: { execute: Database["execute"] },
-  tenantId: string,
-  versionId: string,
-) {
+function lockVersion(tx: Tx, tenantId: string, versionId: string) {
   return tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${tenantId + ":contract-version:" + versionId},0))`,
   );
@@ -164,6 +162,41 @@ function domainContract(row: ContractRow, customerId: string): Contract {
   };
 }
 
+/**
+ * The frozen customer total from a version snapshot. The snapshot stores the
+ * immutable source document, so the total is recomputed with the same pure
+ * domain financial rules the proposal was rendered from.
+ */
+function contractedTotal(snapshot: unknown) {
+  const source = (snapshot as { source?: ProposalSnapshot } | null)?.source;
+  if (!source || typeof source !== "object")
+    throw new ContractError(
+      "The proposal version has no frozen snapshot to contract.",
+    );
+  if (source.financial?.status !== "available")
+    throw new ContractError(
+      "The proposal version has no approved customer total to contract.",
+    );
+  try {
+    return calculateProposalFinancials(source.financial.value)
+      .estimatedCustomerTotal;
+  } catch (error) {
+    if (error instanceof ProposalInputError)
+      throw new ContractError(
+        `The proposal version total cannot be verified: ${error.message}`,
+      );
+    throw error;
+  }
+}
+
+function contractedPropertyId(snapshot: unknown): string | null {
+  const source = (snapshot as { source?: ProposalSnapshot } | null)?.source;
+  const propertyId = source?.site?.propertyId;
+  return typeof propertyId === "string" && propertyId.trim()
+    ? propertyId
+    : null;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Freezes an accepted, internally approved proposal version into a contract. */
@@ -211,6 +244,19 @@ export async function createContract(
         throw new OperationError(409, "The original contract no longer exists");
       return contractView(existing);
     }
+    // A repeated create is idempotent for the same accepted version, even with a
+    // fresh idempotency key: the contract for a version is written once.
+    await lockVersion(tx, context.tenantId, input.versionId);
+    const [already] = await tx
+      .select()
+      .from(c.contracts)
+      .where(
+        and(
+          eq(c.contracts.tenantId, context.tenantId),
+          eq(c.contracts.versionId, input.versionId),
+        ),
+      );
+    if (already) return contractView(already);
     const [proposal] = await tx
       .select()
       .from(p.proposals)
@@ -272,38 +318,12 @@ export async function createContract(
       throw new ContractError(
         "The proposal approval does not record a content hash.",
       );
-    const snapshot = version.snapshot as {
-      investment?: { estimatedCustomerTotal?: unknown } | null;
-      site?: { propertyId?: unknown } | null;
-    };
-    const total = snapshot?.investment?.estimatedCustomerTotal as
-      | { currency?: unknown; amountMinor?: unknown }
-      | undefined;
-    if (
-      !total ||
-      typeof total.currency !== "string" ||
-      typeof total.amountMinor !== "number" ||
-      !Number.isSafeInteger(total.amountMinor) ||
-      total.amountMinor <= 0
-    )
+    if (approvedHash !== version.contentHash)
       throw new ContractError(
-        "The proposal version has no approved customer total to contract.",
+        "The approved content hash does not match the proposal version.",
       );
-    const propertyId =
-      snapshot.site && typeof snapshot.site.propertyId === "string"
-        ? snapshot.site.propertyId
-        : null;
-    await lockVersion(tx, context.tenantId, input.versionId);
-    const [already] = await tx
-      .select()
-      .from(c.contracts)
-      .where(
-        and(
-          eq(c.contracts.tenantId, context.tenantId),
-          eq(c.contracts.versionId, input.versionId),
-        ),
-      );
-    if (already) return contractView(already);
+    const total = contractedTotal(version.snapshot);
+    const propertyId = contractedPropertyId(version.snapshot);
     const createdAt = new Date().toISOString();
     const contract = createContractFromProposal({
       id: crypto.randomUUID(),
@@ -318,10 +338,7 @@ export async function createContract(
         id: version.id,
         proposalId: version.proposalId,
         contentHash: version.contentHash,
-        total: {
-          currency: total.currency as Currency,
-          amountMinor: total.amountMinor,
-        },
+        total,
       },
       approval: {
         versionId: version.id,
@@ -459,22 +476,28 @@ export async function contractAction(
   manager(context);
   if (!UUID.test(id)) throw new OperationError(404, "Contract not found");
   const { action, rest } = splitAction(raw);
-  const input =
+  const request =
     action === "execute"
-      ? parse(executeContractRequest, rest)
-      : parse(voidContractRequest, rest);
+      ? ({
+          action: "execute" as const,
+          input: parse(executeContractRequest, rest),
+        } as const)
+      : ({
+          action: "void" as const,
+          input: parse(voidContractRequest, rest),
+        } as const);
   const requestHash = await digest(
-    canonicalProposalJson({ id, action, ...input }),
+    canonicalProposalJson({ id, action, ...request.input }),
   );
   return db.transaction(async (tx) => {
-    await lockIdempotencyKey(tx, context.tenantId, input.idempotencyKey);
+    await lockIdempotencyKey(tx, context.tenantId, request.input.idempotencyKey);
     const [prior] = await tx
       .select()
       .from(p.proposalEvents)
       .where(
         and(
           eq(p.proposalEvents.tenantId, context.tenantId),
-          eq(p.proposalEvents.idempotencyKey, input.idempotencyKey),
+          eq(p.proposalEvents.idempotencyKey, request.input.idempotencyKey),
         ),
       );
     const expectedEvent =
@@ -519,8 +542,11 @@ export async function contractAction(
       throw new ContractError("The contracted proposal has no linked customer.");
     const current = domainContract(row, proposal.customerId);
     const now = new Date().toISOString();
-    if (action === "execute") {
-      const evidence: SignerEvidence = toSignerEvidence(input, ipAddress);
+    if (request.action === "execute") {
+      const evidence: SignerEvidence = toSignerEvidence(
+        request.input,
+        ipAddress,
+      );
       const executed = executeContract(current, evidence, now);
       const [updated] = await tx
         .update(c.contracts)
@@ -542,17 +568,18 @@ export async function contractAction(
           409,
           "The contract changed since it was read; retry.",
         );
+      const signer = executed.signer!;
       await tx.insert(c.contractAcceptances).values({
         id: crypto.randomUUID(),
         tenantId: context.tenantId,
         contractId: id,
-        signerName: executed.signer!.signerName,
-        signerEmail: executed.signer!.signerEmail,
-        method: executed.signer!.method,
-        acceptedAt: new Date(executed.signer!.acceptedAt),
-        contentHash: executed.signer!.contentHash,
-        evidenceSha256: executed.signer!.evidenceSha256,
-        ipAddress: executed.signer!.ipAddress,
+        signerName: signer.signerName,
+        signerEmail: signer.signerEmail,
+        method: signer.method,
+        acceptedAt: new Date(signer.acceptedAt),
+        contentHash: signer.contentHash,
+        evidenceSha256: signer.evidenceSha256,
+        ipAddress: signer.ipAddress,
         recordedBy: context.userId,
       });
       await tx.insert(p.proposalEvents).values({
@@ -562,15 +589,15 @@ export async function contractAction(
         versionId: row.versionId,
         actorId: context.userId,
         eventType: "contract-executed",
-        fromState: "pending-signature",
+        fromState: current.state,
         toState: "executed",
         payload: {
           contractId: id,
           contentHash: executed.contentHash,
-          method: executed.signer!.method,
-          acceptedAt: executed.signer!.acceptedAt,
+          method: signer.method,
+          acceptedAt: signer.acceptedAt,
         },
-        idempotencyKey: input.idempotencyKey,
+        idempotencyKey: request.input.idempotencyKey,
         requestHash,
       });
       return contractView(updated);
@@ -578,7 +605,7 @@ export async function contractAction(
     const voided = voidContract(current, {
       actorId: context.userId,
       actorRole: domainRole(context.role),
-      reason: input.reason,
+      reason: request.input.reason,
       now,
     });
     const [updated] = await tx
@@ -613,7 +640,7 @@ export async function contractAction(
       fromState: current.state,
       toState: "voided",
       payload: { contractId: id, reason: voided.voidReason },
-      idempotencyKey: input.idempotencyKey,
+      idempotencyKey: request.input.idempotencyKey,
       requestHash,
     });
     return contractView(updated);
@@ -629,6 +656,12 @@ export function handleContracts(
       const url = new URL(request.url);
       if (request.method !== "GET") assertSameOrigin(request);
       if (!["GET", "POST"].includes(request.method))
+        throw new OperationError(405, "Method not allowed");
+      if (params.action && request.method !== "POST")
+        throw new OperationError(405, "Method not allowed");
+      if (params.id && !params.action && request.method !== "GET")
+        throw new OperationError(405, "Method not allowed");
+      if (!params.id && params.action)
         throw new OperationError(405, "Method not allowed");
       const { db, context } = await authorize(request);
       let data: unknown;
@@ -663,6 +696,7 @@ export function handleContracts(
 const idempotencyConstraints = new Set([
   "proposal_events_tenant_id_idempotency_key_unique",
   "contracts_tenant_id_version_id_unique",
+  "contracts_live_per_proposal",
 ]);
 
 function isIdempotencyConflict(error: unknown) {
@@ -692,6 +726,7 @@ export function contractsErrorResponse(error: unknown): Response {
   if (error instanceof OperationError) return reply(error.message, error.status);
   if (error instanceof ContractError) return reply(error.message, 422);
   if (error instanceof MoneyPathRequestError) return reply(error.message, 422);
+  if (error instanceof ProposalInputError) return reply(error.message, 422);
   if (error instanceof ZodError)
     return reply("Provide valid contract details", 422);
   if (isIdempotencyConflict(error))
@@ -699,6 +734,3 @@ export function contractsErrorResponse(error: unknown): Response {
   reportServerError(error, { route: "contracts", status: 503 });
   return reply("Contract service is unavailable. Please retry.", 503);
 }
-
-/** Exposed for the audit of parse behaviour in tests; never used elsewhere. */
-export type { z };
