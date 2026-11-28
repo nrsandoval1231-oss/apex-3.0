@@ -1,5 +1,5 @@
 {
-  "id": "feb74bea-11cc-43f0-a10a-38b83964e3c5",
+  "id": "be62f701-d65c-403a-8d41-0fb00f6d34ba",
   "prevId": "fcb9a553-a4d3-468c-a1c9-dc0300188137",
   "version": "7",
   "dialect": "postgresql",
@@ -1616,6 +1616,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_hash": {
+          "name": "request_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -1739,6 +1751,14 @@
           "columns": [
             "tenant_id",
             "id"
+          ]
+        },
+        "change_orders_tenant_id_idempotency_key_unique": {
+          "name": "change_orders_tenant_id_idempotency_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "idempotency_key"
           ]
         },
         "change_orders_tenant_id_contract_id_sequence_unique": {

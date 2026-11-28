@@ -155,6 +155,8 @@ export const changeOrders = pgTable(
     deltaMinor: integer("delta_minor").notNull(),
     currency: text("currency").notNull(),
     contentHash: text("content_hash"),
+    idempotencyKey: text("idempotency_key").notNull(),
+    requestHash: text("request_hash").notNull(),
     createdBy: text("created_by").notNull(),
     approvedBy: text("approved_by"),
     customerSignerName: text("customer_signer_name"),
@@ -168,6 +170,7 @@ export const changeOrders = pgTable(
   },
   (t) => [
     unique().on(t.tenantId, t.id),
+    unique().on(t.tenantId, t.idempotencyKey),
     unique().on(t.tenantId, t.contractId, t.sequence),
     foreignKey({
       columns: [t.tenantId, t.contractId],
