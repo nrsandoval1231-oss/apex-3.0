@@ -628,7 +628,7 @@ export async function mutateLead(
     });
 }
 /** Adds a site to a customer, or returns the customer's existing site with the same match key. */
-async function createOrReuseProperty(
+export async function createOrReuseProperty(
   db: Database,
   context: Context,
   customerId: string,
@@ -650,15 +650,45 @@ async function createOrReuseProperty(
     if (same) return same.id;
   }
   const id = crypto.randomUUID();
-  await db.insert(s.properties).values({
+  const values = {
     ...input,
     id,
     tenantId: context.tenantId,
     customerId,
     normalizedKey,
     createdBy: context.userId,
-  });
-  return id;
+  };
+  if (!normalizedKey) {
+    await db.insert(s.properties).values(values);
+    return id;
+  }
+  // A concurrent caller may insert the same normalized address between the
+  // lookup above and this insert. The partial unique index makes that a
+  // no-op instead of a duplicate, and the following select converges both
+  // callers on whichever row won.
+  await db
+    .insert(s.properties)
+    .values(values)
+    .onConflictDoNothing({
+      target: [
+        s.properties.tenantId,
+        s.properties.customerId,
+        s.properties.normalizedKey,
+      ],
+      where: sql`${s.properties.normalizedKey} is not null`,
+    });
+  const [existing] = await db
+    .select({ id: s.properties.id })
+    .from(s.properties)
+    .where(
+      and(
+        eq(s.properties.tenantId, context.tenantId),
+        eq(s.properties.customerId, customerId),
+        eq(s.properties.normalizedKey, normalizedKey),
+      ),
+    )
+    .limit(1);
+  return existing?.id ?? id;
 }
 function publicProperty(row: typeof s.properties.$inferSelect): Property {
   return {

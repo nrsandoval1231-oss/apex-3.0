@@ -176,6 +176,9 @@ export const properties = pgTable(
     }),
     index("property_match").on(t.tenantId, t.normalizedKey),
     index("property_customer").on(t.tenantId, t.customerId),
+    uniqueIndex("property_customer_normalized_key_unique")
+      .on(t.tenantId, t.customerId, t.normalizedKey)
+      .where(sql`${t.normalizedKey} is not null`),
   ],
 );
 export const projects = pgTable(
