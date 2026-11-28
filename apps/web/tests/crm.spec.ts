@@ -450,25 +450,57 @@ test("pending opportunity saves and notes preserve edits by disabling their subm
   await page
     .getByRole("textbox", { name: "Inquiry details", exact: true })
     .fill("Second fictional detail edit after the save");
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect
-    .poll(
-      async () =>
-        (await snapshot(page)).crm.leads.find((lead) => lead.id === id)
-          ?.details,
-    )
-    .toBe("Second fictional detail edit after the save");
-
+  // Hold the workspace refresh that follows this save, so the note below is
+  // submitted from the page's pre-save snapshot while the save is in flight.
+  // (page.request calls in snapshot() are not routed.)
+  let releaseRefresh!: () => void;
+  const refreshHeld = new Promise<void>((resolve) => {
+    releaseRefresh = resolve;
+  });
+  const operationsUrl = "**/api/operations";
+  await page.route(operationsUrl, async (route) => {
+    if (route.request().method() === "GET") await refreshHeld;
+    await route.continue();
+  });
   const note = "Fictional conversation: schedule a coating consultation.";
-  await page.getByLabel("Add a note", { exact: true }).fill(note);
-  await holdSave(
-    () => page.getByRole("button", { name: "Add note", exact: true }).click(),
-    async () => {
-      await expect(
-        page.getByLabel("Add a note", { exact: true }),
-      ).toBeDisabled();
-    },
-  );
+  try {
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    await expect
+      .poll(
+        async () =>
+          (await snapshot(page)).crm.leads.find((lead) => lead.id === id)
+            ?.details,
+      )
+      .toBe("Second fictional detail edit after the save");
+    // The save is committed but its refresh is held, so the page is stale.
+    await expect(
+      page.getByRole("button", { name: "Saving…", exact: true }),
+    ).toBeVisible();
+
+    await page.getByLabel("Add a note", { exact: true }).fill(note);
+    const notePatch = page.waitForRequest(
+      (request) =>
+        request.method() === "PATCH" &&
+        request.url().endsWith(`/api/opportunities/${id}`),
+    );
+    await holdSave(
+      () => page.getByRole("button", { name: "Add note", exact: true }).click(),
+      async () => {
+        await expect(
+          page.getByLabel("Add a note", { exact: true }),
+        ).toBeDisabled();
+        // The note request was built while the save's refresh was still held.
+        releaseRefresh();
+      },
+    );
+    // Notes are append-only and take no part in the optimistic lock.
+    expect((await notePatch).postDataJSON()).toEqual({ note });
+  } finally {
+    releaseRefresh();
+    await page.unroute(operationsUrl);
+  }
   await expect(
     page.getByRole("status").filter({ hasText: "Note added." }),
   ).toBeVisible();

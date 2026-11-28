@@ -45,4 +45,22 @@ describe("CRM validation", () => {
       { version: 1, note: "Staff note" },
     );
   });
+  it("lets a note alone omit the version but not a field change", () => {
+    expect(leadUpdateInput.parse({ note: " Staff note " })).toEqual({
+      note: "Staff note",
+    });
+    expect(
+      leadUpdateInput.safeParse({ note: "Staff note", stage: "won" }).success,
+    ).toBe(false);
+    expect(
+      leadUpdateInput.safeParse({
+        note: "Staff note",
+        newProperty: { street: "1 Test Way" },
+      }).success,
+    ).toBe(false);
+    expect(leadUpdateInput.safeParse({}).success).toBe(false);
+    const missing = leadUpdateInput.safeParse({ stage: "won" });
+    expect(missing.success).toBe(false);
+    expect(missing.error?.issues[0]?.path).toEqual(["version"]);
+  });
 });
