@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import * as s from "../../../../packages/database/src/schema";
 import * as p from "../../../../packages/database/src/schema-proposals";
 import * as c from "../../../../packages/database/src/schema-contracts";
@@ -22,13 +22,13 @@ const LINES = [
     id: "line-water-feature",
     description: "Add a water feature",
     kind: "add" as const,
-    amount: { currency: "USD" as const, amountMinor: 125_000 },
+    amountMinor: 125_000,
   },
   {
     id: "line-decking-credit",
     description: "Credit unused decking",
     kind: "credit" as const,
-    amount: { currency: "USD" as const, amountMinor: 25_000 },
+    amountMinor: 25_000,
   },
 ];
 
@@ -40,6 +40,10 @@ async function rejection(run: () => Promise<unknown>): Promise<unknown> {
     return error;
   }
   throw new Error("Expected the call to be rejected");
+}
+
+function status(error: unknown): number {
+  return changeOrderErrorResponse(error).status;
 }
 
 describe.skipIf(!process.env.DATABASE_URL)(
@@ -75,6 +79,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
     };
 
     let memberChangeOrderId: string;
+
+    const create = (
+      context: Context,
+      contractId: string,
+      body: Record<string, unknown>,
+    ) => createChangeOrder(db, context, contractId, body);
 
     beforeAll(async () => {
       db = await getDatabase();
@@ -195,6 +205,32 @@ describe.skipIf(!process.env.DATABASE_URL)(
           createdBy: managerId,
         },
       ]);
+      // Base billing schedules occupy sequences 1..n. A change-order milestone
+      // must never collide with one of these.
+      await db.insert(c.billingMilestones).values([
+        {
+          id: crypto.randomUUID(),
+          tenantId,
+          contractId: executedContractId,
+          sequence: 1,
+          kind: "deposit",
+          label: "Deposit",
+          amountMinor: 150_000,
+          currency: "USD",
+          trigger: { type: "contract-executed" },
+        },
+        {
+          id: crypto.randomUUID(),
+          tenantId,
+          contractId: executedContractId,
+          sequence: 2,
+          kind: "progress",
+          label: "Progress",
+          amountMinor: 200_000,
+          currency: "USD",
+          trigger: { type: "substantial-completion" },
+        },
+      ]);
     });
 
     afterAll(async () => {
@@ -228,14 +264,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
     it("refuses a change order on a contract that is not executed", async () => {
       const error = await rejection(() =>
-        createChangeOrder(db, manager, pendingContractId, {
+        create(manager, pendingContractId, {
           idempotencyKey: crypto.randomUUID(),
           reason: "Scope change before signature",
           lines: LINES,
         }),
       );
       expect(error).toBeInstanceOf(ChangeOrderError);
-      expect(changeOrderErrorResponse(error).status).toBe(422);
+      expect(status(error)).toBe(422);
       const rows = await db
         .select({ id: c.changeOrders.id })
         .from(c.changeOrders)
@@ -243,9 +279,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(rows).toHaveLength(0);
     });
 
-    it("lets any role create a draft and replays the same idempotency key", async () => {
+    it("creates a draft, persists the idempotency key and replays it", async () => {
       const key = crypto.randomUUID();
-      const created = await createChangeOrder(db, creator, executedContractId, {
+      const created = await create(creator, executedContractId, {
         idempotencyKey: key,
         reason: "Customer added a water feature",
         lines: LINES,
@@ -258,26 +294,76 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(created.delta).toEqual({ currency: "USD", amountMinor: 100_000 });
       expect(created.lines).toHaveLength(2);
 
-      const replayed = await createChangeOrder(
-        db,
-        creator,
-        executedContractId,
-        {
-          idempotencyKey: key,
-          reason: "Customer added a water feature",
-          lines: LINES,
-        },
-      );
+      // The key and the body digest are durable, not merely derived in memory.
+      const [stored] = await db
+        .select()
+        .from(c.changeOrders)
+        .where(eq(c.changeOrders.id, created.id));
+      expect(stored?.idempotencyKey).toBe(key);
+      expect(stored?.requestHash).toMatch(/^[a-f0-9]{64}$/);
+      const requestHash = stored?.requestHash;
+
+      const replayed = await create(creator, executedContractId, {
+        idempotencyKey: key,
+        reason: "Customer added a water feature",
+        lines: LINES,
+      });
       expect(replayed.id).toBe(created.id);
 
+      const [replayedRow] = await db
+        .select()
+        .from(c.changeOrders)
+        .where(eq(c.changeOrders.id, created.id));
+      expect(replayedRow?.requestHash).toBe(requestHash);
+
       const conflict = await rejection(() =>
-        createChangeOrder(db, creator, executedContractId, {
+        create(creator, executedContractId, {
           idempotencyKey: key,
           reason: "A different reason",
           lines: LINES,
         }),
       );
-      expect(changeOrderErrorResponse(conflict).status).toBe(409);
+      expect(status(conflict)).toBe(409);
+
+      const lineConflict = await rejection(() =>
+        create(creator, executedContractId, {
+          idempotencyKey: key,
+          reason: "Customer added a water feature",
+          lines: [{ ...LINES[0], amountMinor: 999_999 }, LINES[1]],
+        }),
+      );
+      expect(status(lineConflict)).toBe(409);
+
+      // The same key in the same tenant may not address a second contract.
+      const contractConflict = await rejection(() =>
+        create(creator, pendingContractId, {
+          idempotencyKey: key,
+          reason: "Customer added a water feature",
+          lines: LINES,
+        }),
+      );
+      expect(status(contractConflict)).toBe(409);
+    });
+
+    it("rejects duplicate line ids and non-positive amounts as 422", async () => {
+      const duplicate = await rejection(() =>
+        create(creator, executedContractId, {
+          idempotencyKey: crypto.randomUUID(),
+          reason: "Duplicate line identity",
+          lines: [LINES[0], { ...LINES[1], id: LINES[0].id }],
+        }),
+      );
+      expect(status(duplicate)).toBe(422);
+      expect(status(duplicate)).not.toBe(503);
+
+      const zero = await rejection(() =>
+        create(creator, executedContractId, {
+          idempotencyKey: crypto.randomUUID(),
+          reason: "Zero amount",
+          lines: [{ ...LINES[0], amountMinor: 0 }],
+        }),
+      );
+      expect(status(zero)).toBe(422);
     });
 
     it("fixes lines once created and allows a draft reason edit", async () => {
@@ -289,7 +375,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           lines: [LINES[0]],
         }),
       );
-      expect(changeOrderErrorResponse(lineEdit).status).toBe(422);
+      expect(status(lineEdit)).toBe(422);
       expect((lineEdit as Error).message).toMatch(/Lines are fixed/);
 
       const edited = await changeOrderAction(db, manager, memberChangeOrderId, {
@@ -306,7 +392,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     });
 
     it("rejects a creator approving their own change order", async () => {
-      const own = await createChangeOrder(db, manager, executedContractId, {
+      const own = await create(manager, executedContractId, {
         idempotencyKey: crypto.randomUUID(),
         reason: "Manager-created draft",
         lines: LINES,
@@ -317,7 +403,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expectedLockVersion: own.lockVersion,
         action: "transition",
         to: "internal-review",
-        now: "2026-11-28T10:00:00Z",
       });
       expect(review.state).toBe("internal-review");
 
@@ -327,21 +412,59 @@ describe.skipIf(!process.env.DATABASE_URL)(
           expectedLockVersion: review.lockVersion,
           action: "transition",
           to: "approved",
-          now: "2026-11-28T10:05:00Z",
         }),
       );
       expect(error).toBeInstanceOf(ChangeOrderError);
-      expect(changeOrderErrorResponse(error).status).toBe(422);
+      expect(status(error)).toBe(422);
       expect((error as Error).message).toMatch(/Separation of duties/);
     });
 
-    it("drives draft to customer acceptance and issues a billing milestone", async () => {
+    it("forbids a member from accepting a change order", async () => {
+      const target = await create(creator, executedContractId, {
+        idempotencyKey: crypto.randomUUID(),
+        reason: "Member cannot accept this",
+        lines: LINES,
+      });
+      expect(target.sequence).toBe(3);
+      const review = await changeOrderAction(db, creator, target.id, {
+        idempotencyKey: crypto.randomUUID(),
+        expectedLockVersion: target.lockVersion,
+        action: "transition",
+        to: "internal-review",
+      });
+      const approved = await changeOrderAction(db, approver, target.id, {
+        idempotencyKey: crypto.randomUUID(),
+        expectedLockVersion: review.lockVersion,
+        action: "transition",
+        to: "approved",
+      });
+      const denied = await rejection(() =>
+        changeOrderAction(db, creator, target.id, {
+          idempotencyKey: crypto.randomUUID(),
+          expectedLockVersion: approved.lockVersion,
+          action: "transition",
+          to: "customer-accepted",
+          customerAcceptance: {
+            signerName: "Fictional Homeowner",
+            acceptedAt: "2020-01-01T00:00:00Z",
+            contentHash: approved.contentHash as string,
+          },
+        }),
+      );
+      expect(status(denied)).toBe(403);
+      const milestones = await db
+        .select({ id: c.billingMilestones.id })
+        .from(c.billingMilestones)
+        .where(eq(c.billingMilestones.changeOrderId, target.id));
+      expect(milestones).toHaveLength(0);
+    });
+
+    it("drives draft to customer acceptance and uses a non-colliding milestone sequence", async () => {
       const review = await changeOrderAction(db, creator, memberChangeOrderId, {
         idempotencyKey: crypto.randomUUID(),
         expectedLockVersion: 2,
         action: "transition",
         to: "internal-review",
-        now: "2026-11-28T11:00:00Z",
       });
       expect(review.state).toBe("internal-review");
 
@@ -354,13 +477,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
           expectedLockVersion: review.lockVersion,
           action: "transition",
           to: "approved",
-          now: "2026-11-28T11:30:00Z",
         },
       );
       expect(approved.state).toBe("approved");
       expect(approved.approvedBy).toBe(approverId);
       expect(approved.contentHash).toMatch(/^[a-f0-9]{64}$/);
 
+      // A stale client-supplied `now` must be ignored; the acceptance instant is
+      // in the past, so only the server clock lets this transition succeed.
       const accepted = await changeOrderAction(
         db,
         approver,
@@ -370,10 +494,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
           expectedLockVersion: approved.lockVersion,
           action: "transition",
           to: "customer-accepted",
-          now: "2026-11-28T12:00:00Z",
+          now: "2000-01-01T00:00:00Z",
           customerAcceptance: {
             signerName: "Fictional Homeowner",
-            acceptedAt: "2026-11-28T11:59:00Z",
+            acceptedAt: "2020-01-01T00:00:00Z",
             contentHash: approved.contentHash as string,
           },
         },
@@ -381,7 +505,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(accepted.state).toBe("customer-accepted");
       expect(accepted.customerAcceptance).toEqual({
         signerName: "Fictional Homeowner",
-        acceptedAt: "2026-11-28T11:59:00.000Z",
+        acceptedAt: "2020-01-01T00:00:00.000Z",
         contentHash: approved.contentHash,
       });
 
@@ -393,11 +517,21 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(milestones[0]?.kind).toBe("change-order");
       expect(milestones[0]?.amountMinor).toBe(100_000);
       expect(milestones[0]?.currency).toBe("USD");
-      expect(milestones[0]?.sequence).toBe(1);
+      // Sequence 1 belongs to the base schedule; the change order claims 1001.
+      expect(milestones[0]?.sequence).toBe(1001);
       expect(milestones[0]?.trigger).toEqual({
         type: "change-order-accepted",
         changeOrderId: memberChangeOrderId,
       });
+
+      const contractMilestones = await db
+        .select({ sequence: c.billingMilestones.sequence })
+        .from(c.billingMilestones)
+        .where(eq(c.billingMilestones.contractId, executedContractId))
+        .orderBy(asc(c.billingMilestones.sequence));
+      expect(contractMilestones.map((entry) => entry.sequence)).toEqual([
+        1, 2, 1001,
+      ]);
 
       const listed = await listChangeOrders(db, manager, executedContractId);
       expect(listed.originalTotal.amountMinor).toBe(500_000);
@@ -410,20 +544,71 @@ describe.skipIf(!process.env.DATABASE_URL)(
       ]);
     });
 
+    it("stops transitions on a voided contract except close-out states", async () => {
+      const draftA = await create(creator, executedContractId, {
+        idempotencyKey: crypto.randomUUID(),
+        reason: "Voided contract draft A",
+        lines: LINES,
+      });
+      const draftB = await create(creator, executedContractId, {
+        idempotencyKey: crypto.randomUUID(),
+        reason: "Voided contract draft B",
+        lines: LINES,
+      });
+      expect([draftA.sequence, draftB.sequence]).toEqual([4, 5]);
+      const reviewB = await changeOrderAction(db, creator, draftB.id, {
+        idempotencyKey: crypto.randomUUID(),
+        expectedLockVersion: draftB.lockVersion,
+        action: "transition",
+        to: "internal-review",
+      });
+
+      await db
+        .update(c.contracts)
+        .set({ state: "voided", voidedAt: new Date("2026-11-28T00:00:00Z") })
+        .where(eq(c.contracts.id, executedContractId));
+
+      const blockedDraft = await rejection(() =>
+        changeOrderAction(db, creator, draftA.id, {
+          idempotencyKey: crypto.randomUUID(),
+          expectedLockVersion: draftA.lockVersion,
+          action: "transition",
+          to: "internal-review",
+        }),
+      );
+      expect(status(blockedDraft)).toBe(422);
+
+      const blockedApproval = await rejection(() =>
+        changeOrderAction(db, manager, draftB.id, {
+          idempotencyKey: crypto.randomUUID(),
+          expectedLockVersion: reviewB.lockVersion,
+          action: "transition",
+          to: "approved",
+        }),
+      );
+      expect(status(blockedApproval)).toBe(422);
+
+      const rejected = await changeOrderAction(db, manager, draftB.id, {
+        idempotencyKey: crypto.randomUUID(),
+        expectedLockVersion: reviewB.lockVersion,
+        action: "transition",
+        to: "rejected",
+      });
+      expect(rejected.state).toBe("rejected");
+    });
+
     it("hides change orders from another tenant", async () => {
       expect(
-        changeOrderErrorResponse(
-          await rejection(() =>
-            getChangeOrder(db, outsider, memberChangeOrderId),
-          ),
-        ).status,
+        status(
+          await rejection(() => getChangeOrder(db, outsider, memberChangeOrderId)),
+        ),
       ).toBe(404);
       expect(
-        changeOrderErrorResponse(
+        status(
           await rejection(() =>
             listChangeOrders(db, outsider, executedContractId),
           ),
-        ).status,
+        ),
       ).toBe(404);
     });
   },

@@ -37,6 +37,11 @@ import type { ContractState } from "../../../../packages/domain/src/contract";
 import type { UserRole } from "../../../../packages/domain/src/lifecycle";
 import type { Currency, Money } from "../../../../packages/domain/src/proposal";
 import {
+  createChangeOrderRequest,
+  MoneyPathRequestError,
+  toChangeOrderLines,
+} from "../money-path-requests";
+import {
   OperationError,
   assertSameOrigin,
   authorize,
@@ -46,7 +51,6 @@ import { readJsonBody } from "./http";
 import { reportServerError } from "./observability";
 import { withDatabase, type Database } from "./db";
 
-const CURRENCIES = ["USD", "CAD", "EUR", "GBP"] as const;
 const STATES = [
   "draft",
   "internal-review",
@@ -62,30 +66,12 @@ const isoUtc = z
   .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 
-const moneyInput = z
-  .object({
-    currency: z.enum(CURRENCIES),
-    amountMinor: z.number().int().refine(Number.isSafeInteger),
-  })
-  .strict();
+// The shared request schema owns line shape: positive minor units and unique
+// line ids. Reusing it keeps the API and the domain in step.
+const lineInputs = createChangeOrderRequest.shape.lines;
 
-const lineInput = z
-  .object({
-    // The database check is 1..160 for line_id, so server validation stops there.
-    id: z.string().trim().min(1).max(160),
-    description: z.string().trim().min(1).max(500),
-    kind: z.enum(["add", "credit"]),
-    amount: moneyInput,
-  })
-  .strict();
-
-const createInput = z
-  .object({
-    idempotencyKey,
-    reason: z.string().trim().min(1).max(2000),
-    lines: z.array(lineInput).min(1).max(100),
-  })
-  .strict();
+// The route supplies the contract id; the body carries only what it may change.
+const createInput = createChangeOrderRequest.omit({ contractId: true });
 
 const actionInput = z
   .object({
@@ -93,8 +79,10 @@ const actionInput = z
     expectedLockVersion: z.number().int().positive(),
     action: z.enum(["edit", "transition"]),
     reason: z.string().trim().min(1).max(2000).optional(),
-    lines: z.array(lineInput).min(1).max(100).optional(),
+    lines: lineInputs.optional(),
     to: z.enum(STATES).optional(),
+    // Accepted for backward compatibility but deliberately ignored: the server
+    // clock is authoritative for every transition.
     now: isoUtc.optional(),
     customerAcceptance: z
       .object({
@@ -108,9 +96,6 @@ const actionInput = z
   .strict()
   .refine((value) => value.action !== "transition" || value.to !== undefined, {
     message: "A transition target state is required",
-  })
-  .refine((value) => value.action !== "transition" || value.now !== undefined, {
-    message: "A transition timestamp is required",
   });
 
 type ActionInput = z.infer<typeof actionInput>;
@@ -175,6 +160,17 @@ async function idempotentChangeOrderId(
   // Force the RFC 4122 version (4) and variant (8) nibbles so the derived id
   // passes the same uuid validation as every other database identity.
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/**
+ * Stable digest of the create request. A replay carrying the same key must
+ * present byte-identical content; anything else is a conflict, not a retry.
+ */
+function createRequestHash(contractId: string, input: CreateInput): Promise<string> {
+  const lines = [...input.lines]
+    .map((line) => [line.id, line.description, line.kind, line.amountMinor])
+    .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  return digest(JSON.stringify([contractId, input.reason, lines]));
 }
 
 function lockEventKey(
@@ -289,7 +285,7 @@ function groupLines(lines: readonly LineRow[]) {
 }
 
 /** Lines are immutable once inserted, so a replay can compare them exactly. */
-function sameLines(row: Row, lines: readonly LineRow[], input: CreateInput) {
+function sameLines(lines: readonly LineRow[], input: CreateInput) {
   if (lines.length !== input.lines.length) return false;
   const wanted = [...input.lines].sort((a, b) => a.id.localeCompare(b.id));
   const stored = [...lines].sort((a, b) => a.lineId.localeCompare(b.lineId));
@@ -300,8 +296,7 @@ function sameLines(row: Row, lines: readonly LineRow[], input: CreateInput) {
       existing.lineId === line.id &&
       existing.description === line.description &&
       existing.kind === line.kind &&
-      existing.amountMinor === line.amount.amountMinor &&
-      row.currency === line.amount.currency
+      existing.amountMinor === line.amountMinor
     );
   });
 }
@@ -361,6 +356,7 @@ export async function createChangeOrder(
 ) {
   requireUuid(contractId, "Contract");
   const input = parse(createInput, raw);
+  const requestHash = await createRequestHash(contractId, input);
   const rowId = await idempotentChangeOrderId(
     context.tenantId,
     contractId,
@@ -380,22 +376,24 @@ export async function createChangeOrder(
       .limit(1)
       .for("update");
     if (!contract) throw new OperationError(404, "Contract not found");
-    const existingLines = await linesFor(tx, context.tenantId, [rowId]);
+    // The key is scoped to the tenant, so a replay is found by key rather than
+    // by a derived id and can never silently create a second row.
     const [existing] = await tx
       .select()
       .from(c.changeOrders)
       .where(
         and(
           eq(c.changeOrders.tenantId, context.tenantId),
-          eq(c.changeOrders.id, rowId),
+          eq(c.changeOrders.idempotencyKey, input.idempotencyKey),
         ),
       )
       .limit(1);
     if (existing) {
+      const existingLines = await linesFor(tx, context.tenantId, [existing.id]);
       if (
         existing.contractId !== contractId ||
-        existing.reason !== input.reason ||
-        !sameLines(existing, existingLines, input)
+        existing.requestHash !== requestHash ||
+        !sameLines(existingLines, input)
       )
         throw new OperationError(
           409,
@@ -408,13 +406,12 @@ export async function createChangeOrder(
       throw new ChangeOrderError(
         "A change order can only be opened on an executed contract.",
       );
+    const domainLines = toChangeOrderLines(
+      input.lines,
+      contract.currency as Currency,
+    );
     const delta = calculateChangeOrderDelta(
-      input.lines.map((line) => ({
-        id: line.id,
-        description: line.description,
-        kind: line.kind,
-        amount: line.amount as Money,
-      })),
+      domainLines,
       contract.currency as Currency,
     );
     const sequences = (
@@ -440,6 +437,8 @@ export async function createChangeOrder(
         reason: input.reason,
         deltaMinor: delta.amountMinor,
         currency: delta.currency,
+        idempotencyKey: input.idempotencyKey,
+        requestHash,
         createdBy: context.userId,
       })
       .returning();
@@ -448,7 +447,7 @@ export async function createChangeOrder(
     const lineRows = await tx
       .insert(c.changeOrderLines)
       .values(
-        input.lines.map((line) => ({
+        domainLines.map((line) => ({
           id: crypto.randomUUID(),
           tenantId: context.tenantId,
           changeOrderId: rowId,
@@ -482,36 +481,6 @@ export async function getChangeOrder(
   if (!row) throw new OperationError(404, "Change order not found");
   const lines = await linesFor(db, context.tenantId, [id]);
   return serialized(row, lines);
-}
-
-async function nextBillingSequence(
-  tx: Pick<Database, "select">,
-  tenantId: string,
-  contractId: string,
-) {
-  const rows = await tx
-    .select({ sequence: c.billingMilestones.sequence })
-    .from(c.billingMilestones)
-    .where(
-      and(
-        eq(c.billingMilestones.tenantId, tenantId),
-        eq(c.billingMilestones.contractId, contractId),
-      ),
-    );
-  let max = 0;
-  for (const { sequence } of rows) {
-    if (!Number.isSafeInteger(sequence) || sequence <= 0)
-      throw new BillingError(
-        "Existing billing-milestone sequences must be positive safe integers.",
-      );
-    if (sequence > max) max = sequence;
-  }
-  const next = max + 1;
-  if (!Number.isSafeInteger(next))
-    throw new BillingError(
-      "The next billing-milestone sequence is outside the safe integer range.",
-    );
-  return next;
 }
 
 async function edit(
@@ -582,6 +551,17 @@ async function transition(
     .limit(1)
     .for("update");
   if (!contract) throw new OperationError(404, "Contract not found");
+  // A voided (or unexecuted) contract can only be closed out or rejected; it can
+  // never progress a change order toward acceptance or billing.
+  if (
+    contract.state !== "executed" &&
+    input.to !== "voided" &&
+    input.to !== "rejected"
+  )
+    throw new OperationError(
+      422,
+      "A change order can only progress on an executed contract.",
+    );
   const co = domainChangeOrder(row, lines, contract);
   const computed = await changeOrderContentHash(co);
   const acceptance = input.customerAcceptance;
@@ -655,11 +635,9 @@ async function transition(
       )
       .limit(1);
     if (!priorMilestone) {
-      const sequence = await nextBillingSequence(
-        tx,
-        context.tenantId,
-        row.contractId,
-      );
+      // Base schedules occupy 1..n; change-order milestones live in a disjoint
+      // band so acceptance can never collide with a later base milestone.
+      const sequence = 1000 + row.sequence;
       const milestone = changeOrderMilestone({
         id: crypto.randomUUID(),
         sequence,
@@ -696,6 +674,14 @@ export async function changeOrderAction(
   requireUuid(id, "Change order");
   const input = parse(actionInput, raw);
   if (input.action === "edit") manager(context);
+  // Writing billing or ending the order is a manager decision, never a member's.
+  if (
+    input.action === "transition" &&
+    (input.to === "approved" ||
+      input.to === "customer-accepted" ||
+      input.to === "voided")
+  )
+    manager(context);
   return db.transaction(async (tx) => {
     await lockEventKey(tx, context.tenantId, input.idempotencyKey);
     const [row] = await tx
@@ -711,15 +697,13 @@ export async function changeOrderAction(
       .for("update");
     if (!row) throw new OperationError(404, "Change order not found");
     if (input.action === "edit") return edit(tx, context.tenantId, row, input);
-    if (input.to === undefined || input.now === undefined)
-      throw new OperationError(
-        400,
-        "A target state and timestamp are required",
-      );
+    if (input.to === undefined)
+      throw new OperationError(400, "A target state is required");
+    // The server clock is authoritative; any client-supplied `now` is ignored.
     return transition(tx, context, row, {
       ...input,
       to: input.to,
-      now: input.now,
+      now: new Date().toISOString(),
     });
   });
 }
@@ -810,6 +794,7 @@ export function handleChangeOrderAction(
 const idempotencyConstraints = new Set([
   "change_orders_pkey",
   "change_orders_tenant_id_id_unique",
+  "change_orders_tenant_id_idempotency_key_unique",
   "change_orders_tenant_id_contract_id_sequence_unique",
   "billing_milestones_tenant_id_contract_id_sequence_unique",
 ]);
@@ -844,6 +829,8 @@ export function changeOrderErrorResponse(error: unknown): Response {
   if (error instanceof OperationError)
     return reply(error.message, error.status);
   if (error instanceof ChangeOrderError || error instanceof BillingError)
+    return reply(error.message, 422);
+  if (error instanceof MoneyPathRequestError)
     return reply(error.message, 422);
   if (error instanceof ZodError)
     return reply("Provide valid change-order details", 422);
