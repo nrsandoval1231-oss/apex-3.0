@@ -842,6 +842,30 @@ export async function proposalAction(
         409,
         "Select the current exact proposal version",
       );
+    // Separation of duties: the actor who moved this version into internal review and the
+    // version's creator may not approve it, even if they are a manager or owner.
+    let submittedBy: string | null = null;
+    if (input.action === "approve") {
+      const [submission] = await tx
+        .select({ actorId: p.proposalEvents.actorId })
+        .from(p.proposalEvents)
+        .where(
+          and(
+            eq(p.proposalEvents.tenantId, context.tenantId),
+            eq(p.proposalEvents.proposalId, id),
+            eq(p.proposalEvents.versionId, v.id),
+            eq(p.proposalEvents.eventType, "internal-review"),
+          ),
+        )
+        .orderBy(desc(p.proposalEvents.createdAt))
+        .limit(1);
+      submittedBy = submission?.actorId ?? null;
+      if (context.userId === submittedBy || context.userId === v.createdBy)
+        throw new OperationError(
+          403,
+          "A different reviewer must approve this proposal",
+        );
+    }
     if (input.action === "revoke" || input.action === "handoff") {
       let handoff: ReturnType<typeof contractReviewPacket> | undefined;
       if (input.action === "revoke") {
@@ -940,6 +964,9 @@ export async function proposalAction(
       readiness: v.readiness === "ready" ? "Ready" : "Preliminary",
       expiresAt: snapshot(v).expiresAt,
       now: new Date().toISOString(),
+      actorId: context.userId,
+      submittedBy,
+      createdBy: v.createdBy,
     } as const;
     try {
       if (reissue)

@@ -748,4 +748,58 @@ describe("proposal audit corrections", () => {
       }),
     ).not.toThrow();
   });
+  it("separates the reviewer from the submitter and the version creator", () => {
+    const approval = {
+      ...context,
+      actorId: "staff-manager",
+      submittedBy: "staff-manager",
+      createdBy: "staff-manager",
+    };
+    expect(() =>
+      assertProposalTransition("internal-review", "approved", approval),
+    ).toThrow("A different reviewer must approve this proposal");
+    // An administrator/owner is not exempt from the separation of duties.
+    expect(() =>
+      assertProposalTransition("internal-review", "approved", {
+        ...approval,
+        role: "admin",
+      }),
+    ).toThrow(ProposalInputError);
+    // Submitted by someone else but created by the approver: still denied.
+    expect(() =>
+      assertProposalTransition("internal-review", "approved", {
+        ...approval,
+        createdBy: "staff-manager",
+        submittedBy: "staff-member",
+      }),
+    ).toThrow("A different reviewer must approve this proposal");
+    // Created by someone else but submitted by the approver: still denied.
+    expect(() =>
+      assertProposalTransition("internal-review", "approved", {
+        ...approval,
+        createdBy: "staff-creator",
+        submittedBy: "staff-manager",
+      }),
+    ).toThrow("A different reviewer must approve this proposal");
+    // A different manager may approve.
+    expect(() =>
+      assertProposalTransition("internal-review", "approved", {
+        ...approval,
+        actorId: "staff-reviewer",
+      }),
+    ).not.toThrow();
+    // Absent submitter/creator evidence (legacy rows) leaves the prior checks intact.
+    expect(() =>
+      assertProposalTransition("internal-review", "approved", {
+        ...context,
+        actorId: "staff-manager",
+        submittedBy: null,
+        createdBy: null,
+      }),
+    ).not.toThrow();
+    // The rule only governs approval; submitting your own version remains allowed.
+    expect(() =>
+      assertProposalTransition("draft", "internal-review", approval),
+    ).not.toThrow();
+  });
 });

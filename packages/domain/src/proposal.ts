@@ -1252,6 +1252,12 @@ export interface ProposalTransitionContext {
   readiness: "Ready" | "Preliminary" | "Blocked";
   expiresAt: string | null;
   now: string;
+  /** The staff member performing the transition, when known. */
+  actorId?: string;
+  /** The staff member who moved this exact version into internal review, if one did. */
+  submittedBy?: string | null;
+  /** The staff member who created this exact version, if known. */
+  createdBy?: string | null;
 }
 /**
  * Staff may replace a revoked or lapsed private review link for the same exact current
@@ -1351,5 +1357,18 @@ export function assertProposalTransition(
   } else if (!staff)
     throw new ProposalInputError(
       "A manager or administrator must perform this proposal action.",
+    );
+  // Separation of duties: whoever submitted a version for internal review, and whoever
+  // created that version, cannot be the one who approves it. Administrators and owners
+  // are not exempt.
+  if (
+    to === "approved" &&
+    from === "internal-review" &&
+    context.actorId !== undefined &&
+    (context.actorId === context.submittedBy ||
+      context.actorId === context.createdBy)
+  )
+    throw new ProposalInputError(
+      "A different reviewer must approve this proposal",
     );
 }

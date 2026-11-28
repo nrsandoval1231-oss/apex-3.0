@@ -41,7 +41,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
       otherTenant = crypto.randomUUID();
     const managerId = crypto.randomUUID(),
       memberId = crypto.randomUUID(),
-      otherManagerId = crypto.randomUUID();
+      reviewerId = crypto.randomUUID(),
+      otherManagerId = crypto.randomUUID(),
+      otherReviewerId = crypto.randomUUID();
     const customerId = crypto.randomUUID(),
       otherCustomerId = crypto.randomUUID(),
       reassignedCustomerId = crypto.randomUUID();
@@ -51,9 +53,17 @@ describe.skipIf(!process.env.DATABASE_URL)(
     const propertyId = crypto.randomUUID(),
       reassignedPropertyId = crypto.randomUUID();
     const manager: Context = { tenantId, userId: managerId, role: "manager" };
+    const member: Context = { tenantId, userId: memberId, role: "member" };
+    // A separate manager who never submits a version, so they may approve it.
+    const reviewer: Context = { tenantId, userId: reviewerId, role: "manager" };
     const outsider: Context = {
       tenantId: otherTenant,
       userId: otherManagerId,
+      role: "manager",
+    };
+    const otherReviewer: Context = {
+      tenantId: otherTenant,
+      userId: otherReviewerId,
       role: "manager",
     };
     const shareSecret = "proposal-share-test-secret-0123456789ab";
@@ -88,11 +98,23 @@ describe.skipIf(!process.env.DATABASE_URL)(
           name: "Other Manager",
           email: `${otherManagerId}@example.test`,
         },
+        {
+          id: reviewerId,
+          name: "Proposal Reviewer",
+          email: `${reviewerId}@example.test`,
+        },
+        {
+          id: otherReviewerId,
+          name: "Other Reviewer",
+          email: `${otherReviewerId}@example.test`,
+        },
       ]);
       await db.insert(s.memberships).values([
         { tenantId, userId: managerId, role: "manager" },
         { tenantId, userId: memberId, role: "member" },
+        { tenantId, userId: reviewerId, role: "manager" },
         { tenantId: otherTenant, userId: otherManagerId, role: "manager" },
+        { tenantId: otherTenant, userId: otherReviewerId, role: "manager" },
       ]);
       await db.insert(s.customers).values([
         { id: customerId, tenantId, name: "Fictional proposal homeowner" },
@@ -204,7 +226,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         await tx
           .delete(s.user)
           .where(
-            sql`${s.user.id} in (${managerId},${memberId},${otherManagerId})`,
+            sql`${s.user.id} in (${managerId},${memberId},${reviewerId},${otherManagerId},${otherReviewerId})`,
           );
         await tx
           .delete(s.tenants)
@@ -418,6 +440,62 @@ describe.skipIf(!process.env.DATABASE_URL)(
         .where(eq(p.proposalVersions.tenantId, tenantId));
       expect(after).toHaveLength(before.length);
     });
+    it("requires a different reviewer than the submitter or the version creator to approve", async () => {
+      const created = await generateProposal(db, manager, {
+        opportunityId,
+        requestedType: "preliminary",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      await proposalAction(db, manager, created.id, {
+        action: "submit",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      // The manager created and submitted this version, so they cannot approve it.
+      await expect(
+        proposalAction(db, manager, created.id, {
+          action: "approve",
+          versionId: created.versionId,
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      ).rejects.toMatchObject({
+        status: 403,
+        message: "A different reviewer must approve this proposal",
+      });
+      // The failed approval wrote nothing and left the version in internal review.
+      expect((await getProposal(db, manager, created.id)).status).toBe(
+        "internal-review",
+      );
+      // A member lacks approval permission entirely.
+      await expect(
+        proposalAction(db, member, created.id, {
+          action: "approve",
+          versionId: created.versionId,
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      ).rejects.toMatchObject({ status: 403 });
+      // A second manager who neither created nor submitted the version may approve it.
+      const approved = await proposalAction(db, reviewer, created.id, {
+        action: "approve",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      expect(approved.status).toBe("approved");
+      const pinned = await db
+        .select()
+        .from(p.proposalEvents)
+        .where(
+          and(
+            eq(p.proposalEvents.tenantId, tenantId),
+            eq(p.proposalEvents.proposalId, created.id),
+            eq(p.proposalEvents.eventType, "approved"),
+          ),
+        );
+      expect(pinned).toHaveLength(1);
+      expect(pinned[0].versionId).toBe(created.versionId);
+      expect(pinned[0].actorId).toBe(reviewerId);
+      expect(pinned[0].payload.contentHash).toMatch(/^[0-9a-f]{64}$/);
+    });
     it("explicitly revokes a shared preliminary proposal even without a preset snapshot expiration", async () => {
       const created = await generateProposal(db, manager, {
         opportunityId,
@@ -431,7 +509,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         versionId: created.versionId,
         idempotencyKey: crypto.randomUUID(),
       });
-      await proposalAction(db, manager, created.id, {
+      await proposalAction(db, reviewer, created.id, {
         action: "approve",
         versionId: created.versionId,
         idempotencyKey: crypto.randomUUID(),
@@ -478,7 +556,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           versionId: created.versionId,
           idempotencyKey: crypto.randomUUID(),
         });
-        await proposalAction(db, manager, created.id, {
+        await proposalAction(db, reviewer, created.id, {
           action: "approve",
           versionId: created.versionId,
           idempotencyKey: crypto.randomUUID(),
@@ -532,7 +610,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         versionId: created.versionId,
         idempotencyKey: crypto.randomUUID(),
       });
-      await proposalAction(db, manager, created.id, {
+      await proposalAction(db, reviewer, created.id, {
         action: "approve",
         versionId: created.versionId,
         idempotencyKey: crypto.randomUUID(),
@@ -737,7 +815,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         versionId: created.versionId,
         idempotencyKey: crypto.randomUUID(),
       });
-      await proposalAction(db, manager, created.id, {
+      await proposalAction(db, reviewer, created.id, {
         action: "approve",
         versionId: created.versionId,
         idempotencyKey: crypto.randomUUID(),
@@ -1026,7 +1104,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         versionId: first.versionId,
         idempotencyKey: crypto.randomUUID(),
       });
-      await proposalAction(db, manager, first.id, {
+      await proposalAction(db, reviewer, first.id, {
         action: "approve",
         versionId: first.versionId,
         idempotencyKey: crypto.randomUUID(),
@@ -1096,7 +1174,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         versionId: revised.versionId,
         idempotencyKey: crypto.randomUUID(),
       });
-      await proposalAction(db, manager, first.id, {
+      await proposalAction(db, reviewer, first.id, {
         action: "approve",
         versionId: revised.versionId,
         idempotencyKey: crypto.randomUUID(),
@@ -1123,7 +1201,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         versionId: otherProposal.versionId,
         idempotencyKey: crypto.randomUUID(),
       });
-      await proposalAction(db, outsider, otherProposal.id, {
+      await proposalAction(db, otherReviewer, otherProposal.id, {
         action: "approve",
         versionId: otherProposal.versionId,
         idempotencyKey: crypto.randomUUID(),
@@ -1474,7 +1552,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         versionId: created.versionId,
         idempotencyKey: crypto.randomUUID(),
       });
-      await proposalAction(db, manager, created.id, {
+      await proposalAction(db, reviewer, created.id, {
         action: "approve",
         versionId: created.versionId,
         idempotencyKey: crypto.randomUUID(),
