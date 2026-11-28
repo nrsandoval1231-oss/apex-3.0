@@ -19,14 +19,13 @@ import {
   type BillingMilestone,
   type BillingSummary,
   type BillingTrigger,
-  type Currency,
-} from "../../../../packages/domain/src/billing-imports";
+} from "../../../../packages/domain/src/billing";
 import {
   AccountingError,
   buildInvoiceRequest,
 } from "../../../../packages/domain/src/accounting-port";
 import type { AccountingCustomerRef } from "../../../../packages/domain/src/accounting-port";
-import type { Money } from "../../../../packages/domain/src/proposal";
+import type { Currency, Money } from "../../../../packages/domain/src/proposal";
 import type { UserRole } from "../../../../packages/domain/src/lifecycle";
 import {
   assertSameOrigin,
@@ -591,6 +590,7 @@ export async function billingMilestoneAction(
     throw new OperationError(404, "Billing milestone not found");
 
   const outcome = await db.transaction(async (tx): Promise<ActionOutcome> => {
+    const dbtx = tx as unknown as Database;
     if (input.idempotencyKey)
       await lockBillingKey(
         tx,
@@ -609,8 +609,8 @@ export async function billingMilestoneAction(
       .for("update");
     if (!row) throw new OperationError(404, "Billing milestone not found");
     const milestone = milestoneFromRow(row);
-    const contract = await contractRow(tx, context.tenantId, row.contractId);
-    const facts = await billingFacts(tx, context.tenantId, contract);
+    const contract = await contractRow(dbtx, context.tenantId, row.contractId);
+    const facts = await billingFacts(dbtx, context.tenantId, contract);
 
     if (input.action === "request-invoice") {
       if (billingEligibility(milestone, facts) !== "eligible")
@@ -619,7 +619,7 @@ export async function billingMilestoneAction(
         );
       if (row.accountingStatus === "verified") {
         const receipt = await latestReceipt(
-          tx,
+          dbtx,
           context.tenantId,
           milestoneId,
         );
@@ -685,7 +685,7 @@ export async function billingMilestoneAction(
         };
       }
 
-      const customer = await customerForContract(tx, context, contract);
+      const customer = await customerForContract(dbtx, context, contract);
       const request = buildInvoiceRequest({
         tenantId: context.tenantId,
         milestoneId,
@@ -718,7 +718,7 @@ export async function billingMilestoneAction(
         return accountingFailure(error);
       }
 
-      await storeReceipt(tx, context, milestoneId, receipt);
+      await storeReceipt(dbtx, context, milestoneId, receipt);
       const verified = await tx
         .update(c.billingMilestones)
         .set({ accountingStatus: "verified" })
@@ -747,7 +747,7 @@ export async function billingMilestoneAction(
 
     // refresh-status: receipts are immutable evidence, so a refresh always
     // appends a new snapshot instead of ever rewriting an older one.
-    const receipt = await latestReceipt(tx, context.tenantId, milestoneId);
+    const receipt = await latestReceipt(dbtx, context.tenantId, milestoneId);
     if (!receipt)
       throw new BillingRequestError(
         "No external invoice has been recorded for this milestone.",
@@ -765,7 +765,7 @@ export async function billingMilestoneAction(
       return accountingFailure(error);
     }
 
-    await storeReceipt(tx, context, milestoneId, latest);
+    await storeReceipt(dbtx, context, milestoneId, latest);
     const verified = await tx
       .update(c.billingMilestones)
       .set({ accountingStatus: "verified" })
