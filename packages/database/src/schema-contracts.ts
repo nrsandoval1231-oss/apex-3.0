@@ -12,7 +12,13 @@ import {
   check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import { memberships, tenants } from "./schema";
+import {
+  customers,
+  memberships,
+  projects,
+  properties,
+  tenants,
+} from "./schema";
 import { proposalVersions } from "./schema-proposals";
 
 /** A contract binds one immutable proposal version and stays tenant-scoped to that proposal. */
@@ -359,5 +365,89 @@ export const accountingReceipts = pgTable(
       "accounting_receipt_currency",
       sql`${t.currency} in ('USD','CAD','EUR','GBP')`,
     ),
+  ],
+);
+
+/**
+ * A job is created from exactly one executed contract and pins the accepted
+ * proposal version so later revisions cannot alter issued work. Exactly one
+ * job exists per contract, project and idempotency key within a tenant.
+ */
+export const jobs = pgTable(
+  "jobs",
+  {
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
+    contractId: uuid("contract_id").notNull(),
+    proposalId: uuid("proposal_id").notNull(),
+    versionId: uuid("version_id").notNull(),
+    contentHash: text("content_hash").notNull(),
+    customerId: uuid("customer_id").notNull(),
+    propertyId: uuid("property_id"),
+    projectId: uuid("project_id").notNull(),
+    status: text("status").notNull().default("pending-schedule"),
+    contractTotalMinor: integer("contract_total_minor").notNull(),
+    currency: text("currency").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lockVersion: integer("lock_version").notNull().default(1),
+  },
+  (t) => [
+    unique().on(t.tenantId, t.id),
+    unique().on(t.tenantId, t.contractId),
+    unique().on(t.tenantId, t.projectId),
+    unique().on(t.tenantId, t.idempotencyKey),
+    foreignKey({
+      columns: [t.tenantId, t.contractId],
+      foreignColumns: [contracts.tenantId, contracts.id],
+    }),
+    foreignKey({
+      columns: [t.tenantId, t.proposalId, t.versionId],
+      foreignColumns: [
+        proposalVersions.tenantId,
+        proposalVersions.proposalId,
+        proposalVersions.id,
+      ],
+    }),
+    foreignKey({
+      columns: [t.tenantId, t.customerId],
+      foreignColumns: [customers.tenantId, customers.id],
+    }),
+    foreignKey({
+      columns: [t.tenantId, t.propertyId],
+      foreignColumns: [properties.tenantId, properties.id],
+    }),
+    foreignKey({
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [projects.tenantId, projects.id],
+    }),
+    foreignKey({
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [memberships.tenantId, memberships.userId],
+    }),
+    index("jobs_tenant_status").on(t.tenantId, t.status),
+    check("job_content_hash", sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
+    check(
+      "job_status",
+      sql`${t.status} in ('pending-schedule','scheduled','in-progress','on-hold','substantially-complete','closed','cancelled')`,
+    ),
+    check(
+      "job_contract_total_positive",
+      sql`${t.contractTotalMinor} > 0`,
+    ),
+    check(
+      "job_currency",
+      sql`${t.currency} in ('USD','CAD','EUR','GBP')`,
+    ),
+    check(
+      "job_idempotency_key",
+      sql`length(trim(${t.idempotencyKey})) between 1 and 160`,
+    ),
+    check("job_lock_positive", sql`${t.lockVersion} > 0`),
   ],
 );
