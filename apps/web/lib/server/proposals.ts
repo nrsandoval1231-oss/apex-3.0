@@ -208,6 +208,11 @@ function customerDocument(
     expiresAt: source.expiresAt,
     customerName: safe.customer.name,
     title: safe.opportunity.title,
+    siteAddress: source.site
+      ? source.site.label
+        ? `${source.site.label} · ${source.site.address}`
+        : source.site.address
+      : null,
     readiness: receipt.state === "Ready" ? "ready" : "preliminary",
     disclosures: [
       ...new Set([...safe.notices, ...receipt.issues.map((i) => i.message)]),

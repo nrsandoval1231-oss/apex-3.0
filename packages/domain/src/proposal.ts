@@ -118,6 +118,8 @@ export interface ProposalSnapshot {
   createdAt: string;
   customer: { id: string; name: string };
   opportunity: { id: string; title: string };
+  /** The linked property, frozen at generation. Absent on snapshots made before properties existed. */
+  site?: { propertyId: string; label: string; address: string } | null;
   design: SourceState<ProposalDesign>;
   takeoff: SourceState<Record<string, unknown>>;
   bom: SourceState<Record<string, unknown>>;
@@ -530,6 +532,13 @@ function validateSnapshotShape(snapshot: ProposalSnapshot): void {
   object(snapshot.opportunity, "Opportunity");
   text(snapshot.opportunity.id, "Opportunity identity");
   text(snapshot.opportunity.title, "Project title");
+  if (snapshot.site !== undefined && snapshot.site !== null) {
+    object(snapshot.site, "Project site");
+    text(snapshot.site.propertyId, "Property identity");
+    text(snapshot.site.address, "Project site address");
+    if (typeof snapshot.site.label !== "string")
+      throw new ProposalInputError("Project site label must be text.");
+  }
   object(snapshot.scope, "Scope");
   for (const [label, values] of [
     ["Inclusions", snapshot.scope.inclusions],
@@ -742,6 +751,12 @@ export function assessProposalReadiness(
     snapshot.design.value.geometry === null
   )
     add("design-geometry", "Measured design geometry is unavailable.", false);
+  if (!snapshot.site)
+    add(
+      "site-missing",
+      "Link the project property so the proposal names the site.",
+      false,
+    );
   if (!snapshot.scope.inclusions.length)
     add(
       "scope-missing",
