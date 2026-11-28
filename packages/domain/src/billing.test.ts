@@ -347,6 +347,17 @@ describe("buildBillingSchedule", () => {
     ).toThrow(/final term must be last/);
   });
 
+  it("rejects more than one deposit term", () => {
+    const percent = (bps: number) => ({ type: "percent" as const, bps });
+    expect(() =>
+      buildBillingSchedule({ ...USD, amountMinor: 100 }, [
+        term({ id: "d1", kind: "deposit", basis: percent(0) }),
+        term({ id: "d2", kind: "deposit", basis: percent(5000) }),
+        term({ id: "f", kind: "final", basis: percent(5000) }),
+      ]),
+    ).toThrow(/at most one deposit/);
+  });
+
   it("rejects invalid percent bases", () => {
     expect(() =>
       buildBillingSchedule({ ...USD, amountMinor: 100 }, [
@@ -575,7 +586,7 @@ describe("applyAccountingReceipt", () => {
     ).toMatchObject({ discrepancy: "overpaid" });
   });
 
-  it("ranks currency mismatch above amount mismatch above overpayment", () => {
+  it("ranks currency mismatch above the shared amount/overpayment tier, overpayment above amount mismatch", () => {
     expect(
       applyAccountingReceipt(
         milestone(),
@@ -586,6 +597,18 @@ describe("applyAccountingReceipt", () => {
       applyAccountingReceipt(
         milestone(),
         receipt({ totalMinor: 1, paidMinor: 2 }),
+      ),
+    ).toMatchObject({ discrepancy: "overpaid" });
+    expect(
+      applyAccountingReceipt(
+        milestone(),
+        receipt({ totalMinor: 50_000, paidMinor: 49_999 }),
+      ),
+    ).toMatchObject({ discrepancy: null });
+    expect(
+      applyAccountingReceipt(
+        milestone(),
+        receipt({ totalMinor: 49_999, paidMinor: 49_999 }),
       ),
     ).toMatchObject({ discrepancy: "amount-mismatch" });
   });
@@ -630,6 +653,54 @@ describe("applyAccountingReceipt", () => {
         receipt({ verifiedAt: "2026-11-01T12:00:00.250Z" }),
       ),
     ).not.toThrow();
+  });
+
+  it("requires a credit-memo document for a negative milestone and compares the absolute value", () => {
+    const credit = milestone({
+      amount: { currency: "USD", amountMinor: -5_000 },
+    });
+    expect(
+      applyAccountingReceipt(
+        credit,
+        receipt({ totalMinor: 5_000, documentType: "credit-memo" }),
+      ),
+    ).toMatchObject({ discrepancy: null });
+    expect(
+      applyAccountingReceipt(credit, receipt({ totalMinor: 5_000 })),
+    ).toMatchObject({ discrepancy: "amount-mismatch" });
+    expect(
+      applyAccountingReceipt(
+        credit,
+        receipt({ totalMinor: 5_000, documentType: "invoice" }),
+      ),
+    ).toMatchObject({ discrepancy: "amount-mismatch" });
+    expect(
+      applyAccountingReceipt(
+        credit,
+        receipt({ totalMinor: 4_999, documentType: "credit-memo" }),
+      ),
+    ).toMatchObject({ discrepancy: "amount-mismatch" });
+  });
+
+  it("rejects a credit-memo document on a positive milestone", () => {
+    expect(
+      applyAccountingReceipt(
+        milestone(),
+        receipt({ documentType: "credit-memo" }),
+      ),
+    ).toMatchObject({ discrepancy: "amount-mismatch" });
+    expect(
+      applyAccountingReceipt(milestone(), receipt({ documentType: "invoice" })),
+    ).toMatchObject({ discrepancy: null });
+  });
+
+  it("rejects an unknown document type", () => {
+    expect(() =>
+      applyAccountingReceipt(
+        milestone(),
+        receipt({ documentType: "receipt" as never }),
+      ),
+    ).toThrow(BillingError);
   });
 });
 
@@ -822,5 +893,38 @@ describe("summarizeBilling", () => {
         },
       ]),
     ).toThrow(/safe integer/);
+  });
+
+  it("re-validates hand-built verified receipts", () => {
+    const handBuilt: AccountingInvoiceReceipt = receipt({
+      externalInvoiceId: "",
+      verifiedAt: "garbage",
+      totalMinor: 60_000,
+      paidMinor: 60_001,
+    });
+    expect(() =>
+      summarizeBilling([
+        {
+          milestone: contract,
+          state: {
+            status: "verified",
+            receipt: handBuilt,
+            discrepancy: null,
+          },
+        },
+      ]),
+    ).toThrow(BillingError);
+    expect(() =>
+      summarizeBilling([
+        {
+          milestone: contract,
+          state: {
+            status: "verified",
+            receipt: receipt({ totalMinor: 60_000, paidMinor: 70_000 }),
+            discrepancy: "overpaid",
+          },
+        },
+      ]),
+    ).not.toThrow();
   });
 });
