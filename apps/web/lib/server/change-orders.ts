@@ -166,7 +166,10 @@ async function idempotentChangeOrderId(
  * Stable digest of the create request. A replay carrying the same key must
  * present byte-identical content; anything else is a conflict, not a retry.
  */
-function createRequestHash(contractId: string, input: CreateInput): Promise<string> {
+function createRequestHash(
+  contractId: string,
+  input: CreateInput,
+): Promise<string> {
   const lines = [...input.lines]
     .map((line) => [line.id, line.description, line.kind, line.amountMinor])
     .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
@@ -830,8 +833,7 @@ export function changeOrderErrorResponse(error: unknown): Response {
     return reply(error.message, error.status);
   if (error instanceof ChangeOrderError || error instanceof BillingError)
     return reply(error.message, 422);
-  if (error instanceof MoneyPathRequestError)
-    return reply(error.message, 422);
+  if (error instanceof MoneyPathRequestError) return reply(error.message, 422);
   if (error instanceof ZodError)
     return reply("Provide valid change-order details", 422);
   if (isIdempotencyConflict(error))

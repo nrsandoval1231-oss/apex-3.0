@@ -267,10 +267,7 @@ async function billingFacts(
     .select({ status: c.jobs.status, projectId: c.jobs.projectId })
     .from(c.jobs)
     .where(
-      and(
-        eq(c.jobs.tenantId, tenantId),
-        eq(c.jobs.contractId, contract.id),
-      ),
+      and(eq(c.jobs.tenantId, tenantId), eq(c.jobs.contractId, contract.id)),
     );
   const completed =
     job === undefined

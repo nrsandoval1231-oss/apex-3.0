@@ -539,8 +539,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
         currency: "USD",
         amountMinor: 600_000,
       });
+      // Earlier tests in this file created change orders 1-3 on this contract.
       expect(listed.changeOrders.map((entry) => entry.sequence)).toEqual([
-        1, 2,
+        1, 2, 3,
       ]);
     });
 
@@ -565,7 +566,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
       await db
         .update(c.contracts)
-        .set({ state: "voided", voidedAt: new Date("2026-11-28T00:00:00Z") })
+        .set({
+          state: "voided",
+          voidedAt: new Date("2026-11-28T00:00:00Z"),
+          voidReason: "Customer cancelled before construction began",
+          voidedBy: approverId,
+        })
         .where(eq(c.contracts.id, executedContractId));
 
       const blockedDraft = await rejection(() =>
@@ -600,7 +606,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
     it("hides change orders from another tenant", async () => {
       expect(
         status(
-          await rejection(() => getChangeOrder(db, outsider, memberChangeOrderId)),
+          await rejection(() =>
+            getChangeOrder(db, outsider, memberChangeOrderId),
+          ),
         ),
       ).toBe(404);
       expect(

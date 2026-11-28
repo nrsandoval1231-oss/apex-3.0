@@ -445,14 +445,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(replay.milestones.some((m) => m.kind === "change-order")).toBe(
         false,
       );
-      const view = await getContractBilling(
-        db,
-        manager,
-        changeOrderContractId,
-      );
-      expect(
-        view.milestones.some((m) => m.sequence === 1001),
-      ).toBe(true);
+      const view = await getContractBilling(db, manager, changeOrderContractId);
+      expect(view.milestones.some((m) => m.sequence === 1001)).toBe(true);
     });
 
     it("queues an invoice request while no accounting provider is connected", async () => {
@@ -522,31 +516,36 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(accounting.receipt.totalMinor).toBe(500_000);
 
       const after = await getContractBilling(db, manager, queuedContractId);
-      expect(requireMilestone(after.milestones, "deposit").accounting).toMatchObject(
-        { status: "verified" },
-      );
+      expect(
+        requireMilestone(after.milestones, "deposit").accounting,
+      ).toMatchObject({ status: "verified" });
     });
 
     it("retries an invoice after a transient provider failure", async () => {
-      const schedule = await createBillingSchedule(db, manager, retryContractId, {
-        idempotencyKey: "schedule-retry",
-        terms: [
-          {
-            id: "deposit",
-            kind: "deposit",
-            label: "Deposit",
-            basis: { type: "percent", bps: 5000 },
-            trigger: { type: "contract-executed" },
-          },
-          {
-            id: "final",
-            kind: "final",
-            label: "Final payment",
-            basis: { type: "percent", bps: 5000 },
-            trigger: { type: "contract-executed" },
-          },
-        ],
-      });
+      const schedule = await createBillingSchedule(
+        db,
+        manager,
+        retryContractId,
+        {
+          idempotencyKey: "schedule-retry",
+          terms: [
+            {
+              id: "deposit",
+              kind: "deposit",
+              label: "Deposit",
+              basis: { type: "percent", bps: 5000 },
+              trigger: { type: "contract-executed" },
+            },
+            {
+              id: "final",
+              kind: "final",
+              label: "Final payment",
+              basis: { type: "percent", bps: 5000 },
+              trigger: { type: "contract-executed" },
+            },
+          ],
+        },
+      );
       const deposit = requireMilestone(schedule.milestones, "deposit");
       const final = requireMilestone(schedule.milestones, "final");
 
@@ -571,7 +570,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
         idempotencyKey: "invoice-retry",
       });
       expect(retried.queued).toBe(false);
-      expect((retried.accounting as { status: string }).status).toBe("verified");
+      expect((retried.accounting as { status: string }).status).toBe(
+        "verified",
+      );
 
       // A milestone with no issued invoice cannot be refreshed.
       expect(
@@ -645,9 +646,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
         manager,
         eligibilityContractId,
       );
-      expect(
-        after.milestones.find((m) => m.id === final.id)?.eligibility,
-      ).toBe("eligible");
+      expect(after.milestones.find((m) => m.id === final.id)?.eligibility).toBe(
+        "eligible",
+      );
     });
 
     it("persists credit-memo document type and applies it on read", async () => {
@@ -683,9 +684,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
 
       const view = await getContractBilling(db, manager, changeOrderContractId);
-      const credit = view.milestones.find(
-        (m) => m.id === creditMilestoneId,
-      );
+      const credit = view.milestones.find((m) => m.id === creditMilestoneId);
       expect(credit?.accounting).toMatchObject({
         status: "verified",
         discrepancy: null,
