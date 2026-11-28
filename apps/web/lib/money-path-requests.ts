@@ -9,12 +9,9 @@
  * fields (for example a client-supplied `ipAddress`) are rejected outright.
  */
 import { z } from "zod";
-import type { Currency, Money } from "../../../packages/domain/src/proposal";
-import type {
-  AcceptanceMethod,
-  ChangeOrderLine,
-  SignerEvidence,
-} from "../../../packages/domain/src/index";
+import type { Currency, Money } from "../../../packages/domain/src/proposal.js";
+import type { AcceptanceMethod } from "../../../packages/domain/src/contract.js";
+import type { ChangeOrderLine } from "../../../packages/domain/src/change-order.js";
 
 /** Intentional, customer-safe request rejection; never a generic RangeError. */
 export class MoneyPathRequestError extends RangeError {
@@ -44,7 +41,11 @@ const sha256 = () =>
 const isoUtc = () =>
   z
     .string()
-    .regex(ISO_UTC, "must be an ISO-8601 UTC timestamp ending in Z");
+    .regex(ISO_UTC, "must be an ISO-8601 UTC timestamp ending in Z")
+    .refine(
+      (value) => Number.isFinite(Date.parse(value)),
+      "must be a real calendar instant",
+    );
 
 const positiveSafeInteger = () =>
   z
@@ -236,13 +237,19 @@ export type BillingScheduleRequest = z.infer<typeof billingScheduleRequest>;
 export function toSignerEvidence(
   request: ExecuteContractRequest,
   ipAddress: string | null,
-): SignerEvidence {
-  if (ipAddress !== null) {
-    if (typeof ipAddress !== "string" || !ipAddress.trim())
-      throw new MoneyPathRequestError(
-        "Signer IP address must be non-empty text or null.",
-      );
-  }
+): {
+  readonly signerName: string;
+  readonly signerEmail: string | null;
+  readonly method: AcceptanceMethod;
+  readonly acceptedAt: string;
+  readonly contentHash: string;
+  readonly evidenceSha256: string | null;
+  readonly ipAddress: string | null;
+} {
+  if (ipAddress !== null && !ipAddress.trim())
+    throw new MoneyPathRequestError(
+      "Signer IP address must be non-empty text or null.",
+    );
   const method: AcceptanceMethod = request.method;
   return {
     signerName: request.signerName,
@@ -263,6 +270,10 @@ export function toChangeOrderLines(
   if (!CURRENCIES.includes(currency))
     throw new MoneyPathRequestError(
       "Change-order currency must be USD, CAD, EUR or GBP.",
+    );
+  if (!Array.isArray(lines) || lines.length < 1 || lines.length > 100)
+    throw new MoneyPathRequestError(
+      "A change order requires between 1 and 100 lines.",
     );
   const ids = new Set<string>();
   return lines.map((line) => {
@@ -285,5 +296,3 @@ export function toChangeOrderLines(
   });
 }
 
-/** Keeps the domain import meaningful for consumers that only need a term. */
-export type BillingTermShape = BillingTerm;
