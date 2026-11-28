@@ -270,7 +270,9 @@ export function buildBillingSchedule(
 
   const depositIndex = normalized.findIndex((term) => term.kind === "deposit");
   if (depositIndex > 0) fail("A deposit term, when present, must be first.");
-  const depositCount = normalized.filter((term) => term.kind === "deposit").length;
+  const depositCount = normalized.filter(
+    (term) => term.kind === "deposit",
+  ).length;
   if (depositCount > 1)
     fail("A billing schedule may include at most one deposit term.");
   const finalIndices = normalized.flatMap((term, index) =>

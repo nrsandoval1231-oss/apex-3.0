@@ -28,7 +28,12 @@ describe("formatMinor", () => {
     expect(formatMinor(9000000, "CAD")).toBe("CA$90,000.00");
   });
   it("rejects non-integer and unsafe amounts", () => {
-    for (const value of [1.5, Number.NaN, Infinity, Number.MAX_SAFE_INTEGER + 2])
+    for (const value of [
+      1.5,
+      Number.NaN,
+      Infinity,
+      Number.MAX_SAFE_INTEGER + 2,
+    ])
       expect(() => formatMinor(value, "USD")).toThrow(ContractPanelError);
     expect(() => formatMinor(1, "USD")).not.toThrow();
   });
@@ -99,7 +104,9 @@ describe("acceptanceErrors", () => {
     });
   });
   it("requires a signer name and caps it at 200 characters", () => {
-    expect(acceptanceErrors({ ...base, signerName: "   " }).signerName).toBeTruthy();
+    expect(
+      acceptanceErrors({ ...base, signerName: "   " }).signerName,
+    ).toBeTruthy();
     expect(
       acceptanceErrors({ ...base, signerName: " ".repeat(200) }).signerName,
     ).toBeTruthy();
@@ -112,17 +119,22 @@ describe("acceptanceErrors", () => {
   });
   it("accepts one @ in email or empty, rejects otherwise", () => {
     expect(
-      acceptanceErrors({ ...base, signerEmail: "dana@example.com" }).signerEmail,
+      acceptanceErrors({ ...base, signerEmail: "dana@example.com" })
+        .signerEmail,
     ).toBeUndefined();
     for (const email of ["dana", "a@b@c", "a b@c"])
-      expect(acceptanceErrors({ ...base, signerEmail: email }).signerEmail).toBeTruthy();
+      expect(
+        acceptanceErrors({ ...base, signerEmail: email }).signerEmail,
+      ).toBeTruthy();
     expect(
       toAcceptanceInput({ ...base, signerEmail: "  dana@example.com " })
         ?.signerEmail,
     ).toBe("dana@example.com");
   });
   it("requires the accepted time", () => {
-    expect(acceptanceErrors({ ...base, acceptedAt: "" }).acceptedAt).toBeTruthy();
+    expect(
+      acceptanceErrors({ ...base, acceptedAt: "" }).acceptedAt,
+    ).toBeTruthy();
   });
   it("requires a 64-char lowercase digest for e-sign and wet-ink-upload", () => {
     for (const method of ["e-sign", "wet-ink-upload"] as const) {
@@ -135,8 +147,9 @@ describe("acceptanceErrors", () => {
         acceptanceErrors({ ...base, method, evidenceSha256: digest })
           .evidenceSha256,
       ).toBeUndefined();
-      expect(toAcceptanceInput({ ...base, method, evidenceSha256: digest }))
-        .toMatchObject({ evidenceSha256: digest });
+      expect(
+        toAcceptanceInput({ ...base, method, evidenceSha256: digest }),
+      ).toMatchObject({ evidenceSha256: digest });
     }
   });
   it("ignores a digest supplied for click-accept", () => {

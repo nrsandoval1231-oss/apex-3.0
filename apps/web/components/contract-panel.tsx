@@ -30,8 +30,7 @@ const MIN_VOID_REASON = 10;
 const MAX_VOID_REASON = 500;
 const SHA256_HEX = /^[a-f0-9]{64}$/;
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
-const LOCAL_INPUT =
-  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
+const LOCAL_INPUT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
 
 export interface ContractSignerView {
   readonly signerName: string;
@@ -104,8 +103,10 @@ export function formatMinor(amountMinor: number, currency: string): string {
       `Currency ${String(currency)} is not supported; use USD, CAD, EUR or GBP.`,
     );
   const digits =
-    new Intl.NumberFormat("en-US", { style: "currency", currency })
-      .resolvedOptions().maximumFractionDigits ?? 2;
+    new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency,
+    }).resolvedOptions().maximumFractionDigits ?? 2;
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency,
@@ -184,13 +185,10 @@ function isEvidenceMethod(method: AcceptanceMethod): boolean {
 }
 
 /** Every acceptance-field rule; an empty object means the form is submittable. */
-export function acceptanceErrors(
-  form: AcceptanceForm,
-): AcceptanceFieldErrors {
+export function acceptanceErrors(form: AcceptanceForm): AcceptanceFieldErrors {
   const errors: AcceptanceFieldErrors = {};
   const signerName = form.signerName.trim();
-  if (!signerName)
-    errors.signerName = "Signer name is required.";
+  if (!signerName) errors.signerName = "Signer name is required.";
   else if (signerName.length > MAX_SIGNER_NAME)
     errors.signerName = `Signer name must be at most ${MAX_SIGNER_NAME} characters.`;
   const signerEmail = form.signerEmail.trim();
@@ -200,8 +198,7 @@ export function acceptanceErrors(
   }
   if (!ACCEPTANCE_METHODS.includes(form.method))
     errors.method = "Choose click-accept, e-sign or wet-ink-upload.";
-  if (!form.acceptedAt)
-    errors.acceptedAt = "Acceptance time is required.";
+  if (!form.acceptedAt) errors.acceptedAt = "Acceptance time is required.";
   else {
     try {
       localInputToIsoUtc(form.acceptedAt);
@@ -313,9 +310,7 @@ export function ContractPanel({
     <section className="contract-panel" aria-busy={busy || undefined}>
       <div className="contract-panel-head">
         <h2>Contract</h2>
-        {contract && (
-          <StatusBadge>{STATE_LABELS[contract.state]}</StatusBadge>
-        )}
+        {contract && <StatusBadge>{STATE_LABELS[contract.state]}</StatusBadge>}
       </div>
 
       <div
@@ -324,9 +319,7 @@ export function ContractPanel({
         aria-live="polite"
         aria-atomic="true"
       >
-        {error ? (
-          <p className="contract-panel-error">{error}</p>
-        ) : null}
+        {error ? <p className="contract-panel-error">{error}</p> : null}
       </div>
 
       {!contract ? (
@@ -408,7 +401,10 @@ export function ContractPanel({
                 }
               />
               {errors.signerName && show("signerName") && (
-                <p className="contract-panel-field-error" id="contract-signer-name-error">
+                <p
+                  className="contract-panel-field-error"
+                  id="contract-signer-name-error"
+                >
                   {errors.signerName}
                 </p>
               )}
@@ -431,7 +427,10 @@ export function ContractPanel({
                 }
               />
               {errors.signerEmail && show("signerEmail") && (
-                <p className="contract-panel-field-error" id="contract-signer-email-error">
+                <p
+                  className="contract-panel-field-error"
+                  id="contract-signer-email-error"
+                >
                   {errors.signerEmail}
                 </p>
               )}
@@ -455,9 +454,7 @@ export function ContractPanel({
                 ))}
               </select>
 
-              <label htmlFor="contract-accepted-at">
-                Accepted at (UTC)
-              </label>
+              <label htmlFor="contract-accepted-at">Accepted at (UTC)</label>
               <input
                 id="contract-accepted-at"
                 name="acceptedAt"
@@ -472,7 +469,10 @@ export function ContractPanel({
                 }
               />
               {errors.acceptedAt && show("acceptedAt") && (
-                <p className="contract-panel-field-error" id="contract-accepted-at-error">
+                <p
+                  className="contract-panel-field-error"
+                  id="contract-accepted-at-error"
+                >
                   {errors.acceptedAt}
                 </p>
               )}
@@ -499,12 +499,18 @@ export function ContractPanel({
                       update("evidenceSha256", event.currentTarget.value)
                     }
                   />
-                  <p className="contract-panel-hint" id="contract-evidence-hint">
+                  <p
+                    className="contract-panel-hint"
+                    id="contract-evidence-hint"
+                  >
                     Required for {METHOD_LABELS[form.method].toLowerCase()}: 64
                     lowercase hexadecimal characters.
                   </p>
                   {errors.evidenceSha256 && show("evidenceSha256") && (
-                    <p className="contract-panel-field-error" id="contract-evidence-error">
+                    <p
+                      className="contract-panel-field-error"
+                      id="contract-evidence-error"
+                    >
                       {errors.evidenceSha256}
                     </p>
                   )}
@@ -542,9 +548,7 @@ export function ContractPanel({
                   </div>
                   <div>
                     <dt>Accepted</dt>
-                    <dd>
-                      {formatContractInstant(contract.signer.acceptedAt)}
-                    </dd>
+                    <dd>{formatContractInstant(contract.signer.acceptedAt)}</dd>
                   </div>
                   <div>
                     <dt>Evidence digest</dt>
@@ -613,9 +617,8 @@ export function ContractPanel({
                 <div>
                   <h3>Void this contract</h3>
                   <p className="contract-panel-hint">
-                    Voiding is permanent. A reason between{" "}
-                    {MIN_VOID_REASON} and {MAX_VOID_REASON} characters is
-                    recorded with the contract.
+                    Voiding is permanent. A reason between {MIN_VOID_REASON} and{" "}
+                    {MAX_VOID_REASON} characters is recorded with the contract.
                   </p>
                   <label htmlFor="contract-void-reason">
                     Void reason ({MIN_VOID_REASON}–{MAX_VOID_REASON} characters)
