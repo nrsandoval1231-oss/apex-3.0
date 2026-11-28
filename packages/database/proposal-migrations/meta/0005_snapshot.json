@@ -1,0 +1,2523 @@
+{
+  "id": "feb74bea-11cc-43f0-a10a-38b83964e3c5",
+  "prevId": "fcb9a553-a4d3-468c-a1c9-dc0300188137",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.proposal_artifacts": {
+      "name": "proposal_artifacts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "proposal_id": {
+          "name": "proposal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version_id": {
+          "name": "version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_hash": {
+          "name": "content_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_base64": {
+          "name": "content_base64",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "storage_key": {
+          "name": "storage_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "byte_size": {
+          "name": "byte_size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "mime_type": {
+          "name": "mime_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "renderer_version": {
+          "name": "renderer_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "proposal_artifacts_tenant_id_proposal_id_version_id_proposal_versions_tenant_id_proposal_id_id_fk": {
+          "name": "proposal_artifacts_tenant_id_proposal_id_version_id_proposal_versions_tenant_id_proposal_id_id_fk",
+          "tableFrom": "proposal_artifacts",
+          "tableTo": "proposal_versions",
+          "columnsFrom": [
+            "tenant_id",
+            "proposal_id",
+            "version_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "proposal_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "proposal_artifacts_tenant_id_created_by_memberships_tenant_id_user_id_fk": {
+          "name": "proposal_artifacts_tenant_id_created_by_memberships_tenant_id_user_id_fk",
+          "tableFrom": "proposal_artifacts",
+          "tableTo": "memberships",
+          "columnsFrom": [
+            "tenant_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "proposal_artifacts_tenant_id_id_unique": {
+          "name": "proposal_artifacts_tenant_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "proposal_artifacts_tenant_id_version_id_kind_renderer_version_unique": {
+          "name": "proposal_artifacts_tenant_id_version_id_kind_renderer_version_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "version_id",
+            "kind",
+            "renderer_version"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "proposal_artifact_content_hash": {
+          "name": "proposal_artifact_content_hash",
+          "value": "\"proposal_artifacts\".\"content_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "proposal_artifact_kind": {
+          "name": "proposal_artifact_kind",
+          "value": "\"proposal_artifacts\".\"kind\" in ('pdf','html')"
+        },
+        "proposal_artifact_mime": {
+          "name": "proposal_artifact_mime",
+          "value": "(\"proposal_artifacts\".\"kind\" = 'pdf' and \"proposal_artifacts\".\"mime_type\" = 'application/pdf') or (\"proposal_artifacts\".\"kind\" = 'html' and \"proposal_artifacts\".\"mime_type\" = 'text/html')"
+        },
+        "proposal_artifact_bound": {
+          "name": "proposal_artifact_bound",
+          "value": "\"proposal_artifacts\".\"content_base64\" is null or length(\"proposal_artifacts\".\"content_base64\") between 1 and 8388608"
+        },
+        "proposal_artifact_base64": {
+          "name": "proposal_artifact_base64",
+          "value": "\"proposal_artifacts\".\"content_base64\" is null or (\"proposal_artifacts\".\"content_base64\" ~ '^[A-Za-z0-9+/]*={0,2}$' and length(\"proposal_artifacts\".\"content_base64\") % 4 = 0)"
+        },
+        "proposal_artifact_storage_location": {
+          "name": "proposal_artifact_storage_location",
+          "value": "(\"proposal_artifacts\".\"content_base64\" is not null and \"proposal_artifacts\".\"storage_key\" is null and \"proposal_artifacts\".\"byte_size\" is null) or (\"proposal_artifacts\".\"content_base64\" is null and \"proposal_artifacts\".\"storage_key\" is not null and \"proposal_artifacts\".\"byte_size\" is not null)"
+        },
+        "proposal_artifact_storage_key": {
+          "name": "proposal_artifact_storage_key",
+          "value": "\"proposal_artifacts\".\"storage_key\" is null or \"proposal_artifacts\".\"storage_key\" = 'proposal-artifacts/' || \"proposal_artifacts\".\"tenant_id\"::text || '/' || \"proposal_artifacts\".\"content_hash\""
+        },
+        "proposal_artifact_byte_size": {
+          "name": "proposal_artifact_byte_size",
+          "value": "\"proposal_artifacts\".\"byte_size\" is null or \"proposal_artifacts\".\"byte_size\" between 1 and 6291456"
+        },
+        "proposal_artifact_renderer": {
+          "name": "proposal_artifact_renderer",
+          "value": "length(trim(\"proposal_artifacts\".\"renderer_version\")) between 1 and 160"
+        },
+        "proposal_artifact_metadata_object": {
+          "name": "proposal_artifact_metadata_object",
+          "value": "jsonb_typeof(\"proposal_artifacts\".\"metadata\") = 'object'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.proposal_events": {
+      "name": "proposal_events",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "proposal_id": {
+          "name": "proposal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version_id": {
+          "name": "version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "grant_id": {
+          "name": "grant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "event_type": {
+          "name": "event_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "from_state": {
+          "name": "from_state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "to_state": {
+          "name": "to_state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_hash": {
+          "name": "request_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "proposal_events_history": {
+          "name": "proposal_events_history",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "proposal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "proposal_events_tenant_id_proposal_id_version_id_proposal_versions_tenant_id_proposal_id_id_fk": {
+          "name": "proposal_events_tenant_id_proposal_id_version_id_proposal_versions_tenant_id_proposal_id_id_fk",
+          "tableFrom": "proposal_events",
+          "tableTo": "proposal_versions",
+          "columnsFrom": [
+            "tenant_id",
+            "proposal_id",
+            "version_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "proposal_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "proposal_events_tenant_id_actor_id_memberships_tenant_id_user_id_fk": {
+          "name": "proposal_events_tenant_id_actor_id_memberships_tenant_id_user_id_fk",
+          "tableFrom": "proposal_events",
+          "tableTo": "memberships",
+          "columnsFrom": [
+            "tenant_id",
+            "actor_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "proposal_events_tenant_id_proposal_id_version_id_grant_id_proposal_share_grants_tenant_id_proposal_id_version_id_id_fk": {
+          "name": "proposal_events_tenant_id_proposal_id_version_id_grant_id_proposal_share_grants_tenant_id_proposal_id_version_id_id_fk",
+          "tableFrom": "proposal_events",
+          "tableTo": "proposal_share_grants",
+          "columnsFrom": [
+            "tenant_id",
+            "proposal_id",
+            "version_id",
+            "grant_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "proposal_id",
+            "version_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "proposal_events_tenant_id_idempotency_key_unique": {
+          "name": "proposal_events_tenant_id_idempotency_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "idempotency_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "proposal_event_actor": {
+          "name": "proposal_event_actor",
+          "value": "\"proposal_events\".\"actor_id\" is not null or \"proposal_events\".\"grant_id\" is not null"
+        },
+        "proposal_event_key": {
+          "name": "proposal_event_key",
+          "value": "length(trim(\"proposal_events\".\"idempotency_key\")) between 1 and 160"
+        },
+        "proposal_event_hash": {
+          "name": "proposal_event_hash",
+          "value": "\"proposal_events\".\"request_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "proposal_event_type": {
+          "name": "proposal_event_type",
+          "value": "length(trim(\"proposal_events\".\"event_type\")) between 1 and 80"
+        },
+        "proposal_event_payload": {
+          "name": "proposal_event_payload",
+          "value": "jsonb_typeof(\"proposal_events\".\"payload\") = 'object'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.proposal_generation_requests": {
+      "name": "proposal_generation_requests",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_hash": {
+          "name": "request_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "proposal_id": {
+          "name": "proposal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version_id": {
+          "name": "version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "proposal_generation_requests_tenant_id_proposal_id_version_id_proposal_versions_tenant_id_proposal_id_id_fk": {
+          "name": "proposal_generation_requests_tenant_id_proposal_id_version_id_proposal_versions_tenant_id_proposal_id_id_fk",
+          "tableFrom": "proposal_generation_requests",
+          "tableTo": "proposal_versions",
+          "columnsFrom": [
+            "tenant_id",
+            "proposal_id",
+            "version_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "proposal_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "proposal_generation_requests_tenant_id_created_by_memberships_tenant_id_user_id_fk": {
+          "name": "proposal_generation_requests_tenant_id_created_by_memberships_tenant_id_user_id_fk",
+          "tableFrom": "proposal_generation_requests",
+          "tableTo": "memberships",
+          "columnsFrom": [
+            "tenant_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "proposal_generation_requests_tenant_id_idempotency_key_unique": {
+          "name": "proposal_generation_requests_tenant_id_idempotency_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "idempotency_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "proposal_request_key": {
+          "name": "proposal_request_key",
+          "value": "length(trim(\"proposal_generation_requests\".\"idempotency_key\")) between 1 and 160"
+        },
+        "proposal_request_hash": {
+          "name": "proposal_request_hash",
+          "value": "\"proposal_generation_requests\".\"request_hash\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.proposal_share_grants": {
+      "name": "proposal_share_grants",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "proposal_id": {
+          "name": "proposal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version_id": {
+          "name": "version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "proposal_share_grants_tenant_id_proposal_id_version_id_proposal_versions_tenant_id_proposal_id_id_fk": {
+          "name": "proposal_share_grants_tenant_id_proposal_id_version_id_proposal_versions_tenant_id_proposal_id_id_fk",
+          "tableFrom": "proposal_share_grants",
+          "tableTo": "proposal_versions",
+          "columnsFrom": [
+            "tenant_id",
+            "proposal_id",
+            "version_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "proposal_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "proposal_share_grants_tenant_id_proposal_id_customer_id_proposals_tenant_id_id_customer_id_fk": {
+          "name": "proposal_share_grants_tenant_id_proposal_id_customer_id_proposals_tenant_id_id_customer_id_fk",
+          "tableFrom": "proposal_share_grants",
+          "tableTo": "proposals",
+          "columnsFrom": [
+            "tenant_id",
+            "proposal_id",
+            "customer_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "customer_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "proposal_share_grants_tenant_id_created_by_memberships_tenant_id_user_id_fk": {
+          "name": "proposal_share_grants_tenant_id_created_by_memberships_tenant_id_user_id_fk",
+          "tableFrom": "proposal_share_grants",
+          "tableTo": "memberships",
+          "columnsFrom": [
+            "tenant_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "proposal_share_grants_token_hash_unique": {
+          "name": "proposal_share_grants_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        },
+        "proposal_share_grants_tenant_id_id_unique": {
+          "name": "proposal_share_grants_tenant_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "proposal_share_grants_tenant_id_proposal_id_version_id_id_unique": {
+          "name": "proposal_share_grants_tenant_id_proposal_id_version_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "proposal_id",
+            "version_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "proposal_grant_token_hash": {
+          "name": "proposal_grant_token_hash",
+          "value": "\"proposal_share_grants\".\"token_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "proposal_grant_expiry": {
+          "name": "proposal_grant_expiry",
+          "value": "\"proposal_share_grants\".\"expires_at\" > \"proposal_share_grants\".\"created_at\""
+        },
+        "proposal_grant_revocation": {
+          "name": "proposal_grant_revocation",
+          "value": "\"proposal_share_grants\".\"revoked_at\" is null or \"proposal_share_grants\".\"revoked_at\" >= \"proposal_share_grants\".\"created_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.proposal_versions": {
+      "name": "proposal_versions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "proposal_id": {
+          "name": "proposal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "snapshot": {
+          "name": "snapshot",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_document": {
+          "name": "customer_document",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_hash": {
+          "name": "content_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "readiness": {
+          "name": "readiness",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "proposal_versions_history": {
+          "name": "proposal_versions_history",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "proposal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "version",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "proposal_versions_tenant_id_proposal_id_proposals_tenant_id_id_fk": {
+          "name": "proposal_versions_tenant_id_proposal_id_proposals_tenant_id_id_fk",
+          "tableFrom": "proposal_versions",
+          "tableTo": "proposals",
+          "columnsFrom": [
+            "tenant_id",
+            "proposal_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "proposal_versions_tenant_id_created_by_memberships_tenant_id_user_id_fk": {
+          "name": "proposal_versions_tenant_id_created_by_memberships_tenant_id_user_id_fk",
+          "tableFrom": "proposal_versions",
+          "tableTo": "memberships",
+          "columnsFrom": [
+            "tenant_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "proposal_versions_tenant_id_id_unique": {
+          "name": "proposal_versions_tenant_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "proposal_versions_tenant_id_proposal_id_id_unique": {
+          "name": "proposal_versions_tenant_id_proposal_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "proposal_id",
+            "id"
+          ]
+        },
+        "proposal_versions_tenant_id_proposal_id_version_unique": {
+          "name": "proposal_versions_tenant_id_proposal_id_version_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "proposal_id",
+            "version"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "proposal_version_positive": {
+          "name": "proposal_version_positive",
+          "value": "\"proposal_versions\".\"version\" > 0"
+        },
+        "proposal_snapshot_object": {
+          "name": "proposal_snapshot_object",
+          "value": "jsonb_typeof(\"proposal_versions\".\"snapshot\") = 'object'"
+        },
+        "proposal_customer_document_object": {
+          "name": "proposal_customer_document_object",
+          "value": "jsonb_typeof(\"proposal_versions\".\"customer_document\") = 'object'"
+        },
+        "proposal_content_hash": {
+          "name": "proposal_content_hash",
+          "value": "\"proposal_versions\".\"content_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "proposal_readiness": {
+          "name": "proposal_readiness",
+          "value": "\"proposal_versions\".\"readiness\" in ('ready','preliminary')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.proposals": {
+      "name": "proposals",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "opportunity_id": {
+          "name": "opportunity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "current_version": {
+          "name": "current_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'draft'"
+        },
+        "lock_version": {
+          "name": "lock_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "proposals_opportunity": {
+          "name": "proposals_opportunity",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "opportunity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "proposals_tenant_id_tenants_id_fk": {
+          "name": "proposals_tenant_id_tenants_id_fk",
+          "tableFrom": "proposals",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "proposals_tenant_id_opportunity_id_leads_tenant_id_id_fk": {
+          "name": "proposals_tenant_id_opportunity_id_leads_tenant_id_id_fk",
+          "tableFrom": "proposals",
+          "tableTo": "leads",
+          "columnsFrom": [
+            "tenant_id",
+            "opportunity_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "proposals_tenant_id_customer_id_customers_tenant_id_id_fk": {
+          "name": "proposals_tenant_id_customer_id_customers_tenant_id_id_fk",
+          "tableFrom": "proposals",
+          "tableTo": "customers",
+          "columnsFrom": [
+            "tenant_id",
+            "customer_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "proposals_tenant_id_created_by_memberships_tenant_id_user_id_fk": {
+          "name": "proposals_tenant_id_created_by_memberships_tenant_id_user_id_fk",
+          "tableFrom": "proposals",
+          "tableTo": "memberships",
+          "columnsFrom": [
+            "tenant_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "proposals_tenant_id_id_unique": {
+          "name": "proposals_tenant_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "proposals_tenant_id_id_customer_id_unique": {
+          "name": "proposals_tenant_id_id_customer_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id",
+            "customer_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "proposal_version_nonnegative": {
+          "name": "proposal_version_nonnegative",
+          "value": "\"proposals\".\"current_version\" >= 0"
+        },
+        "proposal_lock_positive": {
+          "name": "proposal_lock_positive",
+          "value": "\"proposals\".\"lock_version\" > 0"
+        },
+        "proposal_status": {
+          "name": "proposal_status",
+          "value": "\"proposals\".\"status\" in ('draft','internal-review','approved','shared','customer-review','accepted','revision-requested','declined','expired')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.accounting_receipts": {
+      "name": "accounting_receipts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "milestone_id": {
+          "name": "milestone_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "external_invoice_id": {
+          "name": "external_invoice_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "total_minor": {
+          "name": "total_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "paid_minor": {
+          "name": "paid_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "document_type": {
+          "name": "document_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "verified_at": {
+          "name": "verified_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_by": {
+          "name": "recorded_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "accounting_receipts_milestone": {
+          "name": "accounting_receipts_milestone",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "milestone_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "verified_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "accounting_receipts_tenant_id_milestone_id_billing_milestones_tenant_id_id_fk": {
+          "name": "accounting_receipts_tenant_id_milestone_id_billing_milestones_tenant_id_id_fk",
+          "tableFrom": "accounting_receipts",
+          "tableTo": "billing_milestones",
+          "columnsFrom": [
+            "tenant_id",
+            "milestone_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "accounting_receipts_tenant_id_recorded_by_memberships_tenant_id_user_id_fk": {
+          "name": "accounting_receipts_tenant_id_recorded_by_memberships_tenant_id_user_id_fk",
+          "tableFrom": "accounting_receipts",
+          "tableTo": "memberships",
+          "columnsFrom": [
+            "tenant_id",
+            "recorded_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "accounting_receipts_tenant_id_id_unique": {
+          "name": "accounting_receipts_tenant_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "accounting_receipt_source": {
+          "name": "accounting_receipt_source",
+          "value": "\"accounting_receipts\".\"source\" in ('quickbooks','fake')"
+        },
+        "accounting_receipt_invoice": {
+          "name": "accounting_receipt_invoice",
+          "value": "length(trim(\"accounting_receipts\".\"external_invoice_id\")) between 1 and 160"
+        },
+        "accounting_receipt_status": {
+          "name": "accounting_receipt_status",
+          "value": "\"accounting_receipts\".\"status\" in ('open','paid','void')"
+        },
+        "accounting_receipt_total_positive": {
+          "name": "accounting_receipt_total_positive",
+          "value": "\"accounting_receipts\".\"total_minor\" > 0"
+        },
+        "accounting_receipt_paid_nonnegative": {
+          "name": "accounting_receipt_paid_nonnegative",
+          "value": "\"accounting_receipts\".\"paid_minor\" >= 0"
+        },
+        "accounting_receipt_currency": {
+          "name": "accounting_receipt_currency",
+          "value": "\"accounting_receipts\".\"currency\" in ('USD','CAD','EUR','GBP')"
+        },
+        "accounting_receipt_document_type": {
+          "name": "accounting_receipt_document_type",
+          "value": "\"accounting_receipts\".\"document_type\" is null or \"accounting_receipts\".\"document_type\" in ('invoice','credit-memo')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_milestones": {
+      "name": "billing_milestones",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sequence": {
+          "name": "sequence",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "trigger": {
+          "name": "trigger",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "change_order_id": {
+          "name": "change_order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "accounting_status": {
+          "name": "accounting_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'not-requested'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "billing_milestones_schedule": {
+          "name": "billing_milestones_schedule",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "contract_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sequence",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "billing_milestones_tenant_id_contract_id_contracts_tenant_id_id_fk": {
+          "name": "billing_milestones_tenant_id_contract_id_contracts_tenant_id_id_fk",
+          "tableFrom": "billing_milestones",
+          "tableTo": "contracts",
+          "columnsFrom": [
+            "tenant_id",
+            "contract_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "billing_milestones_tenant_id_change_order_id_change_orders_tenant_id_id_fk": {
+          "name": "billing_milestones_tenant_id_change_order_id_change_orders_tenant_id_id_fk",
+          "tableFrom": "billing_milestones",
+          "tableTo": "change_orders",
+          "columnsFrom": [
+            "tenant_id",
+            "change_order_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_milestones_tenant_id_id_unique": {
+          "name": "billing_milestones_tenant_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "billing_milestones_tenant_id_contract_id_sequence_unique": {
+          "name": "billing_milestones_tenant_id_contract_id_sequence_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "contract_id",
+            "sequence"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_milestone_sequence_positive": {
+          "name": "billing_milestone_sequence_positive",
+          "value": "\"billing_milestones\".\"sequence\" > 0"
+        },
+        "billing_milestone_kind": {
+          "name": "billing_milestone_kind",
+          "value": "\"billing_milestones\".\"kind\" in ('deposit','progress','final','change-order')"
+        },
+        "billing_milestone_label": {
+          "name": "billing_milestone_label",
+          "value": "length(trim(\"billing_milestones\".\"label\")) between 1 and 200"
+        },
+        "billing_milestone_amount": {
+          "name": "billing_milestone_amount",
+          "value": "(\"billing_milestones\".\"kind\" = 'change-order' and \"billing_milestones\".\"amount_minor\" <> 0) or (\"billing_milestones\".\"kind\" <> 'change-order' and \"billing_milestones\".\"amount_minor\" > 0)"
+        },
+        "billing_milestone_currency": {
+          "name": "billing_milestone_currency",
+          "value": "\"billing_milestones\".\"currency\" in ('USD','CAD','EUR','GBP')"
+        },
+        "billing_milestone_trigger_object": {
+          "name": "billing_milestone_trigger_object",
+          "value": "jsonb_typeof(\"billing_milestones\".\"trigger\") = 'object'"
+        },
+        "billing_milestone_change_order": {
+          "name": "billing_milestone_change_order",
+          "value": "\"billing_milestones\".\"kind\" = 'change-order' or \"billing_milestones\".\"change_order_id\" is null"
+        },
+        "billing_milestone_accounting_status": {
+          "name": "billing_milestone_accounting_status",
+          "value": "\"billing_milestones\".\"accounting_status\" in ('not-requested','requested','unknown','verified')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.change_order_lines": {
+      "name": "change_order_lines",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "change_order_id": {
+          "name": "change_order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line_id": {
+          "name": "line_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "change_order_lines_order": {
+          "name": "change_order_lines_order",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "change_order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "change_order_lines_tenant_id_change_order_id_change_orders_tenant_id_id_fk": {
+          "name": "change_order_lines_tenant_id_change_order_id_change_orders_tenant_id_id_fk",
+          "tableFrom": "change_order_lines",
+          "tableTo": "change_orders",
+          "columnsFrom": [
+            "tenant_id",
+            "change_order_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "change_order_lines_tenant_id_id_unique": {
+          "name": "change_order_lines_tenant_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "change_order_lines_tenant_id_change_order_id_line_id_unique": {
+          "name": "change_order_lines_tenant_id_change_order_id_line_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "change_order_id",
+            "line_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "change_order_line_id": {
+          "name": "change_order_line_id",
+          "value": "length(trim(\"change_order_lines\".\"line_id\")) between 1 and 160"
+        },
+        "change_order_line_description": {
+          "name": "change_order_line_description",
+          "value": "length(trim(\"change_order_lines\".\"description\")) between 1 and 2000"
+        },
+        "change_order_line_kind": {
+          "name": "change_order_line_kind",
+          "value": "\"change_order_lines\".\"kind\" in ('add','credit')"
+        },
+        "change_order_line_amount_positive": {
+          "name": "change_order_line_amount_positive",
+          "value": "\"change_order_lines\".\"amount_minor\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.change_orders": {
+      "name": "change_orders",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sequence": {
+          "name": "sequence",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "delta_minor": {
+          "name": "delta_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_hash": {
+          "name": "content_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "approved_by": {
+          "name": "approved_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "customer_signer_name": {
+          "name": "customer_signer_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "customer_accepted_at": {
+          "name": "customer_accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lock_version": {
+          "name": "lock_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "change_orders_contract": {
+          "name": "change_orders_contract",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "contract_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sequence",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "change_orders_tenant_id_contract_id_contracts_tenant_id_id_fk": {
+          "name": "change_orders_tenant_id_contract_id_contracts_tenant_id_id_fk",
+          "tableFrom": "change_orders",
+          "tableTo": "contracts",
+          "columnsFrom": [
+            "tenant_id",
+            "contract_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "change_orders_tenant_id_created_by_memberships_tenant_id_user_id_fk": {
+          "name": "change_orders_tenant_id_created_by_memberships_tenant_id_user_id_fk",
+          "tableFrom": "change_orders",
+          "tableTo": "memberships",
+          "columnsFrom": [
+            "tenant_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "change_orders_tenant_id_approved_by_memberships_tenant_id_user_id_fk": {
+          "name": "change_orders_tenant_id_approved_by_memberships_tenant_id_user_id_fk",
+          "tableFrom": "change_orders",
+          "tableTo": "memberships",
+          "columnsFrom": [
+            "tenant_id",
+            "approved_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "change_orders_tenant_id_id_unique": {
+          "name": "change_orders_tenant_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "change_orders_tenant_id_contract_id_sequence_unique": {
+          "name": "change_orders_tenant_id_contract_id_sequence_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "contract_id",
+            "sequence"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "change_order_sequence_positive": {
+          "name": "change_order_sequence_positive",
+          "value": "\"change_orders\".\"sequence\" > 0"
+        },
+        "change_order_state": {
+          "name": "change_order_state",
+          "value": "\"change_orders\".\"state\" in ('draft','internal-review','approved','customer-accepted','rejected','voided')"
+        },
+        "change_order_reason": {
+          "name": "change_order_reason",
+          "value": "length(trim(\"change_orders\".\"reason\")) between 1 and 2000"
+        },
+        "change_order_delta_nonzero": {
+          "name": "change_order_delta_nonzero",
+          "value": "\"change_orders\".\"delta_minor\" <> 0"
+        },
+        "change_order_currency": {
+          "name": "change_order_currency",
+          "value": "\"change_orders\".\"currency\" in ('USD','CAD','EUR','GBP')"
+        },
+        "change_order_content_hash": {
+          "name": "change_order_content_hash",
+          "value": "\"change_orders\".\"content_hash\" is null or \"change_orders\".\"content_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "change_order_approver_distinct": {
+          "name": "change_order_approver_distinct",
+          "value": "\"change_orders\".\"approved_by\" is null or \"change_orders\".\"approved_by\" <> \"change_orders\".\"created_by\""
+        },
+        "change_order_lock_positive": {
+          "name": "change_order_lock_positive",
+          "value": "\"change_orders\".\"lock_version\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.contract_acceptances": {
+      "name": "contract_acceptances",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "signer_name": {
+          "name": "signer_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "signer_email": {
+          "name": "signer_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "method": {
+          "name": "method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_hash": {
+          "name": "content_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "evidence_sha256": {
+          "name": "evidence_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ip_address": {
+          "name": "ip_address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recorded_by": {
+          "name": "recorded_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "contract_acceptances_tenant_id_contract_id_contracts_tenant_id_id_fk": {
+          "name": "contract_acceptances_tenant_id_contract_id_contracts_tenant_id_id_fk",
+          "tableFrom": "contract_acceptances",
+          "tableTo": "contracts",
+          "columnsFrom": [
+            "tenant_id",
+            "contract_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "contract_acceptances_tenant_id_recorded_by_memberships_tenant_id_user_id_fk": {
+          "name": "contract_acceptances_tenant_id_recorded_by_memberships_tenant_id_user_id_fk",
+          "tableFrom": "contract_acceptances",
+          "tableTo": "memberships",
+          "columnsFrom": [
+            "tenant_id",
+            "recorded_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "contract_acceptances_tenant_id_id_unique": {
+          "name": "contract_acceptances_tenant_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "contract_acceptances_tenant_id_contract_id_unique": {
+          "name": "contract_acceptances_tenant_id_contract_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "contract_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "acceptance_signer_name": {
+          "name": "acceptance_signer_name",
+          "value": "length(trim(\"contract_acceptances\".\"signer_name\")) between 1 and 200"
+        },
+        "acceptance_method": {
+          "name": "acceptance_method",
+          "value": "\"contract_acceptances\".\"method\" in ('click-accept','e-sign','wet-ink-upload')"
+        },
+        "acceptance_content_hash": {
+          "name": "acceptance_content_hash",
+          "value": "\"contract_acceptances\".\"content_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "acceptance_evidence_hash": {
+          "name": "acceptance_evidence_hash",
+          "value": "\"contract_acceptances\".\"evidence_sha256\" is null or \"contract_acceptances\".\"evidence_sha256\" ~ '^[0-9a-f]{64}$'"
+        },
+        "acceptance_evidence_required": {
+          "name": "acceptance_evidence_required",
+          "value": "\"contract_acceptances\".\"method\" = 'click-accept' or \"contract_acceptances\".\"evidence_sha256\" is not null"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.contracts": {
+      "name": "contracts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "proposal_id": {
+          "name": "proposal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version_id": {
+          "name": "version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_hash": {
+          "name": "content_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "total_minor": {
+          "name": "total_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "terms_revision": {
+          "name": "terms_revision",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending-signature'"
+        },
+        "executed_at": {
+          "name": "executed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "voided_at": {
+          "name": "voided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "void_reason": {
+          "name": "void_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "voided_by": {
+          "name": "voided_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lock_version": {
+          "name": "lock_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "contracts_live_per_proposal": {
+          "name": "contracts_live_per_proposal",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "proposal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"contracts\".\"state\" <> 'voided'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "contracts_version": {
+          "name": "contracts_version",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "version_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "contracts_tenant_id_tenants_id_fk": {
+          "name": "contracts_tenant_id_tenants_id_fk",
+          "tableFrom": "contracts",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "contracts_tenant_id_proposal_id_version_id_proposal_versions_tenant_id_proposal_id_id_fk": {
+          "name": "contracts_tenant_id_proposal_id_version_id_proposal_versions_tenant_id_proposal_id_id_fk",
+          "tableFrom": "contracts",
+          "tableTo": "proposal_versions",
+          "columnsFrom": [
+            "tenant_id",
+            "proposal_id",
+            "version_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "proposal_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "contracts_tenant_id_created_by_memberships_tenant_id_user_id_fk": {
+          "name": "contracts_tenant_id_created_by_memberships_tenant_id_user_id_fk",
+          "tableFrom": "contracts",
+          "tableTo": "memberships",
+          "columnsFrom": [
+            "tenant_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "contracts_tenant_id_voided_by_memberships_tenant_id_user_id_fk": {
+          "name": "contracts_tenant_id_voided_by_memberships_tenant_id_user_id_fk",
+          "tableFrom": "contracts",
+          "tableTo": "memberships",
+          "columnsFrom": [
+            "tenant_id",
+            "voided_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "contracts_tenant_id_id_unique": {
+          "name": "contracts_tenant_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "contracts_tenant_id_version_id_unique": {
+          "name": "contracts_tenant_id_version_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "version_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "contract_content_hash": {
+          "name": "contract_content_hash",
+          "value": "\"contracts\".\"content_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "contract_total_positive": {
+          "name": "contract_total_positive",
+          "value": "\"contracts\".\"total_minor\" > 0"
+        },
+        "contract_currency": {
+          "name": "contract_currency",
+          "value": "\"contracts\".\"currency\" in ('USD','CAD','EUR','GBP')"
+        },
+        "contract_terms_revision": {
+          "name": "contract_terms_revision",
+          "value": "length(trim(\"contracts\".\"terms_revision\")) between 1 and 160"
+        },
+        "contract_state": {
+          "name": "contract_state",
+          "value": "\"contracts\".\"state\" in ('pending-signature','executed','voided')"
+        },
+        "contract_void_evidence": {
+          "name": "contract_void_evidence",
+          "value": "(\"contracts\".\"state\" = 'voided' and \"contracts\".\"voided_at\" is not null and \"contracts\".\"voided_by\" is not null and length(trim(\"contracts\".\"void_reason\")) between 1 and 2000) or (\"contracts\".\"state\" <> 'voided' and \"contracts\".\"voided_at\" is null and \"contracts\".\"voided_by\" is null and \"contracts\".\"void_reason\" is null)"
+        },
+        "contract_execution": {
+          "name": "contract_execution",
+          "value": "\"contracts\".\"executed_at\" is null or \"contracts\".\"state\" <> 'pending-signature'"
+        },
+        "contract_lock_positive": {
+          "name": "contract_lock_positive",
+          "value": "\"contracts\".\"lock_version\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.jobs": {
+      "name": "jobs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contract_id": {
+          "name": "contract_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "proposal_id": {
+          "name": "proposal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version_id": {
+          "name": "version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_hash": {
+          "name": "content_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending-schedule'"
+        },
+        "contract_total_minor": {
+          "name": "contract_total_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "lock_version": {
+          "name": "lock_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        }
+      },
+      "indexes": {
+        "jobs_tenant_status": {
+          "name": "jobs_tenant_status",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "jobs_tenant_id_tenants_id_fk": {
+          "name": "jobs_tenant_id_tenants_id_fk",
+          "tableFrom": "jobs",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "jobs_tenant_id_contract_id_contracts_tenant_id_id_fk": {
+          "name": "jobs_tenant_id_contract_id_contracts_tenant_id_id_fk",
+          "tableFrom": "jobs",
+          "tableTo": "contracts",
+          "columnsFrom": [
+            "tenant_id",
+            "contract_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "jobs_tenant_id_proposal_id_version_id_proposal_versions_tenant_id_proposal_id_id_fk": {
+          "name": "jobs_tenant_id_proposal_id_version_id_proposal_versions_tenant_id_proposal_id_id_fk",
+          "tableFrom": "jobs",
+          "tableTo": "proposal_versions",
+          "columnsFrom": [
+            "tenant_id",
+            "proposal_id",
+            "version_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "proposal_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "jobs_tenant_id_customer_id_customers_tenant_id_id_fk": {
+          "name": "jobs_tenant_id_customer_id_customers_tenant_id_id_fk",
+          "tableFrom": "jobs",
+          "tableTo": "customers",
+          "columnsFrom": [
+            "tenant_id",
+            "customer_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "jobs_tenant_id_property_id_properties_tenant_id_id_fk": {
+          "name": "jobs_tenant_id_property_id_properties_tenant_id_id_fk",
+          "tableFrom": "jobs",
+          "tableTo": "properties",
+          "columnsFrom": [
+            "tenant_id",
+            "property_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "jobs_tenant_id_project_id_projects_tenant_id_id_fk": {
+          "name": "jobs_tenant_id_project_id_projects_tenant_id_id_fk",
+          "tableFrom": "jobs",
+          "tableTo": "projects",
+          "columnsFrom": [
+            "tenant_id",
+            "project_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "jobs_tenant_id_created_by_memberships_tenant_id_user_id_fk": {
+          "name": "jobs_tenant_id_created_by_memberships_tenant_id_user_id_fk",
+          "tableFrom": "jobs",
+          "tableTo": "memberships",
+          "columnsFrom": [
+            "tenant_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "jobs_tenant_id_id_unique": {
+          "name": "jobs_tenant_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "jobs_tenant_id_contract_id_unique": {
+          "name": "jobs_tenant_id_contract_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "contract_id"
+          ]
+        },
+        "jobs_tenant_id_project_id_unique": {
+          "name": "jobs_tenant_id_project_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "project_id"
+          ]
+        },
+        "jobs_tenant_id_idempotency_key_unique": {
+          "name": "jobs_tenant_id_idempotency_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "idempotency_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "job_content_hash": {
+          "name": "job_content_hash",
+          "value": "\"jobs\".\"content_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "job_status": {
+          "name": "job_status",
+          "value": "\"jobs\".\"status\" in ('pending-schedule','scheduled','in-progress','on-hold','substantially-complete','closed','cancelled')"
+        },
+        "job_contract_total_positive": {
+          "name": "job_contract_total_positive",
+          "value": "\"jobs\".\"contract_total_minor\" > 0"
+        },
+        "job_currency": {
+          "name": "job_currency",
+          "value": "\"jobs\".\"currency\" in ('USD','CAD','EUR','GBP')"
+        },
+        "job_idempotency_key": {
+          "name": "job_idempotency_key",
+          "value": "length(trim(\"jobs\".\"idempotency_key\")) between 1 and 160"
+        },
+        "job_lock_positive": {
+          "name": "job_lock_positive",
+          "value": "\"jobs\".\"lock_version\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

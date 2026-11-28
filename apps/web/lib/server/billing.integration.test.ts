@@ -92,6 +92,20 @@ describe.skipIf(!process.env.DATABASE_URL)(
     const queuedProposalId = crypto.randomUUID();
     const queuedVersionId = crypto.randomUUID();
     const queuedContractId = crypto.randomUUID();
+    const changeOrderProposalId = crypto.randomUUID();
+    const changeOrderVersionId = crypto.randomUUID();
+    const changeOrderContractId = crypto.randomUUID();
+    const changeOrderMilestoneId = crypto.randomUUID();
+    const creditMilestoneId = crypto.randomUUID();
+    const eligibilityProposalId = crypto.randomUUID();
+    const eligibilityVersionId = crypto.randomUUID();
+    const eligibilityContractId = crypto.randomUUID();
+    const eligibilityProjectId = crypto.randomUUID();
+    const eligibilityJobId = crypto.randomUUID();
+    const eligibilityMilestoneId = crypto.randomUUID();
+    const retryProposalId = crypto.randomUUID();
+    const retryVersionId = crypto.randomUUID();
+    const retryContractId = crypto.randomUUID();
     const manager: Context = { tenantId, userId: managerId, role: "manager" };
     const member: Context = { tenantId, userId: memberId, role: "member" };
     const savedMode = process.env.APEX_ACCOUNTING_MODE;
@@ -163,7 +177,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
         details: "Billing integration fixture",
         source: "test",
       });
-      for (const proposal of [proposalId, pendingProposalId, queuedProposalId])
+      for (const proposal of [
+        proposalId,
+        pendingProposalId,
+        queuedProposalId,
+        changeOrderProposalId,
+        eligibilityProposalId,
+        retryProposalId,
+      ])
         await db.insert(p.proposals).values({
           id: proposal,
           tenantId,
@@ -190,6 +211,75 @@ describe.skipIf(!process.env.DATABASE_URL)(
         queuedContractId,
         "executed",
       );
+      await insertContractVersion(
+        changeOrderProposalId,
+        changeOrderVersionId,
+        changeOrderContractId,
+        "executed",
+      );
+      await insertContractVersion(
+        eligibilityProposalId,
+        eligibilityVersionId,
+        eligibilityContractId,
+        "executed",
+      );
+      await insertContractVersion(
+        retryProposalId,
+        retryVersionId,
+        retryContractId,
+        "executed",
+      );
+
+      // A change-order milestone already exists at sequence 1001, exactly as
+      // the parallel change-orders task writes it. It must never be mistaken
+      // for the contract's base schedule.
+      await db.insert(c.billingMilestones).values({
+        id: changeOrderMilestoneId,
+        tenantId,
+        contractId: changeOrderContractId,
+        sequence: 1001,
+        kind: "change-order",
+        label: "Added waterfall",
+        amountMinor: 25_000,
+        currency: "USD",
+        trigger: {
+          type: "change-order-accepted",
+          changeOrderId: "co-fixture",
+        },
+        changeOrderId: null,
+        accountingStatus: "not-requested",
+      });
+
+      await db.insert(s.projects).values({
+        id: eligibilityProjectId,
+        tenantId,
+        name: "Eligibility project",
+        customerId,
+        status: "active",
+      });
+      await db.insert(s.milestones).values({
+        id: eligibilityMilestoneId,
+        tenantId,
+        projectId: eligibilityProjectId,
+        name: "Excavation complete",
+        status: "complete",
+        completedAt: EXECUTED_AT,
+      });
+      await db.insert(c.jobs).values({
+        id: eligibilityJobId,
+        tenantId,
+        contractId: eligibilityContractId,
+        proposalId: eligibilityProposalId,
+        versionId: eligibilityVersionId,
+        contentHash: "c".repeat(64),
+        customerId,
+        projectId: eligibilityProjectId,
+        status: "in-progress",
+        contractTotalMinor: 1_000_000,
+        currency: "USD",
+        idempotencyKey: "job-eligibility",
+        createdBy: managerId,
+      });
     });
 
     afterAll(async () => {
@@ -200,6 +290,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
         for (const table of [
           c.accountingReceipts,
           c.billingMilestones,
+          c.jobs,
+          s.milestones,
+          s.projects,
           c.contracts,
           p.proposalVersions,
           p.proposals,
@@ -332,6 +425,36 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(stored).toHaveLength(2);
     });
 
+    it("creates the base schedule even though a change-order milestone exists", async () => {
+      const first = await createBillingSchedule(
+        db,
+        manager,
+        changeOrderContractId,
+        { idempotencyKey: "schedule-change-order", terms },
+      );
+      expect(first.milestones.map((m) => m.sequence)).toEqual([1, 2, 3]);
+      const replay = await createBillingSchedule(
+        db,
+        manager,
+        changeOrderContractId,
+        { idempotencyKey: "schedule-change-order", terms },
+      );
+      expect(replay.milestones.map((m) => m.id)).toEqual(
+        first.milestones.map((m) => m.id),
+      );
+      expect(replay.milestones.some((m) => m.kind === "change-order")).toBe(
+        false,
+      );
+      const view = await getContractBilling(
+        db,
+        manager,
+        changeOrderContractId,
+      );
+      expect(
+        view.milestones.some((m) => m.sequence === 1001),
+      ).toBe(true);
+    });
+
     it("queues an invoice request while no accounting provider is connected", async () => {
       const schedule = await createBillingSchedule(
         db,
@@ -379,6 +502,215 @@ describe.skipIf(!process.env.DATABASE_URL)(
         status: "requested",
       });
       expect(view.accountingConnected).toBe(true);
+    });
+
+    it("sends a queued invoice once an accounting provider is connected", async () => {
+      const view = await getContractBilling(db, manager, queuedContractId);
+      const deposit = requireMilestone(view.milestones, "deposit");
+      expect(deposit.accounting).toEqual({ status: "requested" });
+
+      const result = await billingMilestoneAction(db, manager, deposit.id, {
+        action: "request-invoice",
+        idempotencyKey: "invoice-queued-retry",
+      });
+      expect(result.queued).toBe(false);
+      const accounting = result.accounting as {
+        status: string;
+        receipt: { totalMinor: number; status: string };
+      };
+      expect(accounting.status).toBe("verified");
+      expect(accounting.receipt.totalMinor).toBe(500_000);
+
+      const after = await getContractBilling(db, manager, queuedContractId);
+      expect(requireMilestone(after.milestones, "deposit").accounting).toMatchObject(
+        { status: "verified" },
+      );
+    });
+
+    it("retries an invoice after a transient provider failure", async () => {
+      const schedule = await createBillingSchedule(db, manager, retryContractId, {
+        idempotencyKey: "schedule-retry",
+        terms: [
+          {
+            id: "deposit",
+            kind: "deposit",
+            label: "Deposit",
+            basis: { type: "percent", bps: 5000 },
+            trigger: { type: "contract-executed" },
+          },
+          {
+            id: "final",
+            kind: "final",
+            label: "Final payment",
+            basis: { type: "percent", bps: 5000 },
+            trigger: { type: "contract-executed" },
+          },
+        ],
+      });
+      const deposit = requireMilestone(schedule.milestones, "deposit");
+      const final = requireMilestone(schedule.milestones, "final");
+
+      const port = getAccountingPort() as FakeAccountingAdapter;
+      port.failNext("transient");
+      expect(
+        await rejectionStatus(
+          billingMilestoneAction(db, manager, deposit.id, {
+            action: "request-invoice",
+            idempotencyKey: "invoice-retry",
+          }),
+        ),
+      ).toBe(503);
+
+      const stuck = await getContractBilling(db, manager, retryContractId);
+      expect(requireMilestone(stuck.milestones, "deposit").accounting).toEqual({
+        status: "unknown",
+      });
+
+      const retried = await billingMilestoneAction(db, manager, deposit.id, {
+        action: "request-invoice",
+        idempotencyKey: "invoice-retry",
+      });
+      expect(retried.queued).toBe(false);
+      expect((retried.accounting as { status: string }).status).toBe("verified");
+
+      // A milestone with no issued invoice cannot be refreshed.
+      expect(
+        await rejectionStatus(
+          billingMilestoneAction(db, manager, final.id, {
+            action: "refresh-status",
+          }),
+        ),
+      ).toBe(409);
+    });
+
+    it("uses the contract job and project milestones for eligibility facts", async () => {
+      const schedule = await createBillingSchedule(
+        db,
+        manager,
+        eligibilityContractId,
+        {
+          idempotencyKey: "schedule-eligibility",
+          terms: [
+            {
+              id: "deposit",
+              kind: "deposit",
+              label: "Deposit",
+              basis: { type: "percent", bps: 3000 },
+              trigger: { type: "contract-executed" },
+            },
+            {
+              id: "progress",
+              kind: "progress",
+              label: "Excavation complete",
+              basis: { type: "percent", bps: 4000 },
+              trigger: {
+                type: "milestone-complete",
+                projectMilestoneId: eligibilityMilestoneId,
+              },
+            },
+            {
+              id: "final",
+              kind: "final",
+              label: "Final payment",
+              basis: { type: "percent", bps: 3000 },
+              trigger: { type: "substantial-completion" },
+            },
+          ],
+        },
+      );
+      const progress = requireMilestone(schedule.milestones, "progress");
+      const final = requireMilestone(schedule.milestones, "final");
+
+      const before = await getContractBilling(
+        db,
+        manager,
+        eligibilityContractId,
+      );
+      expect(
+        before.milestones.find((m) => m.id === progress.id)?.eligibility,
+      ).toBe("eligible");
+      expect(
+        before.milestones.find((m) => m.id === final.id)?.eligibility,
+      ).toBe("not-eligible");
+
+      await db
+        .update(c.jobs)
+        .set({ status: "substantially-complete" })
+        .where(
+          sql`${c.jobs.id} = ${eligibilityJobId} and ${c.jobs.tenantId} = ${tenantId}`,
+        );
+
+      const after = await getContractBilling(
+        db,
+        manager,
+        eligibilityContractId,
+      );
+      expect(
+        after.milestones.find((m) => m.id === final.id)?.eligibility,
+      ).toBe("eligible");
+    });
+
+    it("persists credit-memo document type and applies it on read", async () => {
+      await db.insert(c.billingMilestones).values({
+        id: creditMilestoneId,
+        tenantId,
+        contractId: changeOrderContractId,
+        sequence: 1002,
+        kind: "change-order",
+        label: "Removed spa credit",
+        amountMinor: -50_000,
+        currency: "USD",
+        trigger: {
+          type: "change-order-accepted",
+          changeOrderId: "co-credit",
+        },
+        changeOrderId: null,
+        accountingStatus: "not-requested",
+      });
+      await db.insert(c.accountingReceipts).values({
+        id: crypto.randomUUID(),
+        tenantId,
+        milestoneId: creditMilestoneId,
+        source: "fake",
+        externalInvoiceId: "credit-memo-1",
+        status: "open",
+        totalMinor: 50_000,
+        paidMinor: 0,
+        currency: "USD",
+        documentType: "credit-memo",
+        verifiedAt: EXECUTED_AT,
+        recordedBy: managerId,
+      });
+
+      const view = await getContractBilling(db, manager, changeOrderContractId);
+      const credit = view.milestones.find(
+        (m) => m.id === creditMilestoneId,
+      );
+      expect(credit?.accounting).toMatchObject({
+        status: "verified",
+        discrepancy: null,
+        receipt: { documentType: "credit-memo" },
+      });
+    });
+
+    it("returns 422 for schema-invalid billing input", async () => {
+      expect(
+        await rejectionStatus(
+          createBillingSchedule(db, manager, contractId, {
+            idempotencyKey: "",
+            terms: [],
+          }),
+        ),
+      ).toBe(422);
+      const view = await getContractBilling(db, manager, contractId);
+      const deposit = requireMilestone(view.milestones, "deposit");
+      expect(
+        await rejectionStatus(
+          billingMilestoneAction(db, manager, deposit.id, {
+            action: "not-an-action",
+          }),
+        ),
+      ).toBe(422);
     });
 
     it("refuses billing mutations for a member", async () => {
