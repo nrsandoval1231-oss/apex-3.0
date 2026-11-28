@@ -99,16 +99,15 @@ function body(request: Request) {
   });
 }
 
-/** The signer address comes from the edge/proxy headers, never from the client body. */
-function signerIp(request: Request): string | null {
+/**
+ * The IP the acceptance was recorded from: the staff device that captured the
+ * customer's signature, not the customer's own address. Only the edge's
+ * cf-connecting-ip is trusted; client-set headers such as x-forwarded-for are
+ * forgeable and are deliberately ignored. No header means no recorded address.
+ */
+export function acceptanceRecordedFromIp(request: Request): string | null {
   const edge = request.headers.get("cf-connecting-ip");
-  if (edge && edge.trim()) return edge.trim();
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return null;
+  return edge && edge.trim() ? edge.trim() : null;
 }
 
 type ContractRow = typeof c.contracts.$inferSelect;
@@ -256,7 +255,17 @@ export async function createContract(
           eq(c.contracts.versionId, input.versionId),
         ),
       );
-    if (already) return contractView(already);
+    if (already) {
+      // One contract per proposal version. A retry under the same terms returns
+      // it, but a different terms revision is a different agreement: refuse it
+      // instead of silently handing back the contract written under other terms.
+      if (already.termsRevision !== input.termsRevision)
+        throw new OperationError(
+          409,
+          "This proposal version is already contracted under different terms",
+        );
+      return contractView(already);
+    }
     const [proposal] = await tx
       .select()
       .from(p.proposals)
@@ -465,13 +474,17 @@ function splitAction(raw: unknown): {
   return { action, rest };
 }
 
-/** Records customer acceptance or voids the contract; both are lock-versioned. */
+/**
+ * Records customer acceptance or voids the contract; both are lock-versioned.
+ * `recordedFromIp` is the IP the acceptance was recorded from (the staff device
+ * that captured the signature), never the customer's own address.
+ */
 export async function contractAction(
   db: Database,
   context: Context,
   id: string,
   raw: unknown,
-  ipAddress: string | null,
+  recordedFromIp: string | null,
 ) {
   manager(context);
   if (!UUID.test(id)) throw new OperationError(404, "Contract not found");
@@ -554,7 +567,7 @@ export async function contractAction(
     if (request.action === "execute") {
       const evidence: SignerEvidence = toSignerEvidence(
         request.input,
-        ipAddress,
+        recordedFromIp,
       );
       const executed = executeContract(current, evidence, now);
       const [updated] = await tx
@@ -691,7 +704,7 @@ export function handleContracts(
           context,
           params.id,
           await body(request),
-          signerIp(request),
+          acceptanceRecordedFromIp(request),
         );
       } else if (!params.id) {
         data = await createContract(db, context, await body(request));

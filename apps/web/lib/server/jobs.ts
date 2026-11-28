@@ -533,6 +533,9 @@ export async function transitionJob(
       .where(and(eq(c.jobs.tenantId, context.tenantId), eq(c.jobs.id, id)))
       .for("update");
     if (!row) throw new OperationError(404, "Job not found");
+    // A job already in the requested state is an idempotent replay: return the
+    // current job unchanged (no write, no lock-version bump). Only a move to a
+    // genuinely different state is checked against the domain transition table.
     if (row.status !== input.to) {
       assertJobTransition(row.status as JobStatus, input.to);
       const updated = await tx
