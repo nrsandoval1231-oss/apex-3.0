@@ -2,7 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import * as s from "../../../../packages/database/src/schema";
 import { closeDatabase, getDatabase, type Database } from "./db";
-import { getOpportunity, mutateLead, submitInquiry, createOrReuseProperty } from "./crm";
+import {
+  getOpportunity,
+  mutateLead,
+  submitInquiry,
+  createOrReuseProperty,
+} from "./crm";
 import type { Context } from "./operations";
 
 describe.skipIf(!process.env.DATABASE_URL)(

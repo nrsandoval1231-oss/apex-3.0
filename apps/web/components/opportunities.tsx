@@ -1189,9 +1189,7 @@ function PropertySection({
                 />
               </label>
               {inquiryAddress && (
-                <p id="property-street-hint">
-                  From inquiry: {inquiryAddress}
-                </p>
+                <p id="property-street-hint">From inquiry: {inquiryAddress}</p>
               )}
               <label>
                 City
