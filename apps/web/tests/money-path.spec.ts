@@ -153,9 +153,7 @@ test("money path: accepted proposal becomes an executed contract, a billing sche
         )
         .first(),
     ).toBeVisible();
-    await customerPage
-      .getByLabel(/I have reviewed proposal version 2/)
-      .check();
+    await customerPage.getByLabel(/I have reviewed proposal version 2/).check();
     await customerPage
       .getByRole("button", { name: "Acknowledge this proposal", exact: true })
       .click();
@@ -174,7 +172,9 @@ test("money path: accepted proposal becomes an executed contract, a billing sche
   });
   await expect(createContract).toBeVisible();
   await createContract.click();
-  await expect(page.getByText("Pending signature", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Pending signature", { exact: true }),
+  ).toBeVisible();
   const contractResponse = await page.request.get(
     `/api/contracts?proposalId=${proposalId}`,
   );
@@ -184,16 +184,16 @@ test("money path: accepted proposal becomes an executed contract, a billing sche
   const contract = contractBody.contract ?? contractBody;
   expect(contract.state).toBe("pending-signature");
   expect(contract.versionId).toBe(revised.versionId);
-  await expect(
-    page.getByText("$1,430.00", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("$1,430.00", { exact: true })).toBeVisible();
   // The panel pins and displays the short form of the contract content hash.
   await expect(
     page.locator(`code[title="${contract.contentHash}"]`),
   ).toHaveText(contract.contentHash.slice(0, 12));
 
   // Step 3: record customer click-acceptance, freezing the executed contract.
-  await page.getByLabel("Signer name", { exact: true }).fill("Fictional Homeowner");
+  await page
+    .getByLabel("Signer name", { exact: true })
+    .fill("Fictional Homeowner");
   await page
     .getByLabel("Acceptance method", { exact: true })
     .selectOption("click-accept");
@@ -220,15 +220,15 @@ test("money path: accepted proposal becomes an executed contract, a billing sche
   ).toBeVisible();
   const termRows = page.locator(".billing-schedule-row");
   await expect(termRows).toHaveCount(3);
-  await expect(termRows.nth(0).getByLabel("Percent", { exact: true })).toHaveValue(
-    "30",
-  );
-  await expect(termRows.nth(1).getByLabel("Percent", { exact: true })).toHaveValue(
-    "40",
-  );
-  await expect(termRows.nth(2).getByLabel("Percent", { exact: true })).toHaveValue(
-    "30",
-  );
+  await expect(
+    termRows.nth(0).getByLabel("Percent", { exact: true }),
+  ).toHaveValue("30");
+  await expect(
+    termRows.nth(1).getByLabel("Percent", { exact: true }),
+  ).toHaveValue("40");
+  await expect(
+    termRows.nth(2).getByLabel("Percent", { exact: true }),
+  ).toHaveValue("30");
   const preview = page.getByLabel("Schedule preview");
   await expect(preview.getByText("$429.00", { exact: true })).toHaveCount(2);
   await expect(preview.getByText("$572.00", { exact: true })).toHaveCount(1);
@@ -236,17 +236,20 @@ test("money path: accepted proposal becomes an executed contract, a billing sche
     .getByRole("button", { name: "Create billing schedule", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Billing schedule created", exact: true }),
+    page.getByRole("heading", {
+      name: "Billing schedule created",
+      exact: true,
+    }),
   ).toBeVisible();
   const createdSchedule = page.locator(
     'section[aria-labelledby="billing-schedule-heading"]',
   );
-  await expect(createdSchedule.getByText("$429.00", { exact: true })).toHaveCount(
-    2,
-  );
-  await expect(createdSchedule.getByText("$572.00", { exact: true })).toHaveCount(
-    1,
-  );
+  await expect(
+    createdSchedule.getByText("$429.00", { exact: true }),
+  ).toHaveCount(2);
+  await expect(
+    createdSchedule.getByText("$572.00", { exact: true }),
+  ).toHaveCount(1);
 
   // Step 5: the executed contract minted exactly one job and one project.
   const jobsResponse = await page.request.get(
