@@ -436,14 +436,8 @@ export const jobs = pgTable(
       "job_status",
       sql`${t.status} in ('pending-schedule','scheduled','in-progress','on-hold','substantially-complete','closed','cancelled')`,
     ),
-    check(
-      "job_contract_total_positive",
-      sql`${t.contractTotalMinor} > 0`,
-    ),
-    check(
-      "job_currency",
-      sql`${t.currency} in ('USD','CAD','EUR','GBP')`,
-    ),
+    check("job_contract_total_positive", sql`${t.contractTotalMinor} > 0`),
+    check("job_currency", sql`${t.currency} in ('USD','CAD','EUR','GBP')`),
     check(
       "job_idempotency_key",
       sql`length(trim(${t.idempotencyKey})) between 1 and 160`,
