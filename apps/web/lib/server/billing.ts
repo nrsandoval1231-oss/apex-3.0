@@ -2,7 +2,7 @@
 // moves invoice evidence in and out of the external accounting authority.
 // Apex never marks a milestone paid itself; payment state only ever arrives in
 // immutable accounting receipts fetched from the provider.
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import * as c from "../../../../packages/database/src/schema-contracts";
 import * as p from "../../../../packages/database/src/schema-proposals";
@@ -142,7 +142,7 @@ function parse<T>(
 ): T {
   const parsed = schema.safeParse(value);
   if (!parsed.success)
-    throw new OperationError(400, "Provide valid billing details");
+    throw new OperationError(422, "Provide valid billing details");
   return parsed.data;
 }
 
@@ -180,6 +180,15 @@ function receiptFromRow(row: ReceiptRow): AccountingInvoiceReceipt {
     throw new BillingRequestError(
       `Receipt ${row.id} has an unknown status "${status}".`,
     );
+  const documentType = row.documentType;
+  if (
+    documentType !== null &&
+    documentType !== "invoice" &&
+    documentType !== "credit-memo"
+  )
+    throw new BillingRequestError(
+      `Receipt ${row.id} has an unknown document type "${documentType}".`,
+    );
   return {
     source,
     externalInvoiceId: row.externalInvoiceId,
@@ -188,6 +197,7 @@ function receiptFromRow(row: ReceiptRow): AccountingInvoiceReceipt {
     paidMinor: row.paidMinor,
     currency: currencyOf(row.currency),
     verifiedAt: row.verifiedAt.toISOString(),
+    ...(documentType === null ? {} : { documentType }),
   };
 }
 
@@ -251,10 +261,36 @@ async function billingFacts(
         eq(c.changeOrders.state, "customer-accepted"),
       ),
     );
+  // Eligibility reads completion from the job's project, never from billing
+  // rows: an issued invoice cannot make a milestone eligible for itself.
+  const [job] = await tx
+    .select({ status: c.jobs.status, projectId: c.jobs.projectId })
+    .from(c.jobs)
+    .where(
+      and(
+        eq(c.jobs.tenantId, tenantId),
+        eq(c.jobs.contractId, contract.id),
+      ),
+    );
+  const completed =
+    job === undefined
+      ? []
+      : await tx
+          .select({ id: s.milestones.id })
+          .from(s.milestones)
+          .where(
+            and(
+              eq(s.milestones.tenantId, tenantId),
+              eq(s.milestones.projectId, job.projectId),
+              eq(s.milestones.status, "complete"),
+            ),
+          );
   return {
     contractExecuted: contract.state === "executed",
-    completedProjectMilestoneIds: [],
-    substantialCompletion: false,
+    completedProjectMilestoneIds: completed.map((row) => row.id),
+    substantialCompletion:
+      job !== undefined &&
+      (job.status === "substantially-complete" || job.status === "closed"),
     acceptedChangeOrderIds: accepted.map((row) => row.id),
   };
 }
@@ -321,6 +357,9 @@ export async function createBillingSchedule(
         and(
           eq(c.billingMilestones.tenantId, context.tenantId),
           eq(c.billingMilestones.contractId, contractId),
+          // Change-order milestones are issued separately and live at
+          // sequence 1000+, so they never count as the base schedule.
+          ne(c.billingMilestones.kind, "change-order"),
         ),
       )
       .orderBy(asc(c.billingMilestones.sequence));
@@ -576,6 +615,7 @@ async function storeReceipt(
     totalMinor: receipt.totalMinor,
     paidMinor: receipt.paidMinor,
     currency: receipt.currency,
+    documentType: receipt.documentType ?? null,
     verifiedAt: new Date(receipt.verifiedAt),
     recordedBy: context.userId,
   });
@@ -643,24 +683,18 @@ export async function billingMilestoneAction(
           },
         };
       }
-      if (row.accountingStatus === "requested")
-        return {
-          kind: "ok",
-          value: {
-            milestoneId,
-            queued: true,
-            reason: "QuickBooks is not connected",
-            accounting: { status: "requested" },
-          },
-        };
-      if (row.accountingStatus === "unknown")
-        throw new OperationError(
-          409,
-          "An invoice request for this milestone is already in progress.",
-        );
-
       const port = getAccountingPort();
       if (port === null) {
+        if (row.accountingStatus === "requested")
+          return {
+            kind: "ok",
+            value: {
+              milestoneId,
+              queued: true,
+              reason: "QuickBooks is not connected",
+              accounting: { status: "requested" },
+            },
+          };
         const queued = await tx
           .update(c.billingMilestones)
           .set({ accountingStatus: "requested" })
@@ -668,7 +702,10 @@ export async function billingMilestoneAction(
             and(
               eq(c.billingMilestones.tenantId, context.tenantId),
               eq(c.billingMilestones.id, milestoneId),
-              eq(c.billingMilestones.accountingStatus, "not-requested"),
+              inArray(c.billingMilestones.accountingStatus, [
+                "not-requested",
+                "unknown",
+              ]),
             ),
           )
           .returning({ id: c.billingMilestones.id });
@@ -713,7 +750,11 @@ export async function billingMilestoneAction(
               and(
                 eq(c.billingMilestones.tenantId, context.tenantId),
                 eq(c.billingMilestones.id, milestoneId),
-                eq(c.billingMilestones.accountingStatus, "not-requested"),
+                inArray(c.billingMilestones.accountingStatus, [
+                  "not-requested",
+                  "requested",
+                  "unknown",
+                ]),
               ),
             );
           return { kind: "transient" };
@@ -729,7 +770,11 @@ export async function billingMilestoneAction(
           and(
             eq(c.billingMilestones.tenantId, context.tenantId),
             eq(c.billingMilestones.id, milestoneId),
-            eq(c.billingMilestones.accountingStatus, "not-requested"),
+            inArray(c.billingMilestones.accountingStatus, [
+              "not-requested",
+              "requested",
+              "unknown",
+            ]),
           ),
         )
         .returning({ id: c.billingMilestones.id });
@@ -752,9 +797,7 @@ export async function billingMilestoneAction(
     // appends a new snapshot instead of ever rewriting an older one.
     const receipt = await latestReceipt(dbtx, context.tenantId, milestoneId);
     if (!receipt)
-      throw new BillingRequestError(
-        "No external invoice has been recorded for this milestone.",
-      );
+      throw new OperationError(409, "No invoice has been issued yet");
     const port = getAccountingPort();
     if (port === null)
       throw new OperationError(503, "QuickBooks is not connected");

@@ -1,0 +1,2 @@
+ALTER TABLE "accounting_receipts" ADD COLUMN "document_type" text;--> statement-breakpoint
+ALTER TABLE "accounting_receipts" ADD CONSTRAINT "accounting_receipt_document_type" CHECK ("accounting_receipts"."document_type" is null or "accounting_receipts"."document_type" in ('invoice','credit-memo'));

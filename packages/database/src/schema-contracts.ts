@@ -326,6 +326,7 @@ export const accountingReceipts = pgTable(
     totalMinor: integer("total_minor").notNull(),
     paidMinor: integer("paid_minor").notNull(),
     currency: text("currency").notNull(),
+    documentType: text("document_type"),
     verifiedAt: timestamp("verified_at", { withTimezone: true }).notNull(),
     recordedBy: text("recorded_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -364,6 +365,10 @@ export const accountingReceipts = pgTable(
     check(
       "accounting_receipt_currency",
       sql`${t.currency} in ('USD','CAD','EUR','GBP')`,
+    ),
+    check(
+      "accounting_receipt_document_type",
+      sql`${t.documentType} is null or ${t.documentType} in ('invoice','credit-memo')`,
     ),
   ],
 );
