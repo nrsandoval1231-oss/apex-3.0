@@ -11,6 +11,8 @@ import {
   type ContractView,
   type RecordAcceptanceInput,
 } from "./contract-panel";
+import type { Currency } from "../../../packages/domain/src/proposal.js";
+import { BillingScheduleForm } from "./billing-schedule-form";
 
 /** The only error this module throws for a rejected row or an invalid version. */
 export class ProposalContractError extends RangeError {
@@ -336,15 +338,24 @@ export function ProposalContract({
   }
 
   return (
-    <ContractPanel
-      contract={contract}
-      canCreate={canManage}
-      canVoid={canManage}
-      busy={busy || loading}
-      error={error}
-      onCreate={() => void create()}
-      onRecordAcceptance={(input) => void recordAcceptance(input)}
-      onVoid={(reason) => void voidContract(reason)}
-    />
+    <>
+      <ContractPanel
+        contract={contract}
+        canCreate={canManage}
+        canVoid={canManage}
+        busy={busy || loading}
+        error={error}
+        onCreate={() => void create()}
+        onRecordAcceptance={(input) => void recordAcceptance(input)}
+        onVoid={(reason) => void voidContract(reason)}
+      />
+      {contract?.state === "executed" && canManage && (
+        <BillingScheduleForm
+          contractId={contract.id}
+          totalMinor={contract.totalMinor}
+          currency={contract.currency as Currency}
+        />
+      )}
+    </>
   );
 }
