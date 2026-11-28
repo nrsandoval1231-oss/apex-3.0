@@ -1,6 +1,7 @@
-// Server-side error reporting seam. It installs no SDK and holds no credentials: Sentry (or
-// another reporter) can later be registered once through `registerErrorReporter`, and every
-// catch-all 5xx path in the request handlers already calls `reportServerError`.
+// Server-side error reporting seam. It installs no SDK and holds no credentials: the Sentry
+// reporter (lib/server/sentry.ts) is registered once through `registerErrorReporter` from
+// instrumentation.ts, and every catch-all 5xx path in the request handlers calls
+// `reportServerError`.
 //
 // The log line and the sanitized report carry only a static route label, the error class
 // name and a short machine code. They never include the error message, stack, request URL,
@@ -29,15 +30,29 @@ export type ErrorReporter = (details: {
   error: unknown;
 }) => void | Promise<void>;
 
-let reporter: ErrorReporter | undefined;
+// The reporter lives on a process-wide slot, not in module state: Next.js can compile this
+// module more than once (instrumentation.ts and the route handlers sit in different webpack
+// layers), and every copy must see the reporter that instrumentation registered.
+const REPORTER = Symbol.for("apex.observability.errorReporter");
+type ReporterSlot = { [REPORTER]?: ErrorReporter };
 
-/** Registers (or, with undefined, clears) the single reporter. Nothing registers one yet. */
+/** Registers (or, with undefined, clears) the single reporter. */
 export function registerErrorReporter(next: ErrorReporter | undefined) {
-  reporter = next;
+  (globalThis as ReporterSlot)[REPORTER] = next;
 }
 
 const LABEL = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/;
 const CODE = /^[A-Za-z0-9_.:-]{1,64}$/;
+
+/** A static label (route, class name): letters, digits and `_.:-`, starting with a letter. */
+export function isSafeLabel(value: unknown): value is string {
+  return typeof value === "string" && LABEL.test(value);
+}
+
+/** A short machine code such as a PostgreSQL SQLSTATE. */
+export function isSafeCode(value: unknown): value is string {
+  return typeof value === "string" && CODE.test(value);
+}
 
 function codeOf(value: unknown): string | null {
   const code = (value as { code?: unknown } | null | undefined)?.code;
@@ -66,7 +81,9 @@ export function sanitizeError(
     ...base,
     name,
     code,
-    ...(typeof causeName === "string" && LABEL.test(causeName) ? { causeName } : {}),
+    ...(typeof causeName === "string" && LABEL.test(causeName)
+      ? { causeName }
+      : {}),
   };
 }
 
@@ -76,6 +93,7 @@ export function reportServerError(
 ): void {
   const report = sanitizeError(error, context);
   console.error(`server_error ${JSON.stringify(report)}`);
+  const reporter = (globalThis as ReporterSlot)[REPORTER];
   if (!reporter) return;
   try {
     // A failing reporter must never change the response the caller already decided on.

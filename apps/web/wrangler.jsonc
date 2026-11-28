@@ -1,7 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "apex-3-0",
-  "main": ".open-next/worker.js",
+  // The OpenNext Worker (.open-next/worker.js) wrapped with Sentry; see worker.ts.
+  "main": "worker.ts",
   "compatibility_date": "2026-11-07",
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },

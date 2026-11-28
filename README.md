@@ -18,7 +18,7 @@ Guard rails:
 
 ## Status
 
-Locally verified with PostgreSQL, Better Auth sessions and an OpenNext Worker build. **Not yet deployed:** live Cloudflare Hyperdrive and R2, secure production cookies and Sentry must be proven before production use, and `apps/web/wrangler.jsonc` still holds placeholder Hyperdrive and R2 IDs.
+Locally verified with PostgreSQL, Better Auth sessions and an OpenNext Worker build. **Not yet deployed:** live Cloudflare Hyperdrive and R2, secure production cookies and Sentry error delivery must be proven before production use, and `apps/web/wrangler.jsonc` still holds placeholder Hyperdrive and R2 IDs.
 
 ### What works
 
@@ -39,7 +39,7 @@ Locally verified with PostgreSQL, Better Auth sessions and an OpenNext Worker bu
 
 - External publishing and performance metrics, media uploads and remote delivery, live n8n workflows (the seven exports in `automation/n8n/` are inactive contract templates).
 - The live QuickBooks adapter (an accounting port and a fake adapter exist; `APEX_ACCOUNTING_MODE=fake` enables the fake for development), e-signature provider integration, procurement, closeout and warranty. A customer's proposal acknowledgment is a review receipt; only an executed contract establishes the job.
-- Account administration UI (provisioning is a CLI operation; public signup is disabled), 2FA enrollment screen, multi-user realtime updates, Sentry, and a scheduler for maintenance jobs.
+- Account administration UI (provisioning is a CLI operation; public signup is disabled), 2FA enrollment screen, multi-user realtime updates, browser-side Sentry capture, source maps and tracing, and a scheduler for maintenance jobs.
 
 ### Access rules
 
@@ -106,6 +106,7 @@ Sign in at `/today` with `manager@apex.local` / `Apex-local-2026!` (also `admin@
 | `TURNSTILE_SECRET_KEY` / `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Public intake | The site key is compiled in at build time; without it the form shows a phone fallback. Intake fails closed without the secret, and test secrets are refused outside loopback. |
 | `APEX_ARTIFACT_STORAGE_DIR` | Proposal artifacts outside the Worker | Directory standing in for R2. Without it, `next dev` uses the simulated `ARTIFACTS` bucket and `next start` fails closed (503). The Worker uses only its `ARTIFACTS` binding. |
 | `APEX_AUTOMATION_HMAC_SECRET` / `APEX_AUTOMATION_TENANT_ID` | Automation endpoint | See [scripts/README.md](scripts/README.md). |
+| `SENTRY_DSN` / `SENTRY_ENVIRONMENT` / `SENTRY_RELEASE` | Optional, Worker only | Server-side Sentry error reporting. `SENTRY_DSN` is a Worker secret; without it Sentry is disabled. `SENTRY_ENVIRONMENT` defaults to `unset`. |
 | `APEX_REQUIRE_2FA_FOR_STAFF` | Optional | `on` refuses admin/manager sessions without a verified TOTP. Keep off until every staff member has enrolled under supervision. |
 | `APEX_ALLOW_DEV_FIXTURES` | Seed only | Set on the seed command line only; never in a deployment. |
 | `APEX_SKIP_DB_TESTS` | Tests only | `1` explicitly skips integration tests (see below). |
@@ -117,6 +118,7 @@ Sign in at `/today` with `manager@apex.local` / `Apex-local-2026!` (also `admin@
 - Inquiry intake is limited per caller per hour, with a workspace-wide backstop and a hard ceiling.
 - Inquiry and lead-activity evidence is append-only. The only permitted change is an operator-run personal-data redaction (see Operator scripts).
 - API errors never expose internal error text: validation failures return 422 with a safe message, conflicts 409, and unexpected failures a generic 503.
+- Server errors go to Sentry (`@sentry/cloudflare`, wrapped around the Worker in `apps/web/worker.ts`) only when the `SENTRY_DSN` secret is set, and only to the DSN's own host. An event carries the `route`, `status`, `code` and `causeName` tags, the exception type with a redacted summary (never the message), stack frame locations (file, function, line), environment and release, the runtime, OS and cloud-provider contexts, and the SDK name and version. The error message, URL, headers, body, cookies, user, breadcrumbs, local variables and source lines are never sent. Performance tracing, logs and metrics are disabled, and transactions are never sent.
 
 ## Testing and CI
 
@@ -168,7 +170,7 @@ No deployment, provider connection, customer messaging, publication or spend hap
 1. **Verify the release.** In a clean checkout of the reviewed SHA, install with `--frozen-lockfile` and run `bash scripts/ci.sh` and the migration check against disposable PostgreSQL. Then run `node scripts/prepare-staging.mjs --reviewed-commit <40-character-sha>`. It rebuilds the Worker, re-checks HEAD and cleanliness, and writes an external source archive, `release.json` and `worker-files.json` (checksums of every generated file). It is a source handoff and integrity manifest, not a deployable archive, and it never deploys.
 2. **Database.** Provision a dedicated staging PostgreSQL with TLS, backups and restricted runtime credentials. Take a verified snapshot, then run `db:migrate` as a migration role (with `CREATEROLE`, or with the three operator roles pre-created). Never seed fixtures into staging. Provision the tenant, account and membership with the CLI in `packages/database/README.md`.
 3. **Hyperdrive.** From `apps/web`, in an authorized private terminal: `corepack pnpm exec wrangler hyperdrive create apex-3-0-staging-db --connection-string "$STAGING_DATABASE_URL" --caching-disabled --sslmode verify-full`. The credential is passed as a process argument, so prefer the Cloudflare dashboard if that is unacceptable. Keep SQL response caching disabled so authorization and workflow reads stay current, and verify certificate checking and least-privilege access.
-4. **Worker config.** Copy `wrangler.jsonc` to the ignored `wrangler.staging.jsonc`. Set `name` to `apex-3-0-staging`, replace the placeholder Hyperdrive ID and the `ARTIFACTS` R2 bucket name (a private bucket), and add `vars` for `BETTER_AUTH_URL` (exact HTTPS origin) and `APEX_INQUIRY_TENANT_ID`. Never set `DATABASE_URL` on the Worker. Enter `BETTER_AUTH_SECRET`, `PROPOSAL_SHARE_SECRET` and `TURNSTILE_SECRET_KEY` with `corepack pnpm exec wrangler secret put <NAME> --config wrangler.staging.jsonc`. Build with a real `NEXT_PUBLIC_TURNSTILE_SITE_KEY` for the staging hostname. Keep automation secrets unset until a dedicated staging automation principal is authorized. Never reuse development credentials.
+4. **Worker config.** Copy `wrangler.jsonc` to the ignored `wrangler.staging.jsonc`. Set `name` to `apex-3-0-staging`, replace the placeholder Hyperdrive ID and the `ARTIFACTS` R2 bucket name (a private bucket), and add `vars` for `BETTER_AUTH_URL` (exact HTTPS origin) and `APEX_INQUIRY_TENANT_ID`. Never set `DATABASE_URL` on the Worker. Enter `BETTER_AUTH_SECRET`, `PROPOSAL_SHARE_SECRET`, `TURNSTILE_SECRET_KEY` and `SENTRY_DSN` with `corepack pnpm exec wrangler secret put <NAME> --config wrangler.staging.jsonc`, and add `SENTRY_ENVIRONMENT=staging` to `vars`. Sentry stays disabled without `SENTRY_DSN`. An existing `wrangler.staging.jsonc` must also set `main` to `worker.ts`, or Sentry is bypassed. Build with a real `NEXT_PUBLIC_TURNSTILE_SITE_KEY` for the staging hostname. Keep automation secrets unset until a dedicated staging automation principal is authorized. Never reuse development credentials.
 5. **Deploy**, only after separate authorization: `corepack pnpm --filter @apex/web build:worker`, then from `apps/web` `corepack pnpm exec wrangler deploy --config wrangler.staging.jsonc`. Record the deployed version ID and the reviewed SHA.
 6. **Smoke test over HTTPS:** public routes and unknown-route 404; unauthenticated API 401; manager login with a `Secure`+`HttpOnly` cookie; inquiry submission, retry and receipt; opportunity and Today persistence after refresh; member denial for CRM, marketing and design; cross-tenant read and write denial; proposal generate, review, share, revoke and re-share; marketing and design workflows. Confirm persistence goes through Hyperdrive, and that Worker logs hold no secrets or customer payloads. Do not submit real customer messages or publish content.
 
