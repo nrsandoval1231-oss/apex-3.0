@@ -389,6 +389,42 @@ describe("transitionChangeOrder", () => {
     ).toThrow(ChangeOrderError);
   });
 
+  it("compares trimmed identities so padding cannot bypass separation of duties", () => {
+    expect(() =>
+      transitionChangeOrder(
+        makeChangeOrder({ state: "internal-review", createdBy: "alice" }),
+        "approved",
+        {
+          actorId: "alice ",
+          actorRole: "owner",
+          now: "2026-11-28T12:00:00Z",
+        },
+      ),
+    ).toThrow(ChangeOrderError);
+    expect(() =>
+      transitionChangeOrder(
+        makeChangeOrder({ state: "internal-review", createdBy: "alice " }),
+        "approved",
+        {
+          actorId: " alice",
+          actorRole: "admin",
+          now: "2026-11-28T12:00:00Z",
+        },
+      ),
+    ).toThrow(ChangeOrderError);
+  });
+
+  it("rejects empty or whitespace actor identities", () => {
+    for (const actorId of ["", "   "])
+      expect(() =>
+        transitionChangeOrder(makeChangeOrder(), "internal-review", {
+          actorId,
+          actorRole: "owner",
+          now: "2026-11-28T12:00:00Z",
+        }),
+      ).toThrow(ChangeOrderError);
+  });
+
   it("refuses approval by a non-manager", () => {
     for (const actorRole of ["estimator", "office", "sales", "field"] as const)
       expect(() =>
@@ -524,6 +560,46 @@ describe("transitionChangeOrder", () => {
           contentHash: COMPUTED_HASH,
         },
       }),
+    ).toThrow(ChangeOrderError);
+  });
+
+  it("rejects acceptance recorded after the transition time", () => {
+    expect(() =>
+      transitionChangeOrder(inState("approved"), "customer-accepted", {
+        actorId: "customer-1",
+        actorRole: "customer",
+        now: "2026-11-28T12:00:00Z",
+        computedContentHash: COMPUTED_HASH,
+        customerAcceptance: {
+          signerName: "Dana Homeowner",
+          acceptedAt: "2026-11-28T12:00:01Z",
+          contentHash: COMPUTED_HASH,
+        },
+      }),
+    ).toThrow(ChangeOrderError);
+  });
+
+  it("rejects customer acceptance of a zero net change", () => {
+    expect(() =>
+      transitionChangeOrder(
+        makeChangeOrder({
+          state: "approved",
+          approvedBy: "approver-1",
+          lines: [line("l1", "add", 500), line("l2", "credit", 500)],
+        }),
+        "customer-accepted",
+        {
+          actorId: "customer-1",
+          actorRole: "customer",
+          now: "2026-11-28T12:00:00Z",
+          computedContentHash: COMPUTED_HASH,
+          customerAcceptance: {
+            signerName: "Dana Homeowner",
+            acceptedAt: "2026-11-28T11:59:00Z",
+            contentHash: COMPUTED_HASH,
+          },
+        },
+      ),
     ).toThrow(ChangeOrderError);
   });
 
@@ -696,19 +772,32 @@ describe("editDraftChangeOrder", () => {
 
 describe("revisedContractTotal", () => {
   const original: Money = usd(1000000);
-  const accepted = (lines: readonly ChangeOrderLine[], id = "co-accepted") =>
-    makeChangeOrder({ id, state: "customer-accepted", lines });
+  const ACCEPTANCE = {
+    signerName: "Dana Homeowner",
+    acceptedAt: "2026-11-28T11:00:00Z",
+    contentHash: COMPUTED_HASH,
+  };
+  const accepted = (
+    lines: readonly ChangeOrderLine[],
+    id = "co-accepted",
+    sequence = 1,
+  ) =>
+    makeChangeOrder({
+      id,
+      sequence,
+      state: "customer-accepted",
+      customerAcceptance: ACCEPTANCE,
+      lines,
+    });
 
   it("returns the original total without accepted change orders", () => {
     expect(revisedContractTotal(original, [])).toEqual(original);
-    expect(
-      revisedContractTotal(original, [
-        inState("approved"),
-        inState("rejected"),
-        inState("voided"),
-        inState("draft"),
-      ]),
-    ).toEqual(original);
+    const ignored = (
+      ["approved", "rejected", "voided", "draft"] as const
+    ).map((state, index) =>
+      makeChangeOrder({ id: `co-${index}`, sequence: index + 1, state }),
+    );
+    expect(revisedContractTotal(original, ignored)).toEqual(original);
   });
 
   it("adds accepted additions and credits", () => {
@@ -718,6 +807,7 @@ describe("revisedContractTotal", () => {
         accepted(
           [line("l1", "add", 10000), line("l2", "credit", 60000)],
           "co-2",
+          2,
         ),
       ]),
     ).toEqual(usd(1200000));
@@ -780,13 +870,66 @@ describe("revisedContractTotal", () => {
 
   it("validates accepted change-order lines", () => {
     expect(
-      revisedContractTotal(original, [
-        accepted([line("l1", "add", 100), line("l2", "credit", 100)]),
-      ]),
-    ).toEqual(original);
+      revisedContractTotal(original, [accepted([line("l1", "add", 100)])]),
+    ).toEqual(usd(1000100));
     expect(() =>
       revisedContractTotal(original, [
         accepted([{ ...line("l1", "add", 100), kind: "gift" as never }]),
+      ]),
+    ).toThrow(ChangeOrderError);
+  });
+
+  it("rejects a duplicate change-order identity", () => {
+    expect(() =>
+      revisedContractTotal(original, [
+        accepted([line("l1", "add", 100)], "co-dup", 1),
+        accepted([line("l1", "add", 100)], "co-dup", 2),
+      ]),
+    ).toThrow(ChangeOrderError);
+  });
+
+  it("rejects a duplicate change-order sequence", () => {
+    expect(() =>
+      revisedContractTotal(original, [
+        accepted([line("l1", "add", 100)], "co-a", 1),
+        accepted([line("l1", "add", 100)], "co-b", 1),
+      ]),
+    ).toThrow(ChangeOrderError);
+  });
+
+  it("rejects a customer-accepted order without acceptance evidence", () => {
+    expect(() =>
+      revisedContractTotal(original, [
+        makeChangeOrder({
+          id: "co-no-evidence",
+          state: "customer-accepted",
+          customerAcceptance: null,
+          lines: [line("l1", "add", 100)],
+        }),
+      ]),
+    ).toThrow(ChangeOrderError);
+  });
+
+  it("rejects change orders from more than one contract", () => {
+    expect(() =>
+      revisedContractTotal(original, [
+        accepted([line("l1", "add", 100)], "co-a", 1),
+        makeChangeOrder({
+          id: "co-b",
+          sequence: 2,
+          contractId: "contract-other",
+          state: "customer-accepted",
+          customerAcceptance: ACCEPTANCE,
+          lines: [line("l1", "add", 100)],
+        }),
+      ]),
+    ).toThrow(ChangeOrderError);
+  });
+
+  it("rejects an accepted change order with a zero net delta", () => {
+    expect(() =>
+      revisedContractTotal(original, [
+        accepted([line("l1", "add", 500), line("l2", "credit", 500)]),
       ]),
     ).toThrow(ChangeOrderError);
   });

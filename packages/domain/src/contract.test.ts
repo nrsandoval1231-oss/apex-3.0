@@ -24,6 +24,8 @@ function input(
   return {
     id: "contract-1",
     tenantId: "tenant-1",
+    customerId: "customer-1",
+    propertyId: "property-1",
     createdBy: "user-1",
     createdAt: "2026-01-01T00:00:00Z",
     termsRevision: "terms-2026-01",
@@ -69,6 +71,8 @@ describe("createContractFromProposal", () => {
     expect(contract).toEqual({
       id: "contract-1",
       tenantId: "tenant-1",
+      customerId: "customer-1",
+      propertyId: "property-1",
       proposalId: "proposal-1",
       versionId: "version-1",
       contentHash: HASH,
@@ -224,6 +228,29 @@ describe("createContractFromProposal", () => {
     expect(() => createContractFromProposal(input({ createdBy: "" }))).toThrow(
       ContractError,
     );
+  });
+
+  it("carries customer and nullable property identity onto the contract", () => {
+    expect(pending().customerId).toBe("customer-1");
+    expect(pending().propertyId).toBe("property-1");
+    expect(
+      createContractFromProposal(input({ propertyId: null })).propertyId,
+    ).toBeNull();
+  });
+
+  it("rejects an empty customer or blank property identity", () => {
+    expect(() =>
+      createContractFromProposal(input({ customerId: "" })),
+    ).toThrow(ContractError);
+    expect(() =>
+      createContractFromProposal(input({ customerId: "   " })),
+    ).toThrow(ContractError);
+    expect(() =>
+      createContractFromProposal(input({ propertyId: "" })),
+    ).toThrow(ContractError);
+    expect(() =>
+      createContractFromProposal(input({ propertyId: "   " })),
+    ).toThrow(ContractError);
   });
 
   it("rejects a malformed approval time", () => {
@@ -386,6 +413,20 @@ describe("executeContract", () => {
         NOW,
       ),
     ).toThrow(/cannot be later/i);
+  });
+
+  it("carries customer and property identity through execution and voiding", () => {
+    const executed = executeContract(pending(), evidence(), NOW);
+    expect(executed.customerId).toBe("customer-1");
+    expect(executed.propertyId).toBe("property-1");
+    const voided = voidContract(executed, {
+      actorId: "owner-1",
+      actorRole: "owner",
+      reason: "Customer withdrew after signing.",
+      now: "2026-01-03T09:00:00Z",
+    });
+    expect(voided.customerId).toBe("customer-1");
+    expect(voided.propertyId).toBe("property-1");
   });
 
   it("rejects an unknown signature method", () => {
@@ -591,6 +632,17 @@ describe("contractEvidenceDigest", () => {
     expect(await contractEvidenceDigest(other)).not.toBe(
       await contractEvidenceDigest(pending()),
     );
+  });
+
+  it("changes when the customer or property identity changes", async () => {
+    const contract = pending();
+    const digest = await contractEvidenceDigest(contract);
+    expect(
+      await contractEvidenceDigest({ ...contract, customerId: "customer-2" }),
+    ).not.toBe(digest);
+    expect(
+      await contractEvidenceDigest({ ...contract, propertyId: null }),
+    ).not.toBe(digest);
   });
 
   it("ignores mutable presentation fields not part of the immutable evidence", async () => {
