@@ -462,6 +462,46 @@ export async function getContract(db: Database, context: Context, id: string) {
   };
 }
 
+/**
+ * The HTTP shape every contracts endpoint returns: `{ contract }` with a flat
+ * total and the signed acceptance evidence (null before execution). Staff-only
+ * fields (recorded IP, recording actor) stay server-side.
+ */
+async function clientContract(
+  db: Database,
+  context: Context,
+  id: string | null,
+) {
+  if (id === null) return { contract: null };
+  const detail = await getContract(db, context, id);
+  return {
+    contract: {
+      id: detail.id,
+      state: detail.state,
+      proposalId: detail.proposalId,
+      versionId: detail.versionId,
+      contentHash: detail.contentHash,
+      totalMinor: detail.total.amountMinor,
+      currency: detail.total.currency,
+      termsRevision: detail.termsRevision,
+      createdAt: detail.createdAt,
+      executedAt: detail.executedAt,
+      voidedAt: detail.voidedAt,
+      voidReason: detail.voidReason,
+      lockVersion: detail.lockVersion,
+      acceptance: detail.acceptance
+        ? {
+            signerName: detail.acceptance.signerName,
+            signerEmail: detail.acceptance.signerEmail,
+            method: detail.acceptance.method,
+            acceptedAt: detail.acceptance.acceptedAt,
+            evidenceSha256: detail.acceptance.evidenceSha256,
+          }
+        : null,
+    },
+  };
+}
+
 function splitAction(raw: unknown): {
   action: "execute" | "void";
   rest: Record<string, unknown>;
@@ -691,23 +731,28 @@ export function handleContracts(
       const { db, context } = await authorize(request);
       let data: unknown;
       if (request.method === "GET") {
-        data = params.id
-          ? await getContract(db, context, params.id)
-          : await listContracts(
-              db,
-              context,
-              url.searchParams.get("proposalId") ?? undefined,
-            );
+        const proposalId = url.searchParams.get("proposalId");
+        if (params.id) data = await clientContract(db, context, params.id);
+        else if (proposalId !== null) {
+          const current = await listContracts(db, context, proposalId);
+          data = await clientContract(
+            db,
+            context,
+            current && !Array.isArray(current) ? current.id : null,
+          );
+        } else data = await listContracts(db, context);
       } else if (params.action && params.id) {
-        data = await contractAction(
+        const updated = await contractAction(
           db,
           context,
           params.id,
           await body(request),
           acceptanceRecordedFromIp(request),
         );
+        data = await clientContract(db, context, updated.id);
       } else if (!params.id) {
-        data = await createContract(db, context, await body(request));
+        const created = await createContract(db, context, await body(request));
+        data = await clientContract(db, context, created.id);
       } else {
         throw new OperationError(405, "Method not allowed");
       }

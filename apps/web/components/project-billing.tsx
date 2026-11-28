@@ -249,8 +249,13 @@ function mapMilestone(
     throw new ProjectBillingError(
       `${field}.eligibility must be eligible or not-eligible.`,
     );
+  // The server sends `amount: { currency, amountMinor }`; flat fields are accepted too.
+  const amount =
+    milestone.amount && typeof milestone.amount === "object"
+      ? (milestone.amount as Record<string, unknown>)
+      : milestone;
   const milestoneCurrency = requireCurrency(
-    milestone.currency,
+    amount.currency,
     `${field}.currency`,
   );
   if (milestoneCurrency !== currency)
@@ -278,8 +283,9 @@ function mapMilestone(
               `${field}.accounting.receipt.verifiedAt`,
             ),
           },
+    // Only verified states carry a discrepancy; the others omit the key.
     discrepancy: requireNullableString(
-      accounting.discrepancy,
+      accounting.discrepancy ?? null,
       `${field}.accounting.discrepancy`,
     ),
   };
@@ -288,10 +294,7 @@ function mapMilestone(
     sequence: requireSequence(milestone.sequence, `${field}.sequence`),
     kind: kind as BillingMilestoneKind,
     label: requireString(milestone.label, `${field}.label`),
-    amountMinor: requireSafeMinor(
-      milestone.amountMinor,
-      `${field}.amountMinor`,
-    ),
+    amountMinor: requireSafeMinor(amount.amountMinor, `${field}.amountMinor`),
     eligibility: eligibility as BillingEligibility,
     accounting: mapAccountingStatus(mapped),
     discrepancy: mapped.discrepancy,
@@ -303,7 +306,18 @@ function mapMilestone(
 /** Maps the `GET /api/contracts/<id>/billing` body to BillingPanel props. */
 export function mapBillingResponse(payload: unknown): ProjectBillingView {
   const body = requireRecord(payload, "Billing response");
-  const summaryRecord = requireRecord(body.summary, "summary");
+  // Before a schedule exists the server sends `summary: null`; show zeros.
+  const summaryRecord =
+    body.summary === null || body.summary === undefined
+      ? {
+          currency: body.currency,
+          scheduledMinor: 0,
+          verifiedInvoicedMinor: 0,
+          verifiedPaidMinor: 0,
+          unverifiedMinor: 0,
+          outstandingVerifiedMinor: 0,
+        }
+      : requireRecord(body.summary, "summary");
   const currency = requireCurrency(summaryRecord.currency, "summary.currency");
   const summary: BillingPanelSummary = {
     scheduledMinor: requireSafeMinor(
@@ -359,7 +373,13 @@ export function mapChangeOrdersResponse(
         sequence: requireSequence(order.sequence, `${field}.sequence`),
         state: state as ChangeOrderState,
         reason: requireString(order.reason, `${field}.reason`),
-        deltaMinor: requireSafeMinor(order.deltaMinor, `${field}.deltaMinor`),
+        // The server sends `delta: { currency, amountMinor }`.
+        deltaMinor: requireSafeMinor(
+          order.delta && typeof order.delta === "object"
+            ? (order.delta as Record<string, unknown>).amountMinor
+            : order.deltaMinor,
+          `${field}.deltaMinor`,
+        ),
         createdBy: requireString(order.createdBy, `${field}.createdBy`),
         approvedBy: requireNullableString(
           order.approvedBy,

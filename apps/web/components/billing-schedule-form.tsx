@@ -419,9 +419,9 @@ export function BillingScheduleForm({
         <h2 id="billing-schedule-heading">Billing schedule</h2>
       </div>
 
+      {/* Live region without role="status": the host page owns the status role. */}
       <div
         className="contract-panel-live"
-        role="status"
         aria-live="polite"
         aria-atomic="true"
       >

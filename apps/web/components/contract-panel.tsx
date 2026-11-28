@@ -313,9 +313,9 @@ export function ContractPanel({
         {contract && <StatusBadge>{STATE_LABELS[contract.state]}</StatusBadge>}
       </div>
 
+      {/* Live region without role="status": the host page owns the status role. */}
       <div
         className="contract-panel-live"
-        role="status"
         aria-live="polite"
         aria-atomic="true"
       >
