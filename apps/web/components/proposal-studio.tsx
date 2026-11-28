@@ -509,7 +509,9 @@ export function ProposalStudio({
                     onClick={() => void act("approve")}
                     disabled={sameReviewer}
                     aria-describedby={
-                      sameReviewer ? `own-approval-${detail.versionId}` : undefined
+                      sameReviewer
+                        ? `own-approval-${detail.versionId}`
+                        : undefined
                     }
                   >
                     Approve exact version

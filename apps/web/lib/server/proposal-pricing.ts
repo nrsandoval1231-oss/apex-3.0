@@ -19,8 +19,7 @@ const MAX_RECORD_ID = 64;
 const MAX_RECORDS = 500;
 // Same accepted format as the domain's dateValue: a UTC calendar date, optionally
 // followed by a whole-second (or millisecond) UTC time.
-const ISO_UTC_DATE =
-  /^\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\d(?:\.\d{1,3})?Z)?$/;
+const ISO_UTC_DATE = /^\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\d(?:\.\d{1,3})?Z)?$/;
 
 /** Non-empty, bounded text that is not pure whitespace; never trimmed in place. */
 const requiredText = (max: number, label: string) =>
@@ -130,6 +129,7 @@ function describe(error: z.ZodError): string {
 /** Parse untrusted price evidence, throwing {@link PriceEvidenceInputError}. */
 export function parsePriceEvidenceInput(value: unknown): PriceEvidenceInput {
   const parsed = priceEvidenceInput.safeParse(value);
-  if (!parsed.success) throw new PriceEvidenceInputError(describe(parsed.error), parsed.error);
+  if (!parsed.success)
+    throw new PriceEvidenceInputError(describe(parsed.error), parsed.error);
   return parsed.data;
 }

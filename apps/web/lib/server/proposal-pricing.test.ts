@@ -53,7 +53,9 @@ describe("priceEvidenceInput", () => {
   it("accepts money boundaries: zero and Number.MAX_SAFE_INTEGER", () => {
     expect(
       parsePriceEvidenceInput(
-        pricing({ records: [record({ amount: { currency: "USD", amountMinor: 0 } })] }),
+        pricing({
+          records: [record({ amount: { currency: "USD", amountMinor: 0 } })],
+        }),
       ).records[0].amount.amountMinor,
     ).toBe(0);
     expect(
@@ -73,7 +75,9 @@ describe("priceEvidenceInput", () => {
     for (const currency of ["USD", "CAD", "EUR", "GBP"] as const)
       expect(
         parsePriceEvidenceInput(
-          pricing({ records: [record({ amount: { currency, amountMinor: 1 } })] }),
+          pricing({
+            records: [record({ amount: { currency, amountMinor: 1 } })],
+          }),
         ).records[0].amount.currency,
       ).toBe(currency);
   });
@@ -122,18 +126,38 @@ describe("priceEvidenceInput", () => {
     rejected(pricing({ extra: true }));
     rejected(pricing({ records: [{ ...record(), extra: true }] }));
     rejected(
-      pricing({ records: [record({ amount: { currency: "USD", amountMinor: 1, extra: true } })] }),
+      pricing({
+        records: [
+          record({ amount: { currency: "USD", amountMinor: 1, extra: true } }),
+        ],
+      }),
     );
-    rejected(pricing({ records: [record({ source: { ...source, extra: true } })] }));
+    rejected(
+      pricing({ records: [record({ source: { ...source, extra: true } })] }),
+    );
   });
 
   it("rejects negative, fractional and unsafe amounts", () => {
-    for (const amountMinor of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN, Infinity])
-      rejected(pricing({ records: [record({ amount: { currency: "USD", amountMinor } })] }));
+    for (const amountMinor of [
+      -1,
+      1.5,
+      Number.MAX_SAFE_INTEGER + 1,
+      Number.NaN,
+      Infinity,
+    ])
+      rejected(
+        pricing({
+          records: [record({ amount: { currency: "USD", amountMinor } })],
+        }),
+      );
   });
 
   it("rejects a wrong or missing currency", () => {
-    rejected(pricing({ records: [record({ amount: { currency: "MXN", amountMinor: 1 } })] }));
+    rejected(
+      pricing({
+        records: [record({ amount: { currency: "MXN", amountMinor: 1 } })],
+      }),
+    );
     rejected(pricing({ records: [record({ amount: { amountMinor: 1 } })] }));
   });
 
@@ -170,25 +194,37 @@ describe("priceEvidenceInput", () => {
     for (const field of ["module", "recordId", "revision", "provenance"])
       rejected(
         pricing({
-          records: [
-            record({ source: { ...source, [field]: undefined } }),
-          ],
+          records: [record({ source: { ...source, [field]: undefined } })],
         }),
       );
-    rejected(pricing({ records: [record({ source: { ...source, module: " " } })] }));
+    rejected(
+      pricing({ records: [record({ source: { ...source, module: " " } })] }),
+    );
   });
 
   it("rejects malformed or impossible effective dates", () => {
     rejected(
-      pricing({ records: [record({ source: { ...source, effectiveFrom: "2026-1-1" } })] }),
-    );
-    rejected(
-      pricing({ records: [record({ source: { ...source, effectiveFrom: "2026-02-30" } })] }),
+      pricing({
+        records: [record({ source: { ...source, effectiveFrom: "2026-1-1" } })],
+      }),
     );
     rejected(
       pricing({
         records: [
-          record({ source: { ...source, effectiveFrom: "2026-12-31", effectiveTo: "2026-01-01" } }),
+          record({ source: { ...source, effectiveFrom: "2026-02-30" } }),
+        ],
+      }),
+    );
+    rejected(
+      pricing({
+        records: [
+          record({
+            source: {
+              ...source,
+              effectiveFrom: "2026-12-31",
+              effectiveTo: "2026-01-01",
+            },
+          }),
         ],
       }),
     );
@@ -197,7 +233,9 @@ describe("priceEvidenceInput", () => {
   it("surfaces the failing path and a clear message", () => {
     try {
       parsePriceEvidenceInput(
-        pricing({ records: [record({ amount: { currency: "USD", amountMinor: -5 } })] }),
+        pricing({
+          records: [record({ amount: { currency: "USD", amountMinor: -5 } })],
+        }),
       );
       expect.unreachable("expected rejection");
     } catch (error) {
