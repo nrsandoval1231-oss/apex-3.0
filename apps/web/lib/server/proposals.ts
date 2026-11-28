@@ -664,10 +664,27 @@ export async function getProposal(
     v.version === row.currentVersion
       ? await activeShareGrants(db, context.tenantId, id, v.id)
       : [];
+  // Same lookup the approve transition uses, so the studio can disable the button for the
+  // actor who moved this exact version into internal review.
+  const [submission] = await db
+    .select({ actorId: p.proposalEvents.actorId })
+    .from(p.proposalEvents)
+    .where(
+      and(
+        eq(p.proposalEvents.tenantId, context.tenantId),
+        eq(p.proposalEvents.proposalId, id),
+        eq(p.proposalEvents.versionId, v.id),
+        eq(p.proposalEvents.eventType, "internal-review"),
+      ),
+    )
+    .orderBy(desc(p.proposalEvents.createdAt))
+    .limit(1);
   return {
     ...result(row, v),
     currentVersion: row.currentVersion,
     shareActive: Boolean(activeGrant),
+    submittedBy: submission?.actorId ?? null,
+    versionCreatedBy: v.createdBy,
     document: v.customerDocument as unknown as ProposalDocument,
     validation: validation(v),
     scope: (v.customerDocument as unknown as ProposalDocument).scope,
