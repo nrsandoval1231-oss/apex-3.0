@@ -11,7 +11,7 @@ import {
   type BillingFacts,
   type BillingMilestone,
   type BillingTerm,
-} from "./billing.js";
+} from "./billing";
 
 const USD = { currency: "USD" as const };
 

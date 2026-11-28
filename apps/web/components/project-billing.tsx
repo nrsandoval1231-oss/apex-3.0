@@ -4,8 +4,8 @@
 // renders the presentational BillingPanel. All response -> props mapping lives
 // in the exported pure functions below so a coordinator can adapt one place.
 import { useEffect, useState, type FormEvent } from "react";
-import type { ChangeOrderState } from "../../../packages/domain/src/change-order.js";
-import type { Currency } from "../../../packages/domain/src/proposal.js";
+import type { ChangeOrderState } from "../../../packages/domain/src/change-order";
+import type { Currency } from "../../../packages/domain/src/proposal";
 import { readJsonBody } from "../lib/read-json";
 import { Button } from "./ui";
 import {

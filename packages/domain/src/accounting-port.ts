@@ -1,7 +1,7 @@
 // QuickBooks (external accounting authority) port, mapping and deterministic fake.
 // Apex never marks an invoice paid on its own: payments are reported by the provider.
-import type { AccountingInvoiceReceipt } from "./billing.js";
-import type { Currency, Money } from "./proposal.js";
+import type { AccountingInvoiceReceipt } from "./billing";
+import type { Currency, Money } from "./proposal";
 
 export type { AccountingInvoiceReceipt };
 

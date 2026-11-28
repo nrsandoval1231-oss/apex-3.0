@@ -8,8 +8,8 @@ import {
   Send,
   XCircle,
 } from "lucide-react";
-import type { ChangeOrderState } from "../../../packages/domain/src/change-order.js";
-import type { Currency } from "../../../packages/domain/src/proposal.js";
+import type { ChangeOrderState } from "../../../packages/domain/src/change-order";
+import type { Currency } from "../../../packages/domain/src/proposal";
 import { Button } from "./ui";
 import "./billing-panel.css";
 

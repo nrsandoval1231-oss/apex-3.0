@@ -1,6 +1,6 @@
 // Billing schedule domain: pure integer-cent allocation with eligibility kept
 // strictly separate from externally verified accounting state.
-import type { Currency, Money } from "./proposal.js";
+import type { Currency, Money } from "./proposal";
 
 /** An intentional, customer-safe billing validation failure. */
 export class BillingError extends RangeError {

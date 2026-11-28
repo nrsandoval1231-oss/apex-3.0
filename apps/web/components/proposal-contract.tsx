@@ -11,7 +11,7 @@ import {
   type ContractView,
   type RecordAcceptanceInput,
 } from "./contract-panel";
-import type { Currency } from "../../../packages/domain/src/proposal.js";
+import type { Currency } from "../../../packages/domain/src/proposal";
 import { BillingScheduleForm } from "./billing-schedule-form";
 
 /** The only error this module throws for a rejected row or an invalid version. */

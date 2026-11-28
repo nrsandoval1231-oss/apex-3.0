@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { canCreateProject, canMutateProject } from "./lifecycle.js";
-import type { ProposalWorkflowState } from "./proposal.js";
+import { canCreateProject, canMutateProject } from "./lifecycle";
+import type { ProposalWorkflowState } from "./proposal";
 
 describe("lifecycle invariants", () => {
   it("requires an accepted proposal and an executed contract", () => {

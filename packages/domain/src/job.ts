@@ -3,7 +3,7 @@
  * proposal version so later proposal revisions can never alter issued work.
  * Pure: all times and identifiers arrive from the caller.
  */
-import type { Currency, Money } from "./proposal.js";
+import type { Currency, Money } from "./proposal";
 
 export class JobError extends RangeError {
   constructor(message: string) {

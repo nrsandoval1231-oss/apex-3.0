@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { Money } from "./proposal.js";
+import type { Money } from "./proposal";
 import {
   ChangeOrderError,
   calculateChangeOrderDelta,
@@ -12,7 +12,7 @@ import {
   type ChangeOrder,
   type ChangeOrderLine,
   type ChangeOrderState,
-} from "./change-order.js";
+} from "./change-order";
 
 const CONTRACT_HASH = "a".repeat(64);
 const COMPUTED_HASH = "b".repeat(64);

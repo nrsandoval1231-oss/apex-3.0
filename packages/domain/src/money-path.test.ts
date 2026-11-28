@@ -1,44 +1,41 @@
 import { describe, expect, it } from "vitest";
 
-import type { AccountingPort, InvoiceRequest } from "./accounting-port.js";
+import type { AccountingPort, InvoiceRequest } from "./accounting-port";
 import {
   AccountingError,
   FakeAccountingAdapter,
   buildInvoiceRequest,
-} from "./accounting-port.js";
+} from "./accounting-port";
 import type {
   BillingAccountingState,
   BillingFacts,
   BillingMilestone,
   BillingTerm,
-} from "./billing.js";
+} from "./billing";
 import {
   applyAccountingReceipt,
   buildBillingSchedule,
   changeOrderMilestone,
   summarizeBilling,
-} from "./billing.js";
-import type { ChangeOrder } from "./change-order.js";
+} from "./billing";
+import type { ChangeOrder } from "./change-order";
 import {
   calculateChangeOrderDelta,
   changeOrderContentHash,
   revisedContractTotal,
   transitionChangeOrder,
-} from "./change-order.js";
-import type { Contract, ContractState, SignerEvidence } from "./contract.js";
-import { createContractFromProposal, executeContract } from "./contract.js";
-import { estimateTotals, parseEstimatePricing } from "./estimate.js";
-import { planJobFromContract } from "./job.js";
+} from "./change-order";
+import type { Contract, ContractState, SignerEvidence } from "./contract";
+import { createContractFromProposal, executeContract } from "./contract";
+import { estimateTotals, parseEstimatePricing } from "./estimate";
+import { planJobFromContract } from "./job";
 import {
   MoneyPathError,
   contractTotalWithChangeOrders,
   planInvoiceActions,
   syncInvoices,
-} from "./money-path.js";
-import type {
-  InvoicePlanningItem,
-  SyncableInvoiceAction,
-} from "./money-path.js";
+} from "./money-path";
+import type { InvoicePlanningItem, SyncableInvoiceAction } from "./money-path";
 
 const HASH_CONTRACT = "a".repeat(64);
 const HASH_EVIDENCE = "b".repeat(64);

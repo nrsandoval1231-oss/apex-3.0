@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createContractFromProposal, executeContract } from "./contract.js";
+import { createContractFromProposal, executeContract } from "./contract";
 import {
   JobError,
   assertJobTransition,
@@ -8,7 +8,7 @@ import {
   planJobFromContract,
   type JobStatus,
   type PlanJobInput,
-} from "./job.js";
+} from "./job";
 
 const HASH = "a".repeat(64);
 

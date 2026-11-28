@@ -11,8 +11,8 @@ import {
   type Contract,
   type CreateContractInput,
   type SignerEvidence,
-} from "./contract.js";
-import type { UserRole } from "./lifecycle.js";
+} from "./contract";
+import type { UserRole } from "./lifecycle";
 
 const HASH = "a".repeat(64);
 const HASH_B = "b".repeat(64);

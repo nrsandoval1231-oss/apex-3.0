@@ -3,9 +3,9 @@
  * executed. Pure and deterministic: every time budget and hash input is supplied by
  * the caller, money stays in integer minor units.
  */
-import type { UserRole } from "./lifecycle.js";
-import type { Currency, Money } from "./proposal.js";
-import { canonicalProposalJson } from "./proposal.js";
+import type { UserRole } from "./lifecycle";
+import type { Currency, Money } from "./proposal";
+import { canonicalProposalJson } from "./proposal";
 
 /** Intentional, customer-safe change-order rejection; never a generic RangeError. */
 export class ChangeOrderError extends RangeError {

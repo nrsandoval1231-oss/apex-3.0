@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Money } from "../../../packages/domain/src/proposal.js";
+import type { Money } from "../../../packages/domain/src/proposal";
 import {
   BillingScheduleFormError,
   DEFAULT_TERM_ROWS,

@@ -1,5 +1,5 @@
 /** Canonical identity boundaries; persistence and external IDs stay outside the domain. */
-import type { ProposalWorkflowState } from "./proposal.js";
+import type { ProposalWorkflowState } from "./proposal";
 
 export type LeadStatus =
   "accepted" | "qualified" | "proposal" | "signed" | "rejected";
@@ -9,7 +9,7 @@ export type UserRole =
   "owner" | "admin" | "estimator" | "office" | "sales" | "field" | "customer";
 
 /** A contract may only be executed after the exact accepted proposal version is pinned. */
-import type { ContractState } from "./contract.js";
+import type { ContractState } from "./contract";
 
 export interface EntityRef<K extends string> {
   readonly kind: K;

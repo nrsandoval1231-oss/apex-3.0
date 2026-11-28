@@ -17,8 +17,8 @@ import {
   type BillingMilestone,
   type BillingTerm,
   type BillingTrigger,
-} from "../../../packages/domain/src/billing.js";
-import type { Currency, Money } from "../../../packages/domain/src/proposal.js";
+} from "../../../packages/domain/src/billing";
+import type { Currency, Money } from "../../../packages/domain/src/proposal";
 import { readJsonBody } from "../lib/read-json";
 import { formatMinor } from "./contract-panel";
 import { Button } from "./ui";

@@ -9,9 +9,9 @@
  * fields (for example a client-supplied `ipAddress`) are rejected outright.
  */
 import { z } from "zod";
-import type { Currency, Money } from "../../../packages/domain/src/proposal.js";
-import type { AcceptanceMethod } from "../../../packages/domain/src/contract.js";
-import type { ChangeOrderLine } from "../../../packages/domain/src/change-order.js";
+import type { Currency, Money } from "../../../packages/domain/src/proposal";
+import type { AcceptanceMethod } from "../../../packages/domain/src/contract";
+import type { ChangeOrderLine } from "../../../packages/domain/src/change-order";
 
 /** Intentional, customer-safe request rejection; never a generic RangeError. */
 export class MoneyPathRequestError extends RangeError {

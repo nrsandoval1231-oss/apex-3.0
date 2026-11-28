@@ -1,13 +1,13 @@
 // Strict, dependency-free estimate-pricing parser and validators.
 // Every rejected input throws EstimateError; parseEstimatePricing instead collects issues.
-import { feeOnCostCents } from "./commercial.js";
+import { feeOnCostCents } from "./commercial";
 import type {
   Currency,
   Money,
   ProposalCostKind,
   ProposalCostLine,
   ProposalSourceReference,
-} from "./proposal.js";
+} from "./proposal";
 
 /** A rejected estimate input or illegal estimate transition. */
 export class EstimateError extends RangeError {

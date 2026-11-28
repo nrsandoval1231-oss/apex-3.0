@@ -7,7 +7,7 @@ import {
   toProposalCostLines,
   type EstimateLine,
   type EstimatePricing,
-} from "./estimate.js";
+} from "./estimate";
 
 const source = {
   module: "estimate",

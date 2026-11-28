@@ -1,7 +1,7 @@
 // Contract execution and customer acceptance. Pure and deterministic: callers inject all times.
-import type { UserRole } from "./lifecycle.js";
-import type { Money, ProposalWorkflowState } from "./proposal.js";
-import { canonicalProposalJson } from "./proposal.js";
+import type { UserRole } from "./lifecycle";
+import type { Money, ProposalWorkflowState } from "./proposal";
+import { canonicalProposalJson } from "./proposal";
 
 /**
  * The only error type the contract domain throws. Every rejected input or illegal

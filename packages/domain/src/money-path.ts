@@ -10,14 +10,14 @@ import type {
   BillingFacts,
   BillingMilestone,
   Eligibility,
-} from "./billing.js";
-import { billingEligibility } from "./billing.js";
-import type { AccountingPort, InvoiceRequest } from "./accounting-port.js";
-import { AccountingError } from "./accounting-port.js";
-import type { ChangeOrder } from "./change-order.js";
-import { revisedContractTotal } from "./change-order.js";
-import type { Contract } from "./contract.js";
-import type { Currency, Money } from "./proposal.js";
+} from "./billing";
+import { billingEligibility } from "./billing";
+import type { AccountingPort, InvoiceRequest } from "./accounting-port";
+import { AccountingError } from "./accounting-port";
+import type { ChangeOrder } from "./change-order";
+import { revisedContractTotal } from "./change-order";
+import type { Contract } from "./contract";
+import type { Currency, Money } from "./proposal";
 
 /** The only error type this module throws for rejected inputs and illegal state. */
 export class MoneyPathError extends RangeError {

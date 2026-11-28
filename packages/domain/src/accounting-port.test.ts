@@ -7,12 +7,12 @@ import {
   minorToDecimalString,
   reconcileReceipt,
   validateInvoiceRequest,
-} from "./accounting-port.js";
+} from "./accounting-port";
 import type {
   AccountingInvoiceReceipt,
   BuildInvoiceRequestInput,
   InvoiceRequest,
-} from "./accounting-port.js";
+} from "./accounting-port";
 
 const CLOCK = "2026-01-01T00:00:00.000Z";
 

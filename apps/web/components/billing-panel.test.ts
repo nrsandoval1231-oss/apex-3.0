@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ChangeOrderState } from "../../../packages/domain/src/change-order.js";
+import type { ChangeOrderState } from "../../../packages/domain/src/change-order";
 import {
   allowedChangeOrderActions,
   BillingPanel,
