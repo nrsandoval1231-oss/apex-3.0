@@ -1,5 +1,5 @@
 {
-  "id": "a0b1428d-1b14-463c-a541-29990e4eed34",
+  "id": "1e547200-5289-4dd3-96c7-bf3f8ce91551",
   "prevId": "79da07d8-3be8-4e70-8f0c-40b0ffbbac01",
   "version": "7",
   "dialect": "postgresql",
@@ -2191,7 +2191,7 @@
         },
         "contract_execution": {
           "name": "contract_execution",
-          "value": "\"contracts\".\"executed_at\" is null or \"contracts\".\"state\" = 'executed'"
+          "value": "\"contracts\".\"executed_at\" is null or \"contracts\".\"state\" <> 'pending-signature'"
         },
         "contract_lock_positive": {
           "name": "contract_lock_positive",

@@ -137,7 +137,7 @@ CREATE TABLE "contracts" (
 	CONSTRAINT "contract_terms_revision" CHECK (length(trim("contracts"."terms_revision")) between 1 and 160),
 	CONSTRAINT "contract_state" CHECK ("contracts"."state" in ('pending-signature','executed','voided')),
 	CONSTRAINT "contract_void_evidence" CHECK (("contracts"."state" = 'voided' and "contracts"."voided_at" is not null and "contracts"."voided_by" is not null and length(trim("contracts"."void_reason")) between 1 and 2000) or ("contracts"."state" <> 'voided' and "contracts"."voided_at" is null and "contracts"."voided_by" is null and "contracts"."void_reason" is null)),
-	CONSTRAINT "contract_execution" CHECK ("contracts"."executed_at" is null or "contracts"."state" = 'executed'),
+	CONSTRAINT "contract_execution" CHECK ("contracts"."executed_at" is null or "contracts"."state" <> 'pending-signature'),
 	CONSTRAINT "contract_lock_positive" CHECK ("contracts"."lock_version" > 0)
 );
 --> statement-breakpoint
