@@ -12,10 +12,7 @@ import type {
   Eligibility,
 } from "./billing.js";
 import { billingEligibility } from "./billing.js";
-import type {
-  AccountingPort,
-  InvoiceRequest,
-} from "./accounting-port.js";
+import type { AccountingPort, InvoiceRequest } from "./accounting-port.js";
 import { AccountingError } from "./accounting-port.js";
 import type { ChangeOrder } from "./change-order.js";
 import { revisedContractTotal } from "./change-order.js";
@@ -110,8 +107,8 @@ function requireFacts(value: unknown): BillingFacts {
   );
   return {
     contractExecuted: value.contractExecuted,
-    completedProjectMilestoneIds: value
-      .completedProjectMilestoneIds as readonly string[],
+    completedProjectMilestoneIds:
+      value.completedProjectMilestoneIds as readonly string[],
     substantialCompletion: value.substantialCompletion,
     acceptedChangeOrderIds: value.acceptedChangeOrderIds as readonly string[],
   };
@@ -122,7 +119,8 @@ function requireMilestone(value: unknown, index: number): BillingMilestone {
   if (!isRecord(value)) fail(`${label} milestone must be an object.`);
   requireNonEmptyText(value.id, `${label} milestone id`);
   const amount = value.amount;
-  if (!isRecord(amount)) fail(`${label} milestone amount must be a Money value.`);
+  if (!isRecord(amount))
+    fail(`${label} milestone amount must be a Money value.`);
   requireCurrency(amount.currency, `${label} milestone amount currency`);
   requireSafeMinor(amount.amountMinor, `${label} milestone amount`);
   return value as unknown as BillingMilestone;
@@ -167,7 +165,9 @@ function requireExternalInvoiceId(
  * separate from externally verified accounting state: this function never
  * mutates a state or contacts a provider.
  */
-export function planInvoiceActions(input: PlanInvoiceActionsInput): InvoiceAction[] {
+export function planInvoiceActions(
+  input: PlanInvoiceActionsInput,
+): InvoiceAction[] {
   if (!isRecord(input))
     fail("Invoice planning input must be an object with items and facts.");
   if (!Array.isArray(input.items))
@@ -280,10 +280,7 @@ export function contractTotalWithChangeOrders(
 }
 
 export type InvoiceSyncErrorCode =
-  | "transient"
-  | "conflict"
-  | "validation"
-  | "not-found";
+  "transient" | "conflict" | "validation" | "not-found";
 
 export interface InvoiceSyncResult {
   readonly milestoneId: string;
@@ -314,8 +311,7 @@ export async function syncInvoices(
   plan: readonly SyncableInvoiceAction[],
   lookup: (milestoneId: string) => InvoiceRequest,
 ): Promise<InvoiceSyncResult[]> {
-  if (!isRecord(port))
-    fail("An accounting port is required to sync invoices.");
+  if (!isRecord(port)) fail("An accounting port is required to sync invoices.");
   if (typeof lookup !== "function")
     fail("A milestone lookup function is required to sync invoices.");
   if (!Array.isArray(plan)) fail("An invoice plan array is required.");
@@ -354,7 +350,10 @@ export async function syncInvoices(
       const receipt = await port.fetchInvoice(externalInvoiceId);
       results.push({ milestoneId, receipt });
     } catch (error) {
-      if (error instanceof AccountingError && isAccountingErrorCode(error.code)) {
+      if (
+        error instanceof AccountingError &&
+        isAccountingErrorCode(error.code)
+      ) {
         results.push({ milestoneId, error: error.code });
         continue;
       }

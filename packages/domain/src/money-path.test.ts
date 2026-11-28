@@ -26,10 +26,7 @@ import {
   transitionChangeOrder,
 } from "./change-order.js";
 import type { Contract, ContractState, SignerEvidence } from "./contract.js";
-import {
-  createContractFromProposal,
-  executeContract,
-} from "./contract.js";
+import { createContractFromProposal, executeContract } from "./contract.js";
 import { estimateTotals, parseEstimatePricing } from "./estimate.js";
 import { planJobFromContract } from "./job.js";
 import {
@@ -45,7 +42,6 @@ import type {
 
 const HASH_CONTRACT = "a".repeat(64);
 const HASH_EVIDENCE = "b".repeat(64);
-const HASH_ACCEPTANCE = "c".repeat(64);
 
 const BASE_FACTS: BillingFacts = {
   contractExecuted: true,
@@ -395,9 +391,7 @@ describe("contractTotalWithChangeOrders", () => {
     const contract = makeContract("executed");
     const accepted = makeChangeOrder("customer-accepted", lines);
     const draft = makeChangeOrder("draft", lines);
-    expect(
-      contractTotalWithChangeOrders(contract, [accepted, draft]),
-    ).toEqual({
+    expect(contractTotalWithChangeOrders(contract, [accepted, draft])).toEqual({
       currency: "USD",
       amountMinor: 1_210_000,
     });
@@ -588,11 +582,7 @@ describe("money path end-to-end", () => {
       evidenceSha256: HASH_EVIDENCE,
       ipAddress: null,
     };
-    const contract = executeContract(
-      pending,
-      evidence,
-      "2026-01-03T00:00:00Z",
-    );
+    const contract = executeContract(pending, evidence, "2026-01-03T00:00:00Z");
     expect(contract.state).toBe("executed");
 
     // 3. Billing schedule: 30 / 40 / 30.
@@ -748,11 +738,7 @@ describe("money path end-to-end", () => {
             ?.externalInvoiceId ?? null,
       }));
 
-    const synced = await syncInvoices(
-      adapter,
-      withIds(initialPlan),
-      lookup,
-    );
+    const synced = await syncInvoices(adapter, withIds(initialPlan), lookup);
     expect(synced.every((result) => result.receipt !== undefined)).toBe(true);
     const externalIds = synced.map(
       (result) => result.receipt?.externalInvoiceId,
@@ -765,11 +751,7 @@ describe("money path end-to-end", () => {
     ]);
 
     // Idempotent re-sync returns the same external invoice ids.
-    const resynced = await syncInvoices(
-      adapter,
-      withIds(initialPlan),
-      lookup,
-    );
+    const resynced = await syncInvoices(adapter, withIds(initialPlan), lookup);
     expect(resynced.map((result) => result.receipt?.externalInvoiceId)).toEqual(
       externalIds,
     );
@@ -803,21 +785,17 @@ describe("money path end-to-end", () => {
       items: planningItems.slice(1),
       facts,
     });
-    expect(refreshPlan.every((entry) => entry.action === "refresh-status")).toBe(
-      true,
-    );
+    expect(
+      refreshPlan.every((entry) => entry.action === "refresh-status"),
+    ).toBe(true);
     adapter.failNext("transient");
-    const partial = await syncInvoices(
-      adapter,
-      withIds(refreshPlan),
-      lookup,
-    );
-    expect(partial.filter((result) => result.error === "transient")).toHaveLength(
-      1,
-    );
-    expect(partial.filter((result) => result.receipt !== undefined)).toHaveLength(
-      2,
-    );
+    const partial = await syncInvoices(adapter, withIds(refreshPlan), lookup);
+    expect(
+      partial.filter((result) => result.error === "transient"),
+    ).toHaveLength(1);
+    expect(
+      partial.filter((result) => result.receipt !== undefined),
+    ).toHaveLength(2);
 
     // 10. Provider-reported deposit payment, then refresh all statuses.
     const deposit = milestones[0] as BillingMilestone;
@@ -829,9 +807,9 @@ describe("money path end-to-end", () => {
       items: planningItems,
       facts,
     });
-    expect(afterPaymentPlan.every((entry) => entry.action === "refresh-status")).toBe(
-      true,
-    );
+    expect(
+      afterPaymentPlan.every((entry) => entry.action === "refresh-status"),
+    ).toBe(true);
     const refreshed = await syncInvoices(
       adapter,
       withIds(afterPaymentPlan),
