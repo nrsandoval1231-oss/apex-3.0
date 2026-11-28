@@ -35,6 +35,7 @@ import {
 import { readJsonBody } from "./http";
 import { reportServerError } from "./observability";
 import { withDatabase, type Database } from "./db";
+import { ensureJobForContract } from "./jobs";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -64,11 +65,7 @@ async function digest(value: string): Promise<string> {
 }
 
 /** Contract actions share proposal_events' tenant-wide idempotency space. */
-function lockIdempotencyKey(
-  tx: Tx,
-  tenantId: string,
-  idempotencyKey: string,
-) {
+function lockIdempotencyKey(tx: Tx, tenantId: string, idempotencyKey: string) {
   return tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${tenantId + ":contract:" + idempotencyKey},0))`,
   );
@@ -226,7 +223,10 @@ export async function createContract(
         ),
       );
     if (prior) {
-      if (prior.requestHash !== requestHash || prior.eventType !== "contract-created")
+      if (
+        prior.requestHash !== requestHash ||
+        prior.eventType !== "contract-created"
+      )
         throw new OperationError(
           409,
           "Idempotency key reused for a different action",
@@ -490,7 +490,11 @@ export async function contractAction(
     canonicalProposalJson({ id, action, ...request.input }),
   );
   return db.transaction(async (tx) => {
-    await lockIdempotencyKey(tx, context.tenantId, request.input.idempotencyKey);
+    await lockIdempotencyKey(
+      tx,
+      context.tenantId,
+      request.input.idempotencyKey,
+    );
     const [prior] = await tx
       .select()
       .from(p.proposalEvents)
@@ -503,7 +507,10 @@ export async function contractAction(
     const expectedEvent =
       action === "execute" ? "contract-executed" : "contract-voided";
     if (prior) {
-      if (prior.requestHash !== requestHash || prior.eventType !== expectedEvent)
+      if (
+        prior.requestHash !== requestHash ||
+        prior.eventType !== expectedEvent
+      )
         throw new OperationError(
           409,
           "Idempotency key reused for a different action",
@@ -539,7 +546,9 @@ export async function contractAction(
         ),
       );
     if (!proposal?.customerId)
-      throw new ContractError("The contracted proposal has no linked customer.");
+      throw new ContractError(
+        "The contracted proposal has no linked customer.",
+      );
     const current = domainContract(row, proposal.customerId);
     const now = new Date().toISOString();
     if (request.action === "execute") {
@@ -600,6 +609,9 @@ export async function contractAction(
         idempotencyKey: request.input.idempotencyKey,
         requestHash,
       });
+      // Execution and job/project creation commit together: an executed
+      // contract always has exactly one job (idempotent per contract).
+      await ensureJobForContract(tx, context, id);
       return contractView(updated);
     }
     const voided = voidContract(current, {
@@ -723,7 +735,8 @@ function isIdempotencyConflict(error: unknown) {
 export function contractsErrorResponse(error: unknown): Response {
   const reply = (message: string, status: number) =>
     Response.json({ error: message }, { status, headers: privateHeaders });
-  if (error instanceof OperationError) return reply(error.message, error.status);
+  if (error instanceof OperationError)
+    return reply(error.message, error.status);
   if (error instanceof ContractError) return reply(error.message, 422);
   if (error instanceof MoneyPathRequestError) return reply(error.message, 422);
   if (error instanceof ProposalInputError) return reply(error.message, 422);

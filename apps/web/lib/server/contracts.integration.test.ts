@@ -59,7 +59,12 @@ function snapshotFixture(
               kind: "direct",
               amount: { currency: "USD", amountMinor: totalMinor - 50000 },
               reimbursable: true,
-              source: { kind: "manual", reference: "fixture" },
+              source: {
+                module: "estimating",
+                recordId: "quote-1",
+                revision: "1",
+                provenance: "Fictional verified subcontractor quote",
+              },
             },
           ],
           terms: {
@@ -339,6 +344,18 @@ describe.skipIf(!process.env.DATABASE_URL)(
         ipAddress: SIGNER_IP,
         recordedBy: managerId,
       });
+      // Execution creates exactly one job and project in the same transaction.
+      const jobs = await db
+        .select()
+        .from(c.jobs)
+        .where(sql`${c.jobs.contractId} = ${contract.id}`);
+      expect(jobs).toHaveLength(1);
+      expect(jobs[0].status).toBe("pending-schedule");
+      const projects = await db
+        .select()
+        .from(s.projects)
+        .where(sql`${s.projects.id} = ${jobs[0].projectId}`);
+      expect(projects).toHaveLength(1);
     });
 
     it("rejects a signature for a different content hash with 422", async () => {
