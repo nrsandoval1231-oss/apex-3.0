@@ -45,11 +45,7 @@ export interface ContractRow {
 }
 
 const STATES: readonly string[] = ["pending-signature", "executed", "voided"];
-const METHODS: readonly string[] = [
-  "click-accept",
-  "e-sign",
-  "wet-ink-upload",
-];
+const METHODS: readonly string[] = ["click-accept", "e-sign", "wet-ink-upload"];
 const CURRENCIES: readonly string[] = ["USD", "CAD", "EUR", "GBP"];
 const SHA256_HEX = /^[a-f0-9]{64}$/;
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
@@ -58,11 +54,7 @@ const MAX_VOID_REASON = 500;
 
 export const DEFAULT_TERMS_REVISION = "standard-v1";
 
-function requireText(
-  value: unknown,
-  label: string,
-  max = 500,
-): string {
+function requireText(value: unknown, label: string, max = 500): string {
   if (typeof value !== "string" || !value.trim())
     throw new ProposalContractError(`${label} must be non-empty text.`);
   const trimmed = value.trim();
@@ -240,9 +232,7 @@ export function ProposalContract({
     );
     const result = await readJsonBody(response);
     if (!response.ok)
-      throw new Error(
-        result.error ?? "Contract information is unavailable.",
-      );
+      throw new Error(result.error ?? "Contract information is unavailable.");
     const row = result.contract as ContractRow | null | undefined;
     return row === null || row === undefined
       ? null
@@ -330,19 +320,19 @@ export function ProposalContract({
       contentHash: contract.contentHash,
       evidenceSha256: input.evidenceSha256,
     };
-    await mutate(
-      `/api/contracts/${encodeURIComponent(contract.id)}/actions`,
-      { ...body, idempotencyKey: keyFor(body) },
-    );
+    await mutate(`/api/contracts/${encodeURIComponent(contract.id)}/actions`, {
+      ...body,
+      idempotencyKey: keyFor(body),
+    });
   }
 
   async function voidContract(reason: string) {
     if (!contract) return;
     const body = { action: "void", reason };
-    await mutate(
-      `/api/contracts/${encodeURIComponent(contract.id)}/actions`,
-      { ...body, idempotencyKey: keyFor(body) },
-    );
+    await mutate(`/api/contracts/${encodeURIComponent(contract.id)}/actions`, {
+      ...body,
+      idempotencyKey: keyFor(body),
+    });
   }
 
   return (

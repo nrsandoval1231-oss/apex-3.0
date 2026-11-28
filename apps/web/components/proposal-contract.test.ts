@@ -82,9 +82,7 @@ describe("toContractView", () => {
     const view = toContractView(voided, 2);
     expect(view.state).toBe("voided");
     expect(view.voidedAt).toBe("2026-11-29T09:00:00Z");
-    expect(view.voidReason).toBe(
-      "Customer signed the wrong property address.",
-    );
+    expect(view.voidReason).toBe("Customer signed the wrong property address.");
     expect(view.signer).not.toBeNull();
   });
 
@@ -206,7 +204,13 @@ describe("toContractView", () => {
   });
 
   it("rejects a version number that is not a positive safe integer", () => {
-    for (const versionNumber of [0, -1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 2])
+    for (const versionNumber of [
+      0,
+      -1,
+      1.5,
+      Number.NaN,
+      Number.MAX_SAFE_INTEGER + 2,
+    ])
       expect(() => toContractView(pending, versionNumber)).toThrow(
         ProposalContractError,
       );

@@ -610,9 +610,7 @@ export function ProposalStudio({
                 proposalId={detail.id}
                 versionId={detail.versionId}
                 versionNumber={detail.version}
-                canManage={
-                  data.role === "manager" || data.role === "admin"
-                }
+                canManage={data.role === "manager" || data.role === "admin"}
               />
             )}
             <details className="proposal-audit">
