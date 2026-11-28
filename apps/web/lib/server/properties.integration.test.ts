@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import * as s from "../../../../packages/database/src/schema";
 import { closeDatabase, getDatabase, type Database } from "./db";
-import { getOpportunity, mutateLead, submitInquiry } from "./crm";
+import { getOpportunity, mutateLead, submitInquiry, createOrReuseProperty } from "./crm";
 import type { Context } from "./operations";
 
 describe.skipIf(!process.env.DATABASE_URL)(
@@ -140,6 +140,43 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(
         again.activities.some((a) => a.summary === "Property added and linked"),
       ).toBe(true);
+    });
+
+    it("converges concurrent inserts of the same address on one site", async () => {
+      const [customer] = await db
+        .insert(s.customers)
+        .values({
+          id: crypto.randomUUID(),
+          tenantId,
+          name: "Concurrent Owner",
+        })
+        .returning();
+      const [first, second] = await Promise.all([
+        createOrReuseProperty(db, ctx, customer.id, {
+          street: "9 Race Way",
+          city: "Lubbock",
+          state: "TX",
+          postalCode: "79401",
+        }),
+        createOrReuseProperty(db, ctx, customer.id, {
+          street: "9 race way.",
+          city: "Lubbock",
+          state: "TX",
+          postalCode: "79401",
+        }),
+      ]);
+      expect(first).toBe(second);
+      const rows = await db
+        .select()
+        .from(s.properties)
+        .where(
+          and(
+            eq(s.properties.tenantId, tenantId),
+            eq(s.properties.customerId, customer.id),
+          ),
+        );
+      expect(rows).toHaveLength(1);
+      expect(rows[0].id).toBe(first);
     });
 
     it("refuses another customer's or another workspace's site", async () => {

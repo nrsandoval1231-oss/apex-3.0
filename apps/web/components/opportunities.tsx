@@ -1183,9 +1183,16 @@ function PropertySection({
                   name="street"
                   required
                   maxLength={200}
-                  defaultValue={inquiryAddress}
+                  aria-describedby={
+                    inquiryAddress ? "property-street-hint" : undefined
+                  }
                 />
               </label>
+              {inquiryAddress && (
+                <p id="property-street-hint">
+                  From inquiry: {inquiryAddress}
+                </p>
+              )}
               <label>
                 City
                 <input name="city" maxLength={100} />

@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "property_customer_normalized_key_unique" ON "properties" USING btree ("tenant_id","customer_id","normalized_key") WHERE "properties"."normalized_key" is not null;
