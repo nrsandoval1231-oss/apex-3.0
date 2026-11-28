@@ -311,7 +311,8 @@ export class FakeAccountingAdapter implements AccountingPort {
       totalMinor: record.receipt.totalMinor,
       paidMinor: record.paidMinor,
       currency: record.receipt.currency,
-      verifiedAt: record.receipt.verifiedAt,
+      verifiedAt: this.clock(),
+      documentType: "invoice",
     };
   }
 

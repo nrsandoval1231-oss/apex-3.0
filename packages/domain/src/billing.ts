@@ -49,6 +49,8 @@ export interface BillingFacts {
 
 export type Eligibility = "eligible" | "not-eligible";
 
+export type AccountingDocumentType = "invoice" | "credit-memo";
+
 export interface AccountingInvoiceReceipt {
   readonly source: "quickbooks" | "fake";
   readonly externalInvoiceId: string;
@@ -57,6 +59,7 @@ export interface AccountingInvoiceReceipt {
   readonly paidMinor: number;
   readonly currency: Currency;
   readonly verifiedAt: string;
+  readonly documentType?: AccountingDocumentType;
 }
 
 export type BillingDiscrepancy =
@@ -267,6 +270,9 @@ export function buildBillingSchedule(
 
   const depositIndex = normalized.findIndex((term) => term.kind === "deposit");
   if (depositIndex > 0) fail("A deposit term, when present, must be first.");
+  const depositCount = normalized.filter((term) => term.kind === "deposit").length;
+  if (depositCount > 1)
+    fail("A billing schedule may include at most one deposit term.");
   const finalIndices = normalized.flatMap((term, index) =>
     term.kind === "final" ? [index] : [],
   );
@@ -368,15 +374,15 @@ export function billingEligibility(
   }
 }
 
-export function applyAccountingReceipt(
-  milestone: BillingMilestone,
-  receipt: AccountingInvoiceReceipt,
-): BillingAccountingState {
-  if (milestone === null || typeof milestone !== "object")
-    fail("A billing milestone is required.");
+/**
+ * Shared receipt validation used both when applying a receipt to a milestone and
+ * when re-validating receipts already recorded in a summary. A verified receipt
+ * is evidence, so it is held to the same constraints in every entry point.
+ */
+function assertValidReceipt(receipt: AccountingInvoiceReceipt): void {
   if (receipt === null || typeof receipt !== "object")
     fail("An accounting receipt is required.");
-  const currency = requireCurrency(receipt.currency, "Receipt currency");
+  requireCurrency(receipt.currency, "Receipt currency");
   if (receipt.source !== "quickbooks" && receipt.source !== "fake")
     fail('Receipt source must be "quickbooks" or "fake".');
   requireNonEmptyText(receipt.externalInvoiceId, "Receipt external invoice id");
@@ -391,6 +397,24 @@ export function applyAccountingReceipt(
   const paidMinor = requireSafeMinor(receipt.paidMinor, "Receipt paid amount");
   if (paidMinor < 0) fail("Receipt paid amount must be non-negative.");
   requireIsoUtc(receipt.verifiedAt, "Receipt verifiedAt");
+  if (
+    receipt.documentType !== undefined &&
+    receipt.documentType !== "invoice" &&
+    receipt.documentType !== "credit-memo"
+  )
+    fail('Receipt documentType must be "invoice" or "credit-memo".');
+}
+
+export function applyAccountingReceipt(
+  milestone: BillingMilestone,
+  receipt: AccountingInvoiceReceipt,
+): BillingAccountingState {
+  if (milestone === null || typeof milestone !== "object")
+    fail("A billing milestone is required.");
+  assertValidReceipt(receipt);
+  const currency = requireCurrency(receipt.currency, "Receipt currency");
+  const totalMinor = requireSafeMinor(receipt.totalMinor, "Receipt total");
+  const paidMinor = requireSafeMinor(receipt.paidMinor, "Receipt paid amount");
 
   const milestoneMinor = requireSafeMinor(
     milestone.amount?.amountMinor,
@@ -400,11 +424,21 @@ export function applyAccountingReceipt(
     milestone.amount?.currency,
     "Milestone currency",
   );
+  const isCredit = milestoneMinor < 0;
+  const expectedMinor = isCredit ? Math.abs(milestoneMinor) : milestoneMinor;
+
+  let documentMismatch = false;
+  if (isCredit) {
+    if (receipt.documentType !== "credit-memo") documentMismatch = true;
+  } else if (receipt.documentType === "credit-memo") {
+    documentMismatch = true;
+  }
 
   let discrepancy: BillingDiscrepancy | null = null;
   if (currency !== milestoneCurrency) discrepancy = "currency-mismatch";
-  else if (totalMinor !== milestoneMinor) discrepancy = "amount-mismatch";
   else if (paidMinor > totalMinor) discrepancy = "overpaid";
+  else if (documentMismatch || totalMinor !== expectedMinor)
+    discrepancy = "amount-mismatch";
 
   return { status: "verified", receipt, discrepancy };
 }
@@ -508,11 +542,14 @@ export function summarizeBilling(
       fail("Scheduled billing total exceeds safe integer minor units.");
 
     const receipt = verifiedReceiptOf(item.state);
-    const counted =
-      receipt !== null &&
-      receipt.status !== "void" &&
-      receipt.verifiedAt.length > 0;
-    if (!counted) {
+    if (receipt === null) {
+      unverifiedMinor += milestoneMinor;
+      if (!Number.isSafeInteger(unverifiedMinor))
+        fail("Unverified billing total exceeds safe integer minor units.");
+      continue;
+    }
+    assertValidReceipt(receipt);
+    if (receipt.status === "void") {
       unverifiedMinor += milestoneMinor;
       if (!Number.isSafeInteger(unverifiedMinor))
         fail("Unverified billing total exceeds safe integer minor units.");
