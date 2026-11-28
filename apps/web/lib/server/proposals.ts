@@ -845,7 +845,8 @@ export async function proposalAction(
     // Separation of duties: the actor who moved this version into internal review and the
     // version's creator may not approve it, even if they are a manager or owner.
     let submittedBy: string | null = null;
-    if (input.action === "approve") {
+    // Only an approval out of internal review is governed by separation of duties.
+    if (input.action === "approve" && row.status === "internal-review") {
       const [submission] = await tx
         .select({ actorId: p.proposalEvents.actorId })
         .from(p.proposalEvents)
