@@ -8,7 +8,11 @@ import {
   authOptions,
   authRateLimitOptions,
   authRateLimits,
+  noTrustedDevice,
   staffTwoFactorRequired,
+  stripTrustDeviceCookies,
+  withoutTrustDeviceCookies,
+  withoutTrustDeviceRequest,
 } from "./auth-config";
 
 describe("auth rate-limit options", () => {
@@ -214,5 +218,84 @@ describe("getAuth BETTER_AUTH_URL check", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe("trust-device refusal", () => {
+  it("strips both trust_device cookie names and keeps every other cookie, whatever the spacing", () => {
+    expect(
+      stripTrustDeviceCookies(
+        "  better-auth.session_token=abc ;better-auth.trust_device=t1.sig%3D;" +
+          "  __Secure-better-auth.trust_device = t2 ; theme=dark;; other=a=b ",
+      ),
+    ).toBe("better-auth.session_token=abc; theme=dark; other=a=b");
+    // Any cookie prefix, __Host-, case and a bare name are covered too.
+    expect(
+      stripTrustDeviceCookies(
+        "apex.trust_device=1;__Host-x.trust_device=2;BETTER-AUTH.TRUST_DEVICE=3;trust_device=4;a=1",
+      ),
+    ).toBe("a=1");
+    // Lookalikes are not trust cookies.
+    const kept =
+      "trust_device_hint=1; better-auth.trust_devices=2; mytrust_device=3; x=trust_device";
+    expect(stripTrustDeviceCookies(kept)).toBe(kept);
+    expect(stripTrustDeviceCookies("better-auth.trust_device=1")).toBe("");
+    expect(stripTrustDeviceCookies("")).toBe("");
+  });
+
+  it("strips the exact trust_device cookie names Better Auth reads for https and loopback http", async () => {
+    for (const [url, expected] of [
+      ["https://staging.apex.example", "__Secure-better-auth.trust_device"],
+      ["http://127.0.0.1:3100", "better-auth.trust_device"],
+    ] as const) {
+      const context = await betterAuth({
+        ...authOptions(url),
+        secret: "x".repeat(40),
+      }).$context;
+      const name = context.createAuthCookie("trust_device").name;
+      expect(name).toBe(expected);
+      expect(stripTrustDeviceCookies(`${name}=v; keep=1`)).toBe("keep=1");
+    }
+  });
+
+  it("copies request headers without trust cookies and leaves the original alone", () => {
+    expect(withoutTrustDeviceCookies(undefined)).toBeUndefined();
+    expect(withoutTrustDeviceCookies(new Headers())).toBeUndefined();
+    expect(
+      withoutTrustDeviceCookies(new Headers({ cookie: "a=1; b=2" })),
+    ).toBeUndefined();
+    const original = new Headers({
+      origin: "https://apex.example",
+      cookie: "better-auth.trust_device=t; better-auth.session_token=s",
+    });
+    const copy = withoutTrustDeviceCookies(original)!;
+    expect(copy.get("cookie")).toBe("better-auth.session_token=s");
+    expect(copy.get("origin")).toBe("https://apex.example");
+    expect(original.get("cookie")).toContain("trust_device");
+    // Only a trust cookie: the header is kept but empty, so it overrides the original.
+    expect(
+      withoutTrustDeviceCookies(
+        new Headers({ cookie: "__Secure-better-auth.trust_device=t" }),
+      )?.get("cookie"),
+    ).toBe("");
+  });
+
+  it("forces trustDevice off in a two-factor request body", () => {
+    expect(
+      withoutTrustDeviceRequest({ code: "123456", trustDevice: true }),
+    ).toEqual({
+      code: "123456",
+      trustDevice: false,
+    });
+    expect(withoutTrustDeviceRequest({ code: "123456" })).toBeUndefined();
+    for (const body of [undefined, null, "trustDevice", [], 1])
+      expect(withoutTrustDeviceRequest(body)).toBeUndefined();
+  });
+
+  it("is installed in the shared options next to a zero trust lifetime", () => {
+    const plugins = authOptions("https://apex.example").plugins;
+    expect(plugins).toContain(noTrustedDevice);
+    const twoFactor = plugins.find((plugin) => plugin.id === "two-factor");
+    expect(twoFactor?.options).toMatchObject({ trustDeviceMaxAge: 0 });
   });
 });

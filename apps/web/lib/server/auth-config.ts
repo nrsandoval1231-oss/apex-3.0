@@ -1,4 +1,5 @@
-import type { BetterAuthOptions } from "better-auth";
+import type { BetterAuthOptions, BetterAuthPlugin } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { ConfigurationError } from "./config-error";
 
@@ -69,6 +70,86 @@ export function authCookieSecurity(baseURL: string | undefined): {
   return { useSecureCookies: true };
 }
 
+// "Trust this device" is refused outright. The two-factor plugin skips the second
+// factor when a sign-in carries a signed trust_device cookie whose verification
+// record has not expired yet; trustDeviceMaxAge: 0 alone only makes that record
+// expire "now", so a clock that steps backwards (or skew between isolates) would
+// let a password-only sign-in through. Stripping the cookie from every request
+// makes the plugin always demand the second factor, even for a record and cookie
+// issued before this change; dropping trustDevice from request bodies stops new
+// records and cookies from being issued at all.
+
+// The plugin's cookie is "<prefix>.trust_device", optionally __Secure-/__Host- prefixed.
+function isTrustDeviceCookieName(name: string): boolean {
+  return /(^|\.)trust_device$/i.test(
+    name.trim().replace(/^__(secure|host)-/i, ""),
+  );
+}
+
+// Removes every trust_device cookie from a Cookie header and keeps all others
+// (the same ";"-separated, "="-split name rules Better Auth uses to read it).
+export function stripTrustDeviceCookies(cookieHeader: string): string {
+  return cookieHeader
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part && !isTrustDeviceCookieName(part.split("=", 1)[0]!))
+    .join("; ");
+}
+
+// A copy of the request headers without trust_device cookies, or undefined when
+// there is nothing to remove.
+export function withoutTrustDeviceCookies(
+  headers: Headers | undefined,
+): Headers | undefined {
+  const cookie = headers?.get("cookie");
+  if (!headers || !cookie) return undefined;
+  const stripped = stripTrustDeviceCookies(cookie);
+  if (stripped === cookie) return undefined;
+  const copy = new Headers(headers);
+  // Set, not delete: Better Auth merges returned headers over the request's own.
+  copy.set("cookie", stripped);
+  return copy;
+}
+
+// A copy of a two-factor request body with trustDevice forced off, or undefined
+// when the body does not ask for it.
+export function withoutTrustDeviceRequest(
+  body: unknown,
+): Record<string, unknown> | undefined {
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    return undefined;
+  if (!("trustDevice" in body)) return undefined;
+  // false, not delete: Better Auth merges a hook's body over the original.
+  return { ...(body as Record<string, unknown>), trustDevice: false };
+}
+
+export const noTrustedDevice = {
+  id: "apex-no-trusted-device",
+  hooks: {
+    before: [
+      {
+        matcher: (ctx) =>
+          /trust_device/i.test(
+            (ctx.headers ?? ctx.request?.headers)?.get("cookie") ?? "",
+          ),
+        handler: createAuthMiddleware(async (ctx) => {
+          const headers = withoutTrustDeviceCookies(
+            ctx.headers ?? ctx.request?.headers,
+          );
+          return headers ? { context: { headers } } : undefined;
+        }),
+      },
+      {
+        matcher: (ctx) => ctx.path?.startsWith("/two-factor/") === true,
+        handler: createAuthMiddleware(async (ctx) => {
+          const body = withoutTrustDeviceRequest(ctx.body);
+          return body ? { context: { body } } : undefined;
+        }),
+      },
+    ],
+  },
+} satisfies BetterAuthPlugin;
+
 // The Better Auth options that need no database, secret or environment flags, shared
 // by getAuth() and the cookie tests. Throws a ConfigurationError for an unsafe baseURL.
 export function authOptions(baseURL: string) {
@@ -86,8 +167,9 @@ export function authOptions(baseURL: string) {
       twoFactor({
         issuer: TWO_FACTOR_ISSUER,
         // Staff must complete the second factor on every sign-in: a "trust this
-        // device" cookie would let a stolen browser profile skip it. A zero
-        // lifetime makes any trust record expire immediately.
+        // device" cookie would let a stolen browser profile skip it. The
+        // noTrustedDevice plugin (next in this list) enforces that; a zero
+        // lifetime is the backstop that makes any trust record expire immediately.
         trustDeviceMaxAge: 0,
         twoFactorCookieMaxAge: 300,
         // Per account, across challenges: lock for 15 minutes after ten failed codes.
@@ -99,6 +181,7 @@ export function authOptions(baseURL: string) {
         // TOTP enrollment only turns two-factor on once a code is verified.
         skipVerificationOnEnable: false,
       }),
+      noTrustedDevice,
     ],
     advanced: {
       ...authCookieSecurity(baseURL),
