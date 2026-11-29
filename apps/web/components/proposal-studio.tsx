@@ -48,7 +48,12 @@ type Detail = {
     readiness: string;
     createdAt: string;
   }[];
-  events: { id: string; eventType: string; createdAt: string }[];
+  events: {
+    id: string;
+    eventType: string;
+    createdAt: string;
+    payload?: { selfApproved?: boolean };
+  }[];
 };
 const readable = (text: string) => text.replaceAll("-", " ");
 export function ProposalStudio({
@@ -266,13 +271,16 @@ export function ProposalStudio({
     }
   }
   const current = detail && detail.version === detail.currentVersion;
-  // Separation of duties: the signed-in user who submitted or created this exact version
-  // may not approve it. The server still enforces this; the UI only disables the action.
+  // Separation of duties: a manager who submitted or created this exact version may not
+  // approve it; an administrator may. The server still enforces this; the UI only disables
+  // the action for the non-admin.
   const viewerId = data?.currentUser.id;
-  const sameReviewer =
+  const ownVersion =
     !!viewerId &&
     !!detail &&
     (detail.submittedBy === viewerId || detail.versionCreatedBy === viewerId);
+  const sameReviewer = ownVersion && data?.role !== "admin";
+  const adminSelfApproval = ownVersion && data?.role === "admin";
   // A revoked or lapsed link can be replaced while customer review is still open.
   const reshare =
     !!detail &&
@@ -509,7 +517,7 @@ export function ProposalStudio({
                     onClick={() => void act("approve")}
                     disabled={sameReviewer}
                     aria-describedby={
-                      sameReviewer
+                      sameReviewer || adminSelfApproval
                         ? `own-approval-${detail.versionId}`
                         : undefined
                     }
@@ -518,8 +526,14 @@ export function ProposalStudio({
                   </Button>
                   {sameReviewer && (
                     <small id={`own-approval-${detail.versionId}`}>
-                      You submitted this version, so another manager or
-                      administrator must approve it.
+                      You created or submitted this version, so another manager
+                      or administrator must approve it.
+                    </small>
+                  )}
+                  {adminSelfApproval && (
+                    <small id={`own-approval-${detail.versionId}`}>
+                      This version is yours; approving it is recorded as an
+                      administrator self-approval.
                     </small>
                   )}
                 </>
@@ -651,8 +665,11 @@ export function ProposalStudio({
               <ul>
                 {detail.events.map((event) => (
                   <li key={event.id}>
-                    {readable(event.eventType)} ·{" "}
-                    {new Date(event.createdAt).toLocaleString()}
+                    {readable(event.eventType)}
+                    {event.payload?.selfApproved
+                      ? " (administrator self-approval)"
+                      : ""}{" "}
+                    · {new Date(event.createdAt).toLocaleString()}
                   </li>
                 ))}
               </ul>

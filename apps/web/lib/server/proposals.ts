@@ -860,8 +860,10 @@ export async function proposalAction(
         "Select the current exact proposal version",
       );
     // Separation of duties: the actor who moved this version into internal review and the
-    // version's creator may not approve it, even if they are a manager or owner.
+    // version's creator may not approve it, unless they are an administrator (owner
+    // decision 2026-11-29); that self-approval is recorded on the approval event.
     let submittedBy: string | null = null;
+    let selfApproved = false;
     // Only an approval out of internal review is governed by separation of duties.
     if (input.action === "approve" && row.status === "internal-review") {
       const [submission] = await tx
@@ -878,11 +880,14 @@ export async function proposalAction(
         .orderBy(desc(p.proposalEvents.createdAt))
         .limit(1);
       submittedBy = submission?.actorId ?? null;
-      if (context.userId === submittedBy || context.userId === v.createdBy)
-        throw new OperationError(
-          403,
-          "A different reviewer must approve this proposal",
-        );
+      if (context.userId === submittedBy || context.userId === v.createdBy) {
+        if (context.role !== "admin")
+          throw new OperationError(
+            403,
+            "A different reviewer must approve this proposal",
+          );
+        selfApproved = true;
+      }
     }
     if (input.action === "revoke" || input.action === "handoff") {
       let handoff: ReturnType<typeof contractReviewPacket> | undefined;
@@ -1020,6 +1025,7 @@ export async function proposalAction(
         "An active private review link already exists. Revoke it before issuing a new one.",
       );
     const payload: Record<string, unknown> = { contentHash: v.contentHash };
+    if (selfApproved) payload.selfApproved = true;
     let reviewUrl: string | undefined;
     if (input.action === "share") {
       if (!row.customerId)

@@ -43,7 +43,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       memberId = crypto.randomUUID(),
       reviewerId = crypto.randomUUID(),
       otherManagerId = crypto.randomUUID(),
-      otherReviewerId = crypto.randomUUID();
+      otherReviewerId = crypto.randomUUID(),
+      adminId = crypto.randomUUID();
     const customerId = crypto.randomUUID(),
       otherCustomerId = crypto.randomUUID(),
       reassignedCustomerId = crypto.randomUUID();
@@ -66,6 +67,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       userId: otherReviewerId,
       role: "manager",
     };
+    // An administrator may approve their own proposal (owner decision 2026-11-29).
+    const admin: Context = { tenantId, userId: adminId, role: "admin" };
     const shareSecret = "proposal-share-test-secret-0123456789ab";
     const storage = memoryArtifactStorage();
     const saved = {
@@ -108,11 +111,17 @@ describe.skipIf(!process.env.DATABASE_URL)(
           name: "Other Reviewer",
           email: `${otherReviewerId}@example.test`,
         },
+        {
+          id: adminId,
+          name: "Proposal Admin",
+          email: `${adminId}@example.test`,
+        },
       ]);
       await db.insert(s.memberships).values([
         { tenantId, userId: managerId, role: "manager" },
         { tenantId, userId: memberId, role: "member" },
         { tenantId, userId: reviewerId, role: "manager" },
+        { tenantId, userId: adminId, role: "admin" },
         { tenantId: otherTenant, userId: otherManagerId, role: "manager" },
         { tenantId: otherTenant, userId: otherReviewerId, role: "manager" },
       ]);
@@ -226,7 +235,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         await tx
           .delete(s.user)
           .where(
-            sql`${s.user.id} in (${managerId},${memberId},${reviewerId},${otherManagerId},${otherReviewerId})`,
+            sql`${s.user.id} in (${managerId},${memberId},${reviewerId},${adminId},${otherManagerId},${otherReviewerId})`,
           );
         await tx
           .delete(s.tenants)
@@ -497,6 +506,101 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(pinned[0].versionId).toBe(created.versionId);
       expect(pinned[0].actorId).toBe(reviewerId);
       expect(pinned[0].payload.contentHash).toMatch(/^[0-9a-f]{64}$/);
+      // A normal approval by a different reviewer is not marked as a self-approval.
+      expect(pinned[0].payload.selfApproved).toBeUndefined();
+    });
+    it("does not mark an administrator's approval of a manager's version as self-approval", async () => {
+      const created = await generateProposal(db, manager, {
+        opportunityId,
+        requestedType: "preliminary",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      await proposalAction(db, manager, created.id, {
+        action: "submit",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      const approved = await proposalAction(db, admin, created.id, {
+        action: "approve",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      expect(approved.status).toBe("approved");
+      const [event] = await db
+        .select()
+        .from(p.proposalEvents)
+        .where(
+          and(
+            eq(p.proposalEvents.tenantId, tenantId),
+            eq(p.proposalEvents.proposalId, created.id),
+            eq(p.proposalEvents.eventType, "approved"),
+          ),
+        );
+      expect(event.actorId).toBe(adminId);
+      expect(event.payload.selfApproved).toBeUndefined();
+    });
+    it("records self-approval when an administrator submits then approves a manager's version", async () => {
+      const created = await generateProposal(db, manager, {
+        opportunityId,
+        requestedType: "preliminary",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      await proposalAction(db, admin, created.id, {
+        action: "submit",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      const approved = await proposalAction(db, admin, created.id, {
+        action: "approve",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      expect(approved.status).toBe("approved");
+      const [event] = await db
+        .select()
+        .from(p.proposalEvents)
+        .where(
+          and(
+            eq(p.proposalEvents.tenantId, tenantId),
+            eq(p.proposalEvents.proposalId, created.id),
+            eq(p.proposalEvents.eventType, "approved"),
+          ),
+        );
+      expect(event.payload.selfApproved).toBe(true);
+    });
+    it("lets an administrator approve a version they created and submitted, recording it", async () => {
+      const created = await generateProposal(db, admin, {
+        opportunityId,
+        requestedType: "preliminary",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      await proposalAction(db, admin, created.id, {
+        action: "submit",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      const approved = await proposalAction(db, admin, created.id, {
+        action: "approve",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      expect(approved.status).toBe("approved");
+      expect((await getProposal(db, admin, created.id)).status).toBe(
+        "approved",
+      );
+      const [event] = await db
+        .select()
+        .from(p.proposalEvents)
+        .where(
+          and(
+            eq(p.proposalEvents.tenantId, tenantId),
+            eq(p.proposalEvents.proposalId, created.id),
+            eq(p.proposalEvents.eventType, "approved"),
+          ),
+        );
+      expect(event.actorId).toBe(adminId);
+      expect(event.payload.selfApproved).toBe(true);
+      expect(event.payload.contentHash).toMatch(/^[0-9a-f]{64}$/);
     });
     it("explicitly revokes a shared preliminary proposal even without a preset snapshot expiration", async () => {
       const created = await generateProposal(db, manager, {

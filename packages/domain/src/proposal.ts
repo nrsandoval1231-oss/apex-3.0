@@ -1359,11 +1359,13 @@ export function assertProposalTransition(
       "A manager or administrator must perform this proposal action.",
     );
   // Separation of duties: whoever submitted a version for internal review, and whoever
-  // created that version, cannot be the one who approves it. Administrators and owners
-  // are not exempt.
+  // created that version, cannot be the one who approves it. Owner decision 2026-11-29:
+  // an administrator may approve their own proposal (the server records it on the
+  // approval event); managers remain bound and need a different reviewer.
   if (
     to === "approved" &&
     from === "internal-review" &&
+    context.role !== "admin" &&
     context.actorId !== undefined &&
     (context.actorId === context.submittedBy ||
       context.actorId === context.createdBy)

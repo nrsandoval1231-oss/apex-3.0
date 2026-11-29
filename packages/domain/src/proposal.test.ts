@@ -758,9 +758,22 @@ describe("proposal audit corrections", () => {
     expect(() =>
       assertProposalTransition("internal-review", "approved", approval),
     ).toThrow("A different reviewer must approve this proposal");
-    // An administrator/owner is not exempt from the separation of duties.
+    // An administrator may approve a version they created and submitted (owner decision).
+    for (const own of [
+      {},
+      { submittedBy: "staff-member" },
+      { createdBy: "staff-creator" },
+    ])
+      expect(() =>
+        assertProposalTransition("internal-review", "approved", {
+          ...approval,
+          ...own,
+          role: "admin",
+        }),
+      ).not.toThrow();
+    // Administrators are still bound by the other transition rules.
     expect(() =>
-      assertProposalTransition("internal-review", "approved", {
+      assertProposalTransition("draft", "approved", {
         ...approval,
         role: "admin",
       }),
