@@ -4,6 +4,7 @@
 export type ConfigurationCode =
   | "config.better_auth_secret"
   | "config.better_auth_url"
+  | "config.better_auth_url_https"
   | "config.require_2fa_flag"
   | "config.rate_limit_relax_flag"
   | "config.database_url";

@@ -99,7 +99,7 @@ Sign in at `/today` with `manager@apex.local` / `Apex-local-2026!` (also `admin@
 | Variable | Required for | Notes |
 |---|---|---|
 | `DATABASE_URL` | Local runs, migrations, tests | Never set on the Worker; the Worker always uses the `HYPERDRIVE` binding. |
-| `BETTER_AUTH_URL` | Everything that changes state | Exact public origin; origin checks fail closed (503) without it. |
+| `BETTER_AUTH_URL` | Everything that changes state | Exact public origin; origin checks fail closed (503) without it. Must be https; plain http is refused (503) unless the host is loopback. |
 | `BETTER_AUTH_SECRET` | Sessions, inquiry intake | At least 32 random characters. Also keys the inquiry rate-limit fingerprints (keyed HMAC of the client IP, IPv6 bucketed per /64); rotating it resets those buckets. Intake returns 503 without it. |
 | `PROPOSAL_SHARE_SECRET` | Sharing proposals | At least 32 characters, distinct from `BETTER_AUTH_SECRET`; sharing fails closed without it. |
 | `APEX_INQUIRY_TENANT_ID` | Public intake | UUID of a provisioned workspace. |
@@ -114,7 +114,7 @@ Sign in at `/today` with `manager@apex.local` / `Apex-local-2026!` (also `admin@
 
 ### Security behavior
 
-- Better Auth rate limiting is stored in PostgreSQL: five sign-ins per minute per Cloudflare client address, and five attempts per minute per address for each second-factor endpoint. Sessions are database-backed with a 7-day sliding lifetime and no cookie cache. TOTP and backup codes are available at sign-in.
+- Better Auth rate limiting is stored in PostgreSQL: five sign-ins per minute per Cloudflare client address, and five attempts per minute per address for each second-factor endpoint. Sessions are database-backed with a 7-day sliding lifetime and no cookie cache. TOTP and backup codes are available at sign-in. Auth cookies are always Secure with the `__Secure-` prefix; only a plain-http loopback `BETTER_AUTH_URL` (local development and tests) turns that off, and any other non-https value is refused.
 - Inquiry intake is limited per caller per hour, with a workspace-wide backstop and a hard ceiling.
 - Inquiry and lead-activity evidence is append-only. The only permitted change is an operator-run personal-data redaction (see Operator scripts).
 - API errors never expose internal error text: validation failures return 422 with a safe message, conflicts 409, and unexpected failures a generic 503.
