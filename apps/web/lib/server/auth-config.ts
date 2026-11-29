@@ -1,3 +1,5 @@
+import type { BetterAuthOptions } from "better-auth";
+import { twoFactor } from "better-auth/plugins/two-factor";
 import { ConfigurationError } from "./config-error";
 
 // Pure Better Auth configuration helpers (no I/O) so limits and policy flags can be
@@ -42,6 +44,75 @@ export function isLoopbackHttp(origin: string | undefined): boolean {
   } catch {
     return false;
   }
+}
+
+// Auth cookies (session, dont_remember, two_factor) are Secure with the __Secure-
+// prefix on every non-loopback origin. Better Auth would otherwise decide from the
+// baseURL string, so a plain-http deployment URL would silently drop Secure. Fail
+// closed instead: BETTER_AUTH_URL must be https, or plain http on a loopback host
+// (local development, Playwright and the CI Worker smoke), where Secure is off.
+export function authCookieSecurity(baseURL: string | undefined): {
+  useSecureCookies: boolean;
+} {
+  if (isLoopbackHttp(baseURL)) return { useSecureCookies: false };
+  let protocol: string | undefined;
+  try {
+    protocol = new URL(baseURL ?? "").protocol;
+  } catch {
+    protocol = undefined;
+  }
+  if (protocol !== "https:")
+    throw new ConfigurationError(
+      "config.better_auth_url_https",
+      "BETTER_AUTH_URL must be an https origin (plain http is allowed only for a loopback host)",
+    );
+  return { useSecureCookies: true };
+}
+
+// The Better Auth options that need no database, secret or environment flags, shared
+// by getAuth() and the cookie tests. Throws a ConfigurationError for an unsafe baseURL.
+export function authOptions(baseURL: string) {
+  return {
+    baseURL,
+    trustedOrigins: [baseURL],
+    emailAndPassword: { enabled: true, disableSignUp: true },
+    plugins: [
+      twoFactor({
+        issuer: TWO_FACTOR_ISSUER,
+        // Staff must complete the second factor on every sign-in: a "trust this
+        // device" cookie would let a stolen browser profile skip it. A zero
+        // lifetime makes any trust record expire immediately.
+        trustDeviceMaxAge: 0,
+        twoFactorCookieMaxAge: 300,
+        // Per account, across challenges: lock for 15 minutes after ten failed codes.
+        accountLockout: {
+          enabled: true,
+          maxFailedAttempts: 10,
+          durationSeconds: 900,
+        },
+        // TOTP enrollment only turns two-factor on once a code is verified.
+        skipVerificationOnEnable: false,
+      }),
+    ],
+    advanced: {
+      ...authCookieSecurity(baseURL),
+      database: { generateId: () => crypto.randomUUID() },
+      // Cloudflare owns this header; do not trust a caller-supplied X-Forwarded-For.
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+    },
+    session: {
+      // Sliding idle timeout: a session survives seven days without use and is
+      // extended at most once a day while in use. Sessions live in PostgreSQL, so
+      // revoking one takes effect on the next request.
+      expiresIn: SESSION_EXPIRES_IN,
+      updateAge: SESSION_UPDATE_AGE,
+      // Sensitive actions (such as disabling two-factor) need a recent sign-in.
+      freshAge: SESSION_FRESH_AGE,
+      // No signed-cookie session cache: it would keep a revoked session or a
+      // changed role valid until the cache expires. authorize() reads the database.
+      cookieCache: { enabled: false },
+    },
+  } satisfies BetterAuthOptions;
 }
 
 export function authRateLimitOptions(
