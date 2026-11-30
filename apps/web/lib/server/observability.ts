@@ -66,7 +66,12 @@ function causeChain(error: unknown): unknown[] {
   const chain: unknown[] = [];
   for (let current = error; current && chain.length < 4;) {
     chain.push(current);
-    current = (current as { cause?: unknown }).cause;
+    try {
+      current = (current as { cause?: unknown }).cause;
+    } catch {
+      // An unreadable cause must not stop the error itself from being reported.
+      break;
+    }
   }
   return chain;
 }

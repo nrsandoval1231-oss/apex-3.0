@@ -213,4 +213,18 @@ describe("cause chain codes", () => {
     expect(isInvalidTextInput("22021")).toBe(false);
     expect(isInvalidTextInput(undefined)).toBe(false);
   });
+
+  it("still reports an error whose cause cannot be read", () => {
+    const unreadable = Object.defineProperty(
+      Object.assign(new Error("outer"), { code: "42501" }),
+      "cause",
+      {
+        get() {
+          throw new Error("unreadable cause");
+        },
+      },
+    );
+    expect(sanitizeError(unreadable, { route: "auth" }).code).toBe("42501");
+    expect(isInvalidTextInput(unreadable)).toBe(false);
+  });
 });
