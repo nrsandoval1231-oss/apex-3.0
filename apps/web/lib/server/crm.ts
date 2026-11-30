@@ -192,15 +192,21 @@ export async function getCrmSnapshot(
   };
 }
 
+// PostgreSQL text cannot hold NUL (SQLSTATE 22021). Trim does not remove it, so it is
+// refused anywhere in the value, as a 400 rather than a database error.
+const noNul = (value: string) => !value.includes("\0");
 const searchInput = z
   .object({
     view: z.enum(opportunityViews).default("all"),
-    q: z.string().trim().max(SEARCH_QUERY_MAX).optional(),
+    q: z.string().trim().max(SEARCH_QUERY_MAX).refine(noNul).optional(),
     division: z.enum(divisions).optional(),
-    source: z.string().trim().min(1).max(300).optional(),
+    source: z.string().trim().min(1).max(300).refine(noNul).optional(),
     stage: z.enum(stages).optional(),
     owner: z
-      .union([z.literal("unassigned"), z.string().min(1).max(200)])
+      .union([
+        z.literal("unassigned"),
+        z.string().min(1).max(200).refine(noNul),
+      ])
       .optional(),
     qualification: z.enum(qualifications).optional(),
     cursor: z.string().max(200).optional(),

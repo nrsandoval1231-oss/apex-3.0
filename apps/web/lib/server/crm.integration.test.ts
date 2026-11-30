@@ -26,6 +26,7 @@ import {
   UNIDENTIFIED_CALLER,
 } from "./crm";
 import type { Context } from "./operations";
+import { registerErrorReporter } from "./observability";
 import {
   CRM_ACTIVITIES_PER_LEAD,
   CRM_DETAIL_HISTORY_LIMIT,
@@ -711,6 +712,26 @@ describe.skipIf(!process.env.DATABASE_URL)(
       // A closed lead still opens directly.
       expect((await getOpportunity(db, ctx, ids[1])).lead.stage).toBe("won");
     });
+    it("refuses a NUL character in q, source or owner with 400 instead of reaching PostgreSQL", async () => {
+      const search = (params: Record<string, string>) =>
+        searchOpportunities(db, ctx, new URLSearchParams(params));
+      for (const name of ["q", "source", "owner"])
+        for (const value of ["x\0", "\0x", "a\0b", "\0"])
+          await expect(
+            search({ [name]: value }),
+            `${name}=${JSON.stringify(value)}`,
+          ).rejects.toMatchObject({
+            status: 400,
+            message: "Invalid opportunity search",
+          });
+      // Ordinary text, including other control characters, still searches.
+      await expect(search({ q: "no such lead \t" })).resolves.toMatchObject({
+        leads: [],
+      });
+      await expect(search({ source: "nowhere" })).resolves.toMatchObject({
+        leads: [],
+      });
+    });
     it("pages leads created within the same millisecond without skipping any", async () => {
       const token = `Micro${crypto.randomUUID().slice(0, 8)}`;
       const ids = [
@@ -974,6 +995,36 @@ describe.skipIf(!process.env.DATABASE_URL)(
         }
         expect(verifier).not.toHaveBeenCalled();
         expect(await rowsFor(submission.submissionId)).toHaveLength(0);
+      });
+      it("answers a NUL character in an inquiry field with 400, no report and nothing stored", async () => {
+        stubVerifier(() => verdict(true));
+        const reporter = vi.fn();
+        registerErrorReporter(reporter);
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        try {
+          for (const [field, value] of [
+            ["name", "before\0after"],
+            ["details", "before\0after"],
+            ["name", "lone \ud800 surrogate"],
+            ["details", "lone \udc00 surrogate"],
+          ] as const) {
+            const submission = input({
+              details: `nul ${crypto.randomUUID()}`,
+              [field]: value,
+            });
+            const response = await post(
+              { ...submission, turnstileToken: "t" },
+              { ip: "198.51.100.9" },
+            );
+            expect(response.status, field).toBe(400);
+            expect(await rowsFor(submission.submissionId)).toHaveLength(0);
+          }
+          expect(reporter).not.toHaveBeenCalled();
+          expect(logged).not.toHaveBeenCalled();
+        } finally {
+          registerErrorReporter(undefined);
+          logged.mockRestore();
+        }
       });
       it("rejects a missing or refused token with a generic 403 and stores nothing", async () => {
         stubVerifier(() => verdict(false, ["invalid-input-response"]));

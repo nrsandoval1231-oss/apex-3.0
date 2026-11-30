@@ -76,6 +76,12 @@ export function authOptions(baseURL: string) {
     baseURL,
     trustedOrigins: [baseURL],
     emailAndPassword: { enabled: true, disableSignUp: true },
+    // Rethrow an error that escapes an endpoint, so the auth route can report it
+    // (scrubbed) and answer 503; by default Better Auth logs the raw error, which can
+    // quote the signed-in email, and returns an empty 500. Errors Better Auth catches
+    // itself never reach this: the logger set in auth.ts reports those. Expected
+    // failures (wrong password, bad input, rate limit) stay ordinary responses.
+    onAPIError: { throw: true },
     plugins: [
       twoFactor({
         issuer: TWO_FACTOR_ISSUER,

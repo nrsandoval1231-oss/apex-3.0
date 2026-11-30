@@ -60,6 +60,17 @@ function codeOf(value: unknown): string | null {
   return typeof code === "string" && CODE.test(code) ? code : null;
 }
 
+// The error and its causes, outermost first, at most four levels: database drivers and
+// libraries wrap the useful code (a SQLSTATE) a level or two down.
+function causeChain(error: unknown): unknown[] {
+  const chain: unknown[] = [];
+  for (let current = error; current && chain.length < 4;) {
+    chain.push(current);
+    current = (current as { cause?: unknown }).cause;
+  }
+  return chain;
+}
+
 export function sanitizeError(
   error: unknown,
   context: ServerErrorContext,
@@ -75,7 +86,10 @@ export function sanitizeError(
     return { ...base, name: `NonError:${typeof error}`, code: null };
   const name = LABEL.test(error.name) ? error.name : "Error";
   // Database drivers wrap the useful code (for example a PostgreSQL SQLSTATE) in `cause`.
-  const code = codeOf(error) ?? codeOf((error as { cause?: unknown }).cause);
+  const code =
+    causeChain(error)
+      .map(codeOf)
+      .find((c) => c !== null) ?? null;
   const causeName = (error as { causeName?: unknown }).causeName;
   return {
     ...base,
@@ -101,4 +115,15 @@ export function reportServerError(
   } catch {
     // ignored by design
   }
+}
+
+// PostgreSQL refuses text a caller could send but it cannot store: a NUL (22021, and
+// 22P05 inside jsonb). That is bad input, not a server fault, so it is never reported.
+// The driver wraps the SQLSTATE in `cause`, so the cause chain is followed a few levels.
+const UNSTORABLE_TEXT_CODES = new Set(["22021", "22P05"]);
+export function isInvalidTextInput(error: unknown): boolean {
+  return causeChain(error).some((link) => {
+    const code = codeOf(link);
+    return code !== null && UNSTORABLE_TEXT_CODES.has(code);
+  });
 }
