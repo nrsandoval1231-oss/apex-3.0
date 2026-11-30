@@ -23,13 +23,29 @@ export function trackAuthFailures<T>(
 // server failed: a bad OAuth state (StateError, code state_*, except a failure to
 // create one) or a callback query that does not parse (ZodError).
 function isCallerCaused(error: Error): boolean {
-  const code = (error as { code?: unknown }).code;
-  return (
-    error.name === "ZodError" ||
-    (typeof code === "string" &&
-      code.startsWith("state_") &&
-      code !== "state_generation_error")
-  );
+  try {
+    const code = (error as { code?: unknown }).code;
+    return (
+      error.name === "ZodError" ||
+      (typeof code === "string" &&
+        code.startsWith("state_") &&
+        code !== "state_generation_error")
+    );
+  } catch {
+    // Unreadable: treat it as a server fault, so it is reported.
+    return false;
+  }
+}
+
+// The Errors in a logged value: itself, or one level into a plain object.
+function errorsIn(value: unknown): Error[] {
+  try {
+    if (value instanceof Error) return [value];
+    if (!value || Object.getPrototypeOf(value) !== Object.prototype) return [];
+    return Object.values(value).filter((v): v is Error => v instanceof Error);
+  } catch {
+    return [];
+  }
 }
 
 // Operational signal for log calls that carry no Error: a static code chosen from the
@@ -67,13 +83,7 @@ function notice(level: string, message: unknown) {
 export const authLogger = {
   log(level: string, message: unknown, ...args: unknown[]) {
     const scope = requestScope.getStore();
-    const errors = [message, ...args].flatMap((value) =>
-      value instanceof Error
-        ? [value]
-        : value && Object.getPrototypeOf(value) === Object.prototype
-          ? Object.values(value).filter((v): v is Error => v instanceof Error)
-          : [],
-    );
+    const errors = [message, ...args].flatMap(errorsIn);
     if (errors.length === 0) return notice(level, message);
     for (const error of errors) {
       if (isInvalidTextInput(error)) {

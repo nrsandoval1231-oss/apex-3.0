@@ -21,6 +21,34 @@ describe("auth logger", () => {
     vi.restoreAllMocks();
   });
 
+  it("reports an error, and never throws, when its properties cannot be read", async () => {
+    const unreadable = (key: string) =>
+      Object.defineProperty(new Error("jane@example.com"), key, {
+        get() {
+          throw new Error("unreadable jane@example.com");
+        },
+      });
+    for (const value of [unreadable("code"), unreadable("name")]) {
+      reporter.mockReset();
+      const scope = fresh();
+      await trackAuthFailures(scope, async () => {
+        authLogger.log("error", "failed", value);
+      });
+      expect(scope.reported).toBe(true);
+      expect(reporter).toHaveBeenCalledTimes(1);
+    }
+    const scope = fresh();
+    await trackAuthFailures(scope, async () => {
+      authLogger.log("error", "failed for jane@example.com", {
+        get error() {
+          throw new Error("unreadable jane@example.com");
+        },
+      });
+    });
+    expect(scope.reported).toBe(false);
+    expect(lines().join(" ")).not.toContain("jane");
+  });
+
   describe("log calls without an Error", () => {
     it.each([
       [

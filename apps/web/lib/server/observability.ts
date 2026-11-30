@@ -116,7 +116,18 @@ export function reportServerError(
   error: unknown,
   context: ServerErrorContext,
 ): void {
-  const report = sanitizeError(error, context);
+  let report: SanitizedErrorReport;
+  try {
+    report = sanitizeError(error, context);
+  } catch {
+    // An error whose properties cannot be read is still reported, without them.
+    report = {
+      route: LABEL.test(context.route) ? context.route : "unknown",
+      status: context.status ?? null,
+      name: "UnreadableError",
+      code: null,
+    };
+  }
   console.error(`server_error ${JSON.stringify(report)}`);
   const reporter = (globalThis as ReporterSlot)[REPORTER];
   if (!reporter) return;
@@ -128,13 +139,11 @@ export function reportServerError(
   }
 }
 
-// PostgreSQL refuses text a caller could send but it cannot store: a NUL (22021, and
-// 22P05 inside jsonb). That is bad input, not a server fault, so it is never reported.
-// The driver wraps the SQLSTATE in `cause`, so the cause chain is followed a few levels.
-const UNSTORABLE_TEXT_CODES = new Set(["22021", "22P05"]);
+// PostgreSQL refuses text a caller could send but it cannot store, such as a NUL
+// (SQLSTATE 22021). That is bad input, not a server fault, so it is never reported.
+// 22P05 is left out on purpose: the only callers are auth, which stores no jsonb, so there
+// it can only be an encoding fault. The driver wraps the SQLSTATE in `cause`, so the cause
+// chain is followed a few levels.
 export function isInvalidTextInput(error: unknown): boolean {
-  return causeChain(error).some((link) => {
-    const code = codeOf(link);
-    return code !== null && UNSTORABLE_TEXT_CODES.has(code);
-  });
+  return causeChain(error).some((link) => codeOf(link) === "22021");
 }

@@ -206,7 +206,9 @@ describe("cause chain codes", () => {
 
   it("recognises NUL-rejection SQLSTATEs at depth 0, 1 and not past the limit", () => {
     expect(isInvalidTextInput(chain(1, 0, "22021"))).toBe(true);
-    expect(isInvalidTextInput(chain(2, 1, "22P05"))).toBe(true);
+    // Auth stores no jsonb, so 22P05 there is a client-encoding fault, not bad input.
+    expect(isInvalidTextInput(chain(2, 1, "22P05"))).toBe(false);
+    expect(isInvalidTextInput(chain(2, 1, "22021"))).toBe(true);
     expect(isInvalidTextInput(chain(5, 3, "22021"))).toBe(true);
     expect(isInvalidTextInput(chain(6, 4, "22021"))).toBe(false);
     expect(isInvalidTextInput(chain(3, 1, "42501"))).toBe(false);
@@ -246,5 +248,27 @@ describe("cause chain codes", () => {
     });
     expect(sanitizeError(past, { route: "auth" }).code).toBe("22021");
     expect(isInvalidTextInput(past)).toBe(true);
+  });
+
+  it("never throws while reporting an unreadable error", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const unreadable = Object.defineProperty(
+      new Error("jane@example.com"),
+      "name",
+      {
+        get() {
+          throw new Error("unreadable name");
+        },
+      },
+    );
+    expect(() =>
+      reportServerError(unreadable, { route: "auth", status: 503 }),
+    ).not.toThrow();
+    expect(log.mock.calls).toEqual([
+      [
+        'server_error {"route":"auth","status":503,"name":"UnreadableError","code":null}',
+      ],
+    ]);
+    log.mockRestore();
   });
 });
