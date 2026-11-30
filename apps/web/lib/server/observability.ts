@@ -55,7 +55,13 @@ export function isSafeCode(value: unknown): value is string {
 }
 
 function codeOf(value: unknown): string | null {
-  const code = (value as { code?: unknown } | null | undefined)?.code;
+  let code: unknown;
+  try {
+    code = (value as { code?: unknown } | null | undefined)?.code;
+  } catch {
+    // An unreadable code must not stop the error itself from being reported.
+    return null;
+  }
   if (typeof code === "number" && Number.isFinite(code)) return String(code);
   return typeof code === "string" && CODE.test(code) ? code : null;
 }

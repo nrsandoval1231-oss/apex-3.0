@@ -227,4 +227,24 @@ describe("cause chain codes", () => {
     expect(sanitizeError(unreadable, { route: "auth" }).code).toBe("42501");
     expect(isInvalidTextInput(unreadable)).toBe(false);
   });
+
+  it("still reports an error whose code, or a cause's code, cannot be read", () => {
+    const noCode = () =>
+      Object.defineProperty(new Error("inner"), "code", {
+        get() {
+          throw new Error("unreadable code");
+        },
+      });
+    const outer = Object.assign(new Error("outer", { cause: noCode() }), {
+      code: "42501",
+    });
+    expect(sanitizeError(outer, { route: "auth" }).code).toBe("42501");
+    expect(isInvalidTextInput(outer)).toBe(false);
+    expect(sanitizeError(noCode(), { route: "auth" }).code).toBeNull();
+    const past = Object.assign(noCode(), {
+      cause: Object.assign(new Error("database"), { code: "22021" }),
+    });
+    expect(sanitizeError(past, { route: "auth" }).code).toBe("22021");
+    expect(isInvalidTextInput(past)).toBe(true);
+  });
 });
