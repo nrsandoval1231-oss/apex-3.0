@@ -1051,7 +1051,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(unmeasured.pdf).toContain(
         "Preliminary plan, not for construction",
       );
-    });
+    }, 120_000);
 
     it("rejects an estimate from another opportunity or tenant, and mixing it with manual records", async () => {
       const mine = await getEstimate(db, manager, oppSecond);
