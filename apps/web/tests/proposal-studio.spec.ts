@@ -5,6 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { PDFDocument } from "pdf-lib";
 import { signIn } from "./helpers";
 import {
+  createFixtureOpportunity,
   fillEstimateForm,
   shareCurrentVersion,
   startEstimateProposal,
@@ -434,31 +435,10 @@ test("the estimate builder survives a reload at ?id=, clears stale confirmations
     `Fictional Estimate A ${stamp}`,
     `Fictional Estimate B ${stamp}`,
   ];
-  for (const name of names) {
-    const id = randomUUID();
-    const intake = await page.request.post("/api/inquiries", {
-      headers: { Origin: origin },
-      data: {
-        submissionId: id,
-        name,
-        email: `${id}@example.test`,
-        phone: "512-555-0100",
-        division: "designer-pools",
-        serviceInterest: "Pool proposal",
-        details: "Fictional estimate builder brief",
-        consent: false,
-        landingPage: "/contact",
-        attribution: {},
-        turnstileToken: turnstileTest.token,
-      },
-    });
-    expect(intake.ok()).toBe(true);
-  }
   await signIn(page);
+  const leadA = await createFixtureOpportunity(page, origin, names[0]);
+  const leadB = await createFixtureOpportunity(page, origin, names[1]);
   const operations = await (await page.request.get("/api/operations")).json();
-  const [leadA, leadB] = names.map((name) =>
-    operations.crm.leads.find((entry: { name: string }) => entry.name === name),
-  );
   const linked = await page.request.patch(`/api/opportunities/${leadA.id}`, {
     headers: { Origin: origin },
     data: {
@@ -761,8 +741,8 @@ test("re-ticking a confirmation after an edit confirms again, so the revision of
   expect(third.document.investment.totalMinor).toBe(154500);
   const after = (await evidence()).prices;
   expect(after.by).toBe(me);
-  expect(Date.parse(after.at)).toBeGreaterThan(Date.parse(before.at));
-  void leadId;
+  // A fresh stamp. Not "later": the host clock can step back between two saves.
+  expect(after.at).not.toBe(before.at);
 });
 
 test("a failed save keeps the ticks, a tick made during a save is kept, and a tick the server did not keep stops generation", async ({
@@ -817,7 +797,7 @@ test("a failed save keeps the ticks, a tick made during a save is kept, and a ti
   await expect(page.getByText(/Saved · version/)).toBeVisible();
   const second = (await evidence()).prices;
   expect(second.by).toBe(me);
-  expect(Date.parse(second.at)).toBeGreaterThan(Date.parse(first.at));
+  expect(second.at).not.toBe(first.at);
   await page.unroute("**/api/estimates");
 
   // 2. A tick made while a save is in flight is not dropped by that save.
@@ -841,7 +821,7 @@ test("a failed save keeps the ticks, a tick made during a save is kept, and a ti
   await expect(page.getByText(/Saved · version/)).toBeVisible();
   const kept = await evidence();
   expect(kept.materials.by).toBe(me);
-  expect(Date.parse(kept.prices.at)).toBeGreaterThan(Date.parse(second.at));
+  expect(kept.prices.at).not.toBe(second.at);
   await expect(materialsBox).toBeChecked();
 
   // 3. The stored copy comes back without a tick that was sent: generation stops.

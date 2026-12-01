@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
-import { turnstileTest } from "./test-env";
 
 /**
  * Builds the same priced estimate as verifiedManual() through the Proposal Studio form,
@@ -137,32 +136,47 @@ export async function fillEstimateForm(page: Page) {
   await expect(page.getByText("Saved · version 1", exact)).toBeVisible();
 }
 
-/** A fresh opportunity with a linked site and a proposal made from the CRM page. */
-export async function startEstimateProposal(page: Page, origin: string) {
-  const id = randomUUID();
-  const name = `Fictional Reticks ${id.slice(0, 8)}`;
-  const intake = await page.request.post("/api/inquiries", {
-    headers: { Origin: origin },
+/**
+ * A staff-created opportunity with its own customer. Staff creation, not the public form:
+ * the form accepts 30 unidentified inquiries an hour, which a full browser run already uses.
+ */
+export async function createFixtureOpportunity(
+  page: Page,
+  origin: string,
+  name: string,
+) {
+  const headers = { Origin: origin };
+  const customer = await page.request.post("/api/customers", {
+    headers,
+    data: { name },
+  });
+  expect(customer.ok()).toBe(true);
+  const created = await page.request.post("/api/opportunities", {
+    headers,
     data: {
-      submissionId: id,
       name,
-      email: `${id}@example.test`,
+      email: `${randomUUID()}@example.test`,
       phone: "512-555-0100",
       division: "designer-pools",
       serviceInterest: "Pool proposal",
-      details: "Fictional estimate confirmation brief",
-      consent: false,
-      landingPage: "/contact",
-      attribution: {},
-      turnstileToken: turnstileTest.token,
+      details: "Fictional estimate brief",
+      source: "website",
+      customerId: (await customer.json()).id,
     },
   });
-  expect(intake.ok()).toBe(true);
+  expect(created.ok()).toBe(true);
+  return (await created.json()) as { id: string; version: number };
+}
+
+/** A fresh opportunity with a linked site and a proposal made from the CRM page. */
+export async function startEstimateProposal(page: Page, origin: string) {
   await signIn(page);
-  const operations = await (await page.request.get("/api/operations")).json();
-  const lead = operations.crm.leads.find(
-    (entry: { name: string }) => entry.name === name,
+  const lead = await createFixtureOpportunity(
+    page,
+    origin,
+    `Fictional Reticks ${randomUUID().slice(0, 8)}`,
   );
+  const operations = await (await page.request.get("/api/operations")).json();
   const linked = await page.request.patch(`/api/opportunities/${lead.id}`, {
     headers: { Origin: origin },
     data: {
@@ -182,7 +196,7 @@ export async function startEstimateProposal(page: Page, origin: string) {
     .click();
   await expect(page).toHaveURL(/\/proposal-studio\?id=/);
   return {
-    leadId: lead.id as string,
+    leadId: lead.id,
     proposalId: new URL(page.url()).searchParams.get("id")!,
     me: operations.currentUser.id as string,
   };
