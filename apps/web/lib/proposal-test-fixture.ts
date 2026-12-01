@@ -1,4 +1,7 @@
-import type { ProposalDocument } from "./proposal-document";
+import {
+  proposalCustomerDisclosures,
+  type ProposalDocument,
+} from "./proposal-document";
 export const documentFixture = (): ProposalDocument => ({
   schemaVersion: 1,
   id: "proposal-fixture",
@@ -8,9 +11,7 @@ export const documentFixture = (): ProposalDocument => ({
   customerName: "Fictional Test Homeowner",
   title: "Fictional measured pool",
   readiness: "preliminary",
-  disclosures: [
-    "Nonbinding preliminary proposal. Engineering scope remains unavailable.",
-  ],
+  disclosures: proposalCustomerDisclosures("preliminary"),
   vision: "A quiet outdoor setting based on the supplied brief.",
   design: {
     title: "Measured rectangle",
@@ -29,7 +30,7 @@ export const documentFixture = (): ProposalDocument => ({
       name: "Customer-specified test finish",
       description: "Pending supplier verification",
       productReference: "Manual selection",
-      provenance: "Customer supplied reference",
+      provenance: "Fictional Test Manufacturer",
     },
   ],
   scope: {
@@ -40,11 +41,17 @@ export const documentFixture = (): ProposalDocument => ({
   investment: {
     currency: "USD",
     rows: [
-      { label: "Estimated reimbursable cost", amountMinor: 100001 },
-      { label: "Builder fee", amountMinor: 15000 },
+      { label: "Estimated cost of the work", amountMinor: 100001 },
+      { label: "Estimated APEX fee", amountMinor: 15000 },
     ],
     totalMinor: 115001,
   },
-  nextSteps: ["Review the exact proposal version with your APEX project team."],
+  // The same four steps, word for word, that generation writes into every proposal.
+  nextSteps: [
+    "Review the design, scope and material selections with your APEX team.",
+    "Request any changes before a revised proposal is approved.",
+    "Milestones and construction dates require a separately confirmed schedule.",
+    "Acknowledgment records proposal review only. A separate authorized construction contract is required.",
+  ],
   contentHash: "a".repeat(64),
 });

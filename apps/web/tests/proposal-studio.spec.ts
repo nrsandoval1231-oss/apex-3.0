@@ -11,6 +11,7 @@ import {
   startEstimateProposal,
 } from "./estimate-fixtures";
 import { turnstileTest } from "./test-env";
+import { customerTextProblems } from "../lib/proposal-test-support";
 
 test("CRM one-click creates a private preliminary proposal and a verified revision preserves the exact customer review version", async ({
   page,
@@ -95,7 +96,11 @@ test("CRM one-click creates a private preliminary proposal and a verified revisi
     await expect(
       preview.getByRole("heading", { name: heading, exact: true }),
     ).toBeVisible();
-  await expect(preview.getByText(/Investment unavailable/)).toBeVisible();
+  // Nothing is priced yet: each empty part says so once, in plain words.
+  await expect(
+    preview.getByText("To be confirmed with your APEX team.").last(),
+  ).toBeVisible();
+  await expect(preview.getByText(/Investment unavailable/)).toHaveCount(0);
   await page.getByLabel("Proposal opportunity").selectOption(lead.id);
   await page
     .getByRole("button", {
@@ -225,6 +230,20 @@ test("CRM one-click creates a private preliminary proposal and a verified revisi
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+  // A homeowner reads plain wording on the page and in the document it frames.
+  expect(
+    customerTextProblems(
+      await customerPage.locator("main.proposal-customer").innerText(),
+    ),
+  ).toEqual([]);
+  expect(
+    customerTextProblems(
+      await customerPage
+        .frameLocator("iframe.proposal-preview")
+        .locator("body")
+        .innerText(),
+    ),
+  ).toEqual([]);
   if (process.env.APEX_PROPOSAL_EVIDENCE_DIR)
     await customerPage.screenshot({
       path: `${process.env.APEX_PROPOSAL_EVIDENCE_DIR}/apex-proposal-customer-${test.info().project.name}.png`,
@@ -855,4 +874,97 @@ test("a failed save keeps the ticks, a tick made during a save is kept, and a ti
   expect(versionAfter.versionId).toBe(versionBefore.versionId);
   expect(versionAfter.shareActive).toBe(true);
   expect(versionAfter.status).toBe(versionBefore.status);
+});
+
+test("a preliminary proposal reads as plain English on the homeowner review page", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const origin = testInfo.project.use.baseURL!;
+  test.setTimeout(120_000);
+  const { proposalId } = await startEstimateProposal(page, origin);
+  const detail = await (
+    await page.request.get(`/api/proposals/${proposalId}`)
+  ).json();
+  expect(detail.validation.state).toBe("Preliminary");
+  // Staff keep every issue in the validation receipt.
+  expect(detail.validation.issues.length).toBeGreaterThan(0);
+  const act = (target: typeof page, data: Record<string, unknown>) =>
+    target.request.post(`${origin}/api/proposals/${proposalId}/actions`, {
+      headers: { Origin: origin },
+      data: {
+        versionId: detail.versionId,
+        idempotencyKey: randomUUID(),
+        ...data,
+      },
+    });
+  expect((await act(page, { action: "submit" })).ok()).toBe(true);
+  const reviewer = await browser.newPage();
+  try {
+    await signIn(reviewer, "admin@apex.local");
+    expect((await act(reviewer, { action: "approve" })).ok()).toBe(true);
+  } finally {
+    await reviewer.close();
+  }
+  const shared = await act(page, {
+    action: "share",
+    expiresAt: new Date(Date.now() + 86400000).toISOString(),
+  });
+  expect(shared.ok()).toBe(true);
+  const { reviewUrl } = await shared.json();
+  const privateContext = await browser.newContext({
+    viewport: page.viewportSize() ?? undefined,
+  });
+  const customerPage = await privateContext.newPage();
+  try {
+    await customerPage.goto(new URL(reviewUrl, origin).href);
+    await expect(customerPage.getByRole("heading", { level: 1 })).toBeVisible();
+    const frame = customerPage.frameLocator("iframe.proposal-preview");
+    await expect(
+      frame.getByRole("heading", { name: "The Invitation", exact: true }),
+    ).toBeVisible();
+    const frameText = await frame.locator("body").innerText();
+    expect(frameText).toContain(
+      "This is a preliminary, nonbinding proposal. Some information may be missing, and details and assumptions are still being confirmed with your APEX team.",
+    );
+    expect(customerTextProblems(frameText)).toEqual([]);
+    const pageText = await customerPage
+      .locator("main.proposal-customer")
+      .innerText();
+    expect(customerTextProblems(pageText)).toEqual([]);
+    expect(pageText).toMatch(/Version \d+ · Ref [a-f0-9]{8}/);
+    const token = new URL(reviewUrl, origin).pathname.split("/").pop()!;
+    const customer = await (
+      await customerPage.request.get(`${origin}/api/proposal-review/${token}`)
+    ).json();
+    const { contentHash, ...visible } = customer.document;
+    expect(contentHash).toMatch(/^[a-f0-9]{64}$/);
+    const strings = (value: unknown): string[] =>
+      typeof value === "string"
+        ? [value]
+        : Array.isArray(value)
+          ? value.flatMap(strings)
+          : value && typeof value === "object"
+            ? Object.values(value).flatMap(strings)
+            : [];
+    // Every string the private link returns is plain wording (its keys are not read by anyone).
+    expect(customerTextProblems(strings(visible).join(" "))).toEqual([]);
+    expect(customer.document.disclosures).toHaveLength(2);
+    const accessibility = await new AxeBuilder({ page: customerPage })
+      .exclude("iframe")
+      .analyze();
+    expect(accessibility.violations).toEqual([]);
+    expect(
+      await customerPage.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    if (process.env.APEX_PROPOSAL_EVIDENCE_DIR)
+      await customerPage.screenshot({
+        path: `${process.env.APEX_PROPOSAL_EVIDENCE_DIR}/apex-proposal-customer-preliminary-${testInfo.project.name}.png`,
+        fullPage: true,
+      });
+  } finally {
+    await privateContext.close();
+  }
 });

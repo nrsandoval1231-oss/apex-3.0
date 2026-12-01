@@ -15,6 +15,7 @@
 //   - A source is marked verified only when the matching confirmation is set.
 import { MAX_FEE_RATE_BPS } from "./commercial";
 import {
+  ALLOWANCE_QUALIFICATION_PLACEHOLDER,
   calculateProposalFinancials,
   isProposalDate,
   proposalExpiryTime,
@@ -1569,7 +1570,7 @@ export function estimateToProposalInputs(
               qualification:
                 original && !blank(original.qualification)
                   ? original.qualification.trim()
-                  : "The qualification for this allowance has not been entered yet.",
+                  : ALLOWANCE_QUALIFICATION_PLACEHOLDER,
             };
           })
       : [];

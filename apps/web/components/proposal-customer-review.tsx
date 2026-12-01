@@ -2,8 +2,17 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "./ui";
 import "./proposal-studio.css";
-import { formatProposalMoney as money } from "../lib/proposal-money";
+import { proposalComparisonPrice } from "../lib/proposal-comparison";
 import { readJsonBody } from "../lib/read-json";
+import {
+  proposalEventText,
+  proposalExpiryLabel,
+  PROPOSAL_NO_SUBSTITUTES,
+  PROPOSAL_PRELIMINARY_MATERIALS,
+  proposalReferenceLabel,
+  proposalStatusText,
+  PROPOSAL_TO_BE_CONFIRMED,
+} from "../lib/proposal-labels";
 
 type CustomerDocument = {
   id: string;
@@ -12,18 +21,20 @@ type CustomerDocument = {
   customerName: string;
   contentHash: string;
   expiresAt: string | null;
-  readiness: string;
+  readiness: "ready" | "preliminary";
   materials: {
     name: string;
     description: string;
     productReference?: string;
     provenance?: string;
+    noneApply?: boolean;
   }[];
   scope: { inclusions: string[]; exclusions: string[]; allowances: string[] };
   investment: {
     currency: string;
     rows: { label: string; amountMinor: number }[];
     totalMinor: number;
+    notes?: string[];
   } | null;
 };
 type Review = {
@@ -38,6 +49,21 @@ type Review = {
   }[];
   previousDocument?: CustomerDocument | null;
 };
+function ComparisonPrice({
+  investment,
+}: {
+  investment: CustomerDocument["investment"];
+}) {
+  const price = proposalComparisonPrice(investment);
+  return (
+    <>
+      <p>{price.total}</p>
+      {price.notes.map((note) => (
+        <p key={note}>{note}</p>
+      ))}
+    </>
+  );
+}
 export function ProposalCustomerReview({ token }: { token: string }) {
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState("");
@@ -195,9 +221,7 @@ export function ProposalCustomerReview({ token }: { token: string }) {
           />
         </span>
         <div>
-          <p className="proposal-eyebrow">
-            Your private architectural proposal
-          </p>
+          <p className="proposal-eyebrow">Your private proposal</p>
           <span>Thoughtfully designed. Clearly considered.</span>
         </div>
       </header>
@@ -231,14 +255,14 @@ export function ProposalCustomerReview({ token }: { token: string }) {
             </p>
             <h1>{review.document.title}</h1>
             <p>
-              Version {review.document.version} ·{" "}
-              {review.status.replaceAll("-", " ")} · {review.document.readiness}
+              {proposalReferenceLabel(review.document)} ·{" "}
+              {proposalStatusText(review.status)}
+              {review.document.readiness === "preliminary"
+                ? " · Preliminary, nonbinding"
+                : ""}
             </p>
             {review.document.expiresAt && (
-              <p>
-                Proposal qualification date:{" "}
-                {new Date(review.document.expiresAt).toLocaleDateString()}
-              </p>
+              <p>{proposalExpiryLabel(review.document.expiresAt)}</p>
             )}
             <p>
               Take your time with the design, materials and scope. Record your
@@ -263,6 +287,13 @@ export function ProposalCustomerReview({ token }: { token: string }) {
           <section className="proposal-customer-materials">
             <p className="proposal-eyebrow">The Material Atelier</p>
             <h2>A palette for your place.</h2>
+            {review.document.readiness === "preliminary" &&
+              review.document.materials.length > 0 &&
+              !review.document.materials.some((m) => m.noneApply) && (
+                <p>
+                  {PROPOSAL_PRELIMINARY_MATERIALS} {PROPOSAL_NO_SUBSTITUTES}
+                </p>
+              )}
             {review.document.materials.length ? (
               <div className="proposal-materials">
                 {review.document.materials.map((material, index) => (
@@ -280,9 +311,7 @@ export function ProposalCustomerReview({ token }: { token: string }) {
               </div>
             ) : (
               <p>
-                Material selections have not been verified for this proposal.
-                Your APEX team can help curate the collection; no substitute
-                products have been assumed.
+                {PROPOSAL_TO_BE_CONFIRMED} {PROPOSAL_NO_SUBSTITUTES}
               </p>
             )}
           </section>
@@ -310,15 +339,9 @@ export function ProposalCustomerReview({ token }: { token: string }) {
                           ),
                         )}
                       </ul>
-                      {review.previousDocument.investment && (
-                        <p>
-                          Estimated customer total:{" "}
-                          {money(
-                            review.previousDocument.investment.totalMinor,
-                            review.previousDocument.investment.currency,
-                          )}
-                        </p>
-                      )}
+                      <ComparisonPrice
+                        investment={review.previousDocument.investment}
+                      />
                     </article>
                     <article>
                       <h3>Current scope</h3>
@@ -327,15 +350,9 @@ export function ProposalCustomerReview({ token }: { token: string }) {
                           <li key={index}>{item}</li>
                         ))}
                       </ul>
-                      {review.document.investment && (
-                        <p>
-                          Estimated customer total:{" "}
-                          {money(
-                            review.document.investment.totalMinor,
-                            review.document.investment.currency,
-                          )}
-                        </p>
-                      )}
+                      <ComparisonPrice
+                        investment={review.document.investment}
+                      />
                     </article>
                   </div>
                   <p>
@@ -351,8 +368,9 @@ export function ProposalCustomerReview({ token }: { token: string }) {
             <h2>Let’s consider the details together.</h2>
             {terminal ? (
               <p>
-                This version is {review.status.replaceAll("-", " ")}. Contact
-                your APEX team if you need a new proposal or review link.
+                This version is closed ({proposalStatusText(review.status)}).
+                Contact your APEX team if you need a new proposal or review
+                link.
               </p>
             ) : (
               <fieldset
@@ -417,12 +435,7 @@ export function ProposalCustomerReview({ token }: { token: string }) {
               <ol>
                 {review.history.map((event, index) => (
                   <li key={event.id ?? index}>
-                    <strong>
-                      {(event.eventType ?? "Review response").replaceAll(
-                        "-",
-                        " ",
-                      )}
-                    </strong>
+                    <strong>{proposalEventText(event.eventType)}</strong>
                     {event.message && <p>{event.message}</p>}
                     <small>{new Date(event.createdAt).toLocaleString()}</small>
                   </li>
@@ -431,9 +444,10 @@ export function ProposalCustomerReview({ token }: { token: string }) {
             ) : (
               <p>No review responses recorded.</p>
             )}
-            <p className="proposal-hash">
-              Version fingerprint: {review.document.contentHash}
-            </p>
+            <details className="proposal-hash">
+              <summary>{proposalReferenceLabel(review.document)}</summary>
+              <p>Full version fingerprint: {review.document.contentHash}</p>
+            </details>
           </section>
         </>
       )}

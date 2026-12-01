@@ -10,7 +10,11 @@ import {
 } from "./proposal-assets";
 import {
   formatProposalMoney,
+  PROPOSAL_PRELIMINARY_PLAN_LABEL,
+  PROPOSAL_TOTAL_LABEL,
+  proposalFooterLabel,
   proposalSections,
+  proposalStatusLabel,
   validateProposalDocument,
   type ProposalDocument,
   type ProposalGeometry,
@@ -43,7 +47,7 @@ export function investmentTableRows(investment: {
     ...investment.rows.map((entry) =>
       row(entry.label, entry.amountMinor, false),
     ),
-    row("Estimated customer total", investment.totalMinor, true),
+    row(PROPOSAL_TOTAL_LABEL, investment.totalMinor, true),
   ];
 }
 
@@ -58,7 +62,8 @@ export async function renderProposalPdf(
   value: ProposalDocument,
 ): Promise<ProposalPdfArtifact> {
   const document = validateProposalDocument(value),
-    sections = proposalSections(document);
+    sections = proposalSections(document),
+    status = proposalStatusLabel(document);
   const pdf = await PDFDocument.create({ updateMetadata: false });
   pdf.registerFontkit(fontkit);
   const heading = await pdf.embedFont(bytes(headingFont.base64), {
@@ -156,7 +161,7 @@ export async function renderProposalPdf(
       height: (153 * logo.height) / logo.width,
     });
     drawText(
-      `PRIVATE PROPOSAL · V${document.version}`,
+      status.line1.toUpperCase(),
       pageWidth - 215,
       pageHeight - 54,
       8,
@@ -164,7 +169,7 @@ export async function renderProposalPdf(
       stone,
     );
     drawText(
-      document.readiness.toUpperCase(),
+      status.line2.toUpperCase(),
       pageWidth - 215,
       pageHeight - 70,
       8,
@@ -208,7 +213,7 @@ export async function renderProposalPdf(
     }
     y -= 10;
   };
-  const plan = (geometry: ProposalGeometry) => {
+  const plan = (geometry: ProposalGeometry, preliminary: boolean) => {
     const figureHeight = 235;
     ensure(figureHeight + 20);
     const width = Math.min(
@@ -279,7 +284,16 @@ export async function renderProposalPdf(
       9,
       heading,
     );
-    y = bottom - 44;
+    if (preliminary)
+      drawText(
+        PROPOSAL_PRELIMINARY_PLAN_LABEL,
+        x,
+        bottom - 36,
+        8,
+        heading,
+        stone,
+      );
+    y = bottom - (preliminary ? 56 : 44);
   };
   sections.forEach((section, index) => {
     currentSection = index;
@@ -292,7 +306,7 @@ export async function renderProposalPdf(
       ),
     );
     if (section.showPlan && document.design?.geometry)
-      plan(document.design.geometry);
+      plan(document.design.geometry, !document.design.dimensionsVerified);
     for (const list of section.lists) {
       ensure(45);
       paragraph(list.title, 12, heading);
@@ -364,15 +378,7 @@ export async function renderProposalPdf(
       heading,
       stone,
     );
-    drawText(`Snapshot ${document.contentHash}`, margin, 32, 5.8, body, stone);
-    drawText(
-      `${PROPOSAL_RENDERER_VERSION} · ${document.createdAt}`,
-      margin,
-      21,
-      5.8,
-      body,
-      stone,
-    );
+    drawText(proposalFooterLabel(document), margin, 30, 7, body, stone);
   });
   const output = await pdf.save({
     useObjectStreams: false,

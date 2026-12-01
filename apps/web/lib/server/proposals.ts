@@ -5,6 +5,7 @@ import * as p from "../../../../packages/database/src/schema-proposals";
 import * as s from "../../../../packages/database/src/schema";
 import * as d from "../../../../packages/database/src/schema-design";
 import {
+  ALLOWANCE_QUALIFICATION_PLACEHOLDER,
   assessProposalReadiness,
   createProposalSnapshot,
   customerProposalView,
@@ -18,6 +19,8 @@ import {
 } from "../../../../packages/domain/src/proposal";
 import {
   createProposalDocument,
+  proposalCustomerDisclosures,
+  PROPOSAL_TO_BE_CONFIRMED,
   renderProposalHtml,
   type ProposalDocument,
 } from "../proposal-document";
@@ -158,24 +161,60 @@ function customerDocument(
     };
     materials: {
       status: string;
-      value?: { name: string; description: string; manufacturer: string }[];
+      value?: {
+        name: string;
+        description: string;
+        manufacturer: string;
+        category: string;
+      }[];
     };
     investment: null | {
       currency: string;
       estimatedCustomerTotal: { amountMinor: number };
       summary?: Record<string, { amountMinor: number }>;
     };
-    notices: string[];
   };
+  const financial =
+    source.financial.status === "available" ? source.financial : null;
   const labels: Record<string, string> = {
     estimatedDirectCosts: "Estimated direct costs",
     allowances: "Allowances",
-    customerReimbursables: "Customer reimbursable cost",
-    builderFee: "Builder fee",
+    customerReimbursables: "Estimated cost of the work",
+    // A percentage fee moves with the cost it is a percentage of; a fixed fee does not.
+    builderFee:
+      financial?.value.terms.fee.kind === "percentage"
+        ? "Estimated APEX fee"
+        : "APEX fee",
     taxes: "Taxes",
     changeOrders: "Change orders",
     exclusions: "Excluded costs",
   };
+  // A tax line left out of the total is never hidden behind a zero: say so in words.
+  const taxLines = financial?.value.lines.filter((l) => l.kind === "tax") ?? [];
+  const uncountedTax = taxLines.filter((l) => !l.reimbursable).length;
+  // Whether some or none are counted is decided by the counted AMOUNT, never by line counts.
+  const countedTaxMinor = taxLines
+    .filter((l) => l.reimbursable)
+    .reduce((total, l) => total + l.amount.amountMinor, 0);
+  const investmentNotes = [
+    ...(uncountedTax
+      ? [
+          countedTaxMinor > 0
+            ? "Some taxes are not included in this estimate."
+            : "Taxes are not included in this estimate.",
+        ]
+      : financial && countedTaxMinor === 0
+        ? ["No taxes are listed in this estimate."]
+        : []),
+    ...(financial && !financial.verified
+      ? ["This is a preliminary estimate."]
+      : []),
+  ];
+  const sentinel =
+    source.materials.status === "available" &&
+    source.materials.value.length === 1 &&
+    source.materials.value[0].id === "not-applicable" &&
+    source.materials.value[0].category === "not-applicable";
   // Reimbursables already includes direct/allowance/change orders; additive PDF rows use reimbursables+fee+tax only.
   const rows = safe.investment?.summary
     ? [
@@ -188,15 +227,20 @@ function customerDocument(
           label: labels.builderFee,
           amountMinor: safe.investment.summary.builderFee.amountMinor,
         },
-        {
-          label: labels.taxes,
-          amountMinor: safe.investment.summary.taxes.amountMinor,
-        },
+        // A zero is never printed as a tax amount; the note above says why.
+        ...(safe.investment.summary.taxes.amountMinor === 0
+          ? []
+          : [
+              {
+                label: labels.taxes,
+                amountMinor: safe.investment.summary.taxes.amountMinor,
+              },
+            ]),
       ]
     : safe.investment
       ? [
           {
-            label: "Authorized customer estimate",
+            label: "Estimate for your project",
             amountMinor: safe.investment.estimatedCustomerTotal.amountMinor,
           },
         ]
@@ -208,16 +252,19 @@ function customerDocument(
     createdAt: source.createdAt,
     expiresAt: source.expiresAt,
     customerName: safe.customer.name,
-    title: safe.opportunity.title,
+    // The pool's own title when the design has one; the opportunity title otherwise.
+    title: safe.design.value?.title?.trim() || safe.opportunity.title,
     siteAddress: source.site
       ? source.site.label
         ? `${source.site.label} · ${source.site.address}`
         : source.site.address
       : null,
     readiness: receipt.state === "Ready" ? "ready" : "preliminary",
-    disclosures: [
-      ...new Set([...safe.notices, ...receipt.issues.map((i) => i.message)]),
-    ],
+    // Validation and source messages stay in the snapshot receipt for staff; a homeowner
+    // only ever sees the plain readiness notice and the acknowledgment notice.
+    disclosures: proposalCustomerDisclosures(
+      receipt.state === "Ready" ? "ready" : "preliminary",
+    ),
     vision:
       safe.design.value?.description ??
       "Your project vision will be developed with the APEX Designer Pools team from your documented design brief.",
@@ -232,23 +279,40 @@ function customerDocument(
               : {}),
           }
         : null,
-    materials: (safe.materials.value ?? []).map((m) => ({
-      name: m.name,
-      description: m.description,
-      provenance: m.manufacturer,
-    })),
+    // The estimator's confirmed "no product selections apply" record is the only entry that
+    // reads that way, and only once it is verified; unverified, it is still to be confirmed.
+    materials: sentinel
+      ? source.materials.status === "available" && source.materials.verified
+        ? [
+            {
+              name: "No product selections",
+              description:
+                "No specific products or finishes apply to this proposal.",
+              noneApply: true,
+            },
+          ]
+        : []
+      : (safe.materials.value ?? []).map((m) => ({
+          name: m.name,
+          description: m.description,
+          provenance: m.manufacturer,
+        })),
     scope: {
       inclusions: source.scope.inclusions,
       exclusions: source.scope.exclusions,
-      allowances: source.scope.allowances.map(
-        (a) => `${a.description} — ${a.qualification}`,
-      ),
+      allowances: source.scope.allowances.map((a) => {
+        const line = financial?.value.lines.find(
+          (entry) => entry.id === a.financialLineId,
+        );
+        return `${a.description} — ${a.qualification.trim() && a.qualification !== ALLOWANCE_QUALIFICATION_PLACEHOLDER ? a.qualification : PROPOSAL_TO_BE_CONFIRMED}${line && !line.reimbursable ? " (not included in this estimate)" : ""}`;
+      }),
     },
     investment: safe.investment
       ? {
           currency: safe.investment.currency,
           rows,
           totalMinor: safe.investment.estimatedCustomerTotal.amountMinor,
+          ...(investmentNotes.length ? { notes: investmentNotes } : {}),
         }
       : null,
     nextSteps: [
@@ -607,7 +671,11 @@ export async function listProposals(
     proposals: rows.map(({ proposal, version }) => ({
       ...result(proposal, version),
       opportunityId: proposal.opportunityId,
-      title: (version.customerDocument as unknown as ProposalDocument).title,
+      // Staff keep the opportunity title; the customer document may carry the pool's title.
+      title:
+        (version.snapshot.source as unknown as ProposalSnapshot | undefined)
+          ?.opportunity?.title ??
+        (version.customerDocument as unknown as ProposalDocument).title,
       currentVersion: proposal.currentVersion,
       createdAt: proposal.createdAt.toISOString(),
     })),
@@ -716,6 +784,9 @@ export async function getProposal(
     shareActive: Boolean(activeGrant),
     submittedBy: submission?.actorId ?? null,
     versionCreatedBy: v.createdBy,
+    // The customer document carries the pool's title; staff also see the opportunity.
+    opportunityTitle:
+      (snapshot(v) as ProposalSnapshot | undefined)?.opportunity?.title ?? null,
     document: v.customerDocument as unknown as ProposalDocument,
     validation: validation(v),
     scope: (v.customerDocument as unknown as ProposalDocument).scope,

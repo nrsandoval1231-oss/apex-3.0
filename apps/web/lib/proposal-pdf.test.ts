@@ -8,6 +8,8 @@ import {
 } from "pdf-lib";
 import { investmentTableRows, renderProposalPdf } from "./proposal-pdf";
 import { documentFixture } from "./proposal-test-fixture";
+import { proposalCustomerDisclosures } from "./proposal-document";
+import { customerTextProblems, extractPdfPages } from "./proposal-test-support";
 
 describe("deterministic proposal PDF", () => {
   it("embeds actual brand/fonts, seven pages and exact-version artifact metadata", async () => {
@@ -20,7 +22,7 @@ describe("deterministic proposal PDF", () => {
     expect(pdf.getPageCount()).toBe(7);
     expect(pdf.getTitle()).toBe(doc.title);
     expect(pdf.getSubject()).toContain(doc.contentHash);
-    expect(first.rendererVersion).toBe("apex-proposal-vector-v5-project-site");
+    expect(first.rendererVersion).toBe("apex-proposal-vector-v6-homeowner");
     expect(first.assetManifest.logo.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(first.assetManifest.fonts).toHaveLength(2);
   });
@@ -55,7 +57,7 @@ describe("deterministic proposal PDF", () => {
       rows: [
         { label: "Estimated cost", amountMinor: 100000 },
         // A line item whose label imitates the total must still render as a line item.
-        { label: "Estimated customer total", amountMinor: 15001 },
+        { label: "Estimated total", amountMinor: 15001 },
       ],
       totalMinor: 115001,
     });
@@ -70,7 +72,7 @@ describe("deterministic proposal PDF", () => {
       });
     }
     expect(total).toEqual({
-      label: "Estimated customer total",
+      label: "Estimated total",
       amountMinor: 115001,
       total: true,
       size: 11,
@@ -147,5 +149,88 @@ describe("deterministic proposal PDF", () => {
         ).toBe(false);
       }
     }
+  });
+  it("reads as plain English on every page, with a short reference and correct page numbers", async () => {
+    const ready = {
+      ...documentFixture(),
+      readiness: "ready" as const,
+      disclosures: proposalCustomerDisclosures("ready"),
+      design: { ...documentFixture().design!, dimensionsVerified: true },
+    };
+    const empty = {
+      ...documentFixture(),
+      design: null,
+      materials: [],
+      scope: { inclusions: [], exclusions: [], allowances: [] },
+      investment: null,
+      expiresAt: null,
+    };
+    const long = documentFixture();
+    long.scope.inclusions = Array.from(
+      { length: 25 },
+      (_, i) =>
+        `${i + 1}. ${"A full scope item that runs across several lines. ".repeat(6)}`,
+    );
+    for (const doc of [documentFixture(), ready, empty, long]) {
+      const output = await renderProposalPdf(doc);
+      const pages = await extractPdfPages(output.bytes);
+      expect(pages.length).toBeGreaterThanOrEqual(7);
+      const text = pages.join("\n");
+      expect(customerTextProblems(text)).toEqual([]);
+      pages.forEach((page, index) => {
+        expect(page).toContain(`${index + 1} / ${pages.length}`);
+        expect(page).toContain(
+          "Version 2 · Ref aaaaaaaa · Prepared November 11, 2026 (UTC)",
+        );
+      });
+      // The full fingerprint stays in the file's metadata for staff, not on a page.
+      const pdf = await PDFDocument.load(output.bytes);
+      expect(pdf.getSubject()).toContain(doc.contentHash);
+    }
+    const preliminary = (
+      await extractPdfPages((await renderProposalPdf(documentFixture())).bytes)
+    ).join(" ");
+    expect(preliminary.replace(/\s+/g, " ")).toContain(
+      "This is a preliminary, nonbinding proposal. Some information may be missing, and details and assumptions are still being confirmed with your APEX team.",
+    );
+    expect(preliminary.replace(/\s+/g, " ")).toContain(
+      "Preliminary dimensions, not for construction: 20 × 10 ft. Depth: 4 ft throughout.",
+    );
+    // The unverified plan figure is labelled on the cover and the design page, never when verified.
+    expect(
+      preliminary.split("Preliminary plan, not for construction").length - 1,
+    ).toBe(2);
+    const readyText = (
+      await extractPdfPages((await renderProposalPdf(ready)).bytes)
+    ).join(" ");
+    expect(readyText).not.toContain("Preliminary plan");
+    expect(readyText.replace(/\s+/g, " ")).toContain(
+      "Acknowledgment records review of this exact proposal version. It is not a legally binding signature, contract execution, or authorization to begin construction.",
+    );
+    expect(readyText.replace(/\s+/g, " ")).toContain(
+      "This is a cost-plus estimate, subject to the terms and qualifications of any agreement you sign with APEX.",
+    );
+    const emptyText = (
+      await extractPdfPages((await renderProposalPdf(empty)).bytes)
+    ).join(" ");
+    expect(
+      emptyText.split("To be confirmed with your APEX team.").length - 1,
+    ).toBe(7);
+  });
+  it("still renders a document stored by the previous renderer", async () => {
+    const stored = {
+      ...documentFixture(),
+      disclosures: [
+        "Link the project property so the proposal names the site.",
+      ],
+      investment: {
+        currency: "USD" as const,
+        rows: [{ label: "Customer reimbursable cost", amountMinor: 100000 }],
+        totalMinor: 100000,
+      },
+    };
+    const output = await renderProposalPdf(stored);
+    expect(output.rendererVersion).toBe("apex-proposal-vector-v6-homeowner");
+    expect((await PDFDocument.load(output.bytes)).getPageCount()).toBe(7);
   });
 });

@@ -162,6 +162,41 @@ function snapshotFixture(
   };
 }
 
+/**
+ * A snapshot as issued before allowances were checked: Ready, yet an allowance note is
+ * still the placeholder and its (extra) allowance line is not counted in the total.
+ */
+function withOpenAllowance(fixture: ReturnType<typeof snapshotFixture>) {
+  const snapshot = structuredClone(fixture) as unknown as {
+    source: {
+      scope: { allowances: Record<string, unknown>[] };
+      financial: { value: { lines: Record<string, unknown>[] } };
+    };
+  };
+  snapshot.source.financial.value.lines.push({
+    id: "allowance-1",
+    scopeId: "scope-2",
+    description: "Open allowance",
+    kind: "allowance",
+    amount: { currency: "USD", amountMinor: 30000 },
+    reimbursable: false,
+    source: {
+      module: "estimating",
+      recordId: "quote-2",
+      revision: "1",
+      provenance: "Fictional verified subcontractor quote",
+    },
+  });
+  snapshot.source.scope.allowances.push({
+    id: "open-allowance",
+    description: "Open allowance",
+    financialLineId: "allowance-1",
+    qualification:
+      "The qualification for this allowance has not been entered yet.",
+  });
+  return snapshot;
+}
+
 describe.skipIf(!process.env.DATABASE_URL)(
   "Contract PostgreSQL lifecycle security and evidence",
   () => {
@@ -189,12 +224,35 @@ describe.skipIf(!process.env.DATABASE_URL)(
       versionC = crypto.randomUUID();
     const proposalD = crypto.randomUUID(),
       versionD = crypto.randomUUID();
+    const proposalE = crypto.randomUUID(),
+      versionE = crypto.randomUUID();
+    // A customer document exactly as the previous renderer's generation stored it.
+    const storedByPreviousRenderer = {
+      schemaVersion: 1,
+      id: proposalE,
+      version: 1,
+      readiness: "ready",
+      disclosures: [
+        "Link the project property so the proposal names the site.",
+      ],
+      investment: {
+        currency: "USD",
+        rows: [
+          { label: "Customer reimbursable cost", amountMinor: 100000 },
+          { label: "Builder fee", amountMinor: 20000 },
+        ],
+        totalMinor: 120000,
+      },
+      contentHash: "d".repeat(64),
+    };
 
     async function seedAcceptedProposal(
       proposalId: string,
       versionId: string,
       contentHash: string,
       totalMinor: number,
+      customerDocument: Record<string, unknown> = {},
+      openAllowance = false,
     ) {
       await db.insert(p.proposals).values({
         id: proposalId,
@@ -210,13 +268,17 @@ describe.skipIf(!process.env.DATABASE_URL)(
         tenantId,
         proposalId,
         version: 1,
-        snapshot: snapshotFixture(
-          customerId,
-          opportunityId,
-          propertyId,
-          totalMinor,
-        ),
-        customerDocument: {},
+        snapshot: openAllowance
+          ? withOpenAllowance(
+              snapshotFixture(
+                customerId,
+                opportunityId,
+                propertyId,
+                totalMinor,
+              ),
+            )
+          : snapshotFixture(customerId, opportunityId, propertyId, totalMinor),
+        customerDocument,
         contentHash,
         readiness: "ready",
         createdBy: managerId,
@@ -294,6 +356,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await seedAcceptedProposal(proposalB, versionB, HASH_B, 275000);
       await seedAcceptedProposal(proposalC, versionC, HASH_C, 300000);
       await seedAcceptedProposal(proposalD, versionD, HASH_OTHER, 325000);
+      await seedAcceptedProposal(
+        proposalE,
+        versionE,
+        "d".repeat(64),
+        120000,
+        storedByPreviousRenderer,
+        true,
+      );
     });
 
     afterAll(async () => {
@@ -333,6 +403,25 @@ describe.skipIf(!process.env.DATABASE_URL)(
           .where(sql`${s.tenants.id} in (${tenantId},${otherTenant})`);
       });
       await closeDatabase();
+    });
+
+    it("creates a contract from a version issued by the previous renderer, with an open uncounted allowance, and leaves its document untouched", async () => {
+      const contract = await createContract(db, manager, {
+        idempotencyKey: crypto.randomUUID(),
+        proposalId: proposalE,
+        versionId: versionE,
+        termsRevision: "2026-01",
+      });
+      expect(contract).toMatchObject({
+        versionId: versionE,
+        contentHash: "d".repeat(64),
+        total: { currency: "USD", amountMinor: 120000 },
+      });
+      const [row] = await db
+        .select()
+        .from(p.proposalVersions)
+        .where(sql`${p.proposalVersions.id} = ${versionE}`);
+      expect(row.customerDocument).toEqual(storedByPreviousRenderer);
     });
 
     it("freezes an accepted, approved proposal version into a pending contract", async () => {

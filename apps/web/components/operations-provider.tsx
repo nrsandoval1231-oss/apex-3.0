@@ -297,7 +297,7 @@ function Login({
       <EmptyState
         kind="locked"
         title="Private workspace"
-        description="Accounts and workspace access are provisioned by your administrator. A database connection and authentication configuration are required."
+        description="Accounts and workspace access are set up by your administrator. Ask your administrator if you need access."
       />
       <Button onClick={() => void onSuccess()}>Retry connection</Button>
     </section>

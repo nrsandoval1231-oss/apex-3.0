@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   calculateProposalFinancials,
+  ALLOWANCE_QUALIFICATION_PLACEHOLDER,
   assessProposalReadiness,
   createProposalSnapshot,
   customerProposalView,
@@ -814,5 +815,45 @@ describe("proposal audit corrections", () => {
     expect(() =>
       assertProposalTransition("draft", "internal-review", approval),
     ).not.toThrow();
+  });
+});
+
+describe("allowance readiness", () => {
+  it("keeps a fully documented proposal ready", () => {
+    expect(
+      assessProposalReadiness(snapshot(), "contract-ready", true).state,
+    ).toBe("Ready");
+  });
+  it("makes a proposal preliminary, and blocks contract-ready, while an allowance has no qualification", () => {
+    // A truly blank note is not a valid snapshot at all (it is refused), so only the
+    // placeholder an estimate writes can reach this check.
+    for (const qualification of [ALLOWANCE_QUALIFICATION_PLACEHOLDER]) {
+      const open = snapshot();
+      open.scope.allowances[0].qualification = qualification;
+      const asked = assessProposalReadiness(open, "preliminary", true);
+      expect(asked.state).toBe("Preliminary");
+      expect(asked.issues.map((issue) => issue.code)).toContain(
+        "allowance-qualification",
+      );
+      expect(asked.issues.every((issue) => !issue.critical)).toBe(true);
+      expect(assessProposalReadiness(open, "contract-ready", true).state).toBe(
+        "Blocked",
+      );
+    }
+  });
+  it("makes a proposal preliminary, and blocks contract-ready, while an allowance is not counted", () => {
+    const uncounted = snapshot();
+    if (uncounted.financial.status !== "available") throw new Error("fixture");
+    uncounted.financial.value.lines.find(
+      (line) => line.kind === "allowance",
+    )!.reimbursable = false;
+    const asked = assessProposalReadiness(uncounted, "preliminary", true);
+    expect(asked.state).toBe("Preliminary");
+    expect(asked.issues.map((issue) => issue.code)).toContain(
+      "allowance-not-reimbursable",
+    );
+    expect(
+      assessProposalReadiness(uncounted, "contract-ready", true).state,
+    ).toBe("Blocked");
   });
 });

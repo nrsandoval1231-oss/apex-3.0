@@ -1,9 +1,25 @@
 import { describe, expect, it } from "vitest";
 import {
   createProposalDocument,
+  proposalCustomerDisclosures,
+  proposalDateLabel,
+  proposalFooterLabel,
+  proposalSections,
+  PROPOSAL_TO_BE_CONFIRMED,
   renderProposalHtml,
   validateProposalDocument,
 } from "./proposal-document";
+import {
+  proposalEventText,
+  proposalExpiryLabel,
+  proposalStatusText,
+} from "./proposal-labels";
+import {
+  customerMarkup,
+  customerTextProblems,
+  INTERNAL_MESSAGES,
+  visibleHtmlText,
+} from "./proposal-test-support";
 
 import { logo } from "./proposal-assets";
 import {
@@ -97,9 +113,7 @@ describe("customer-safe architectural proposal document", () => {
       investment: null,
     };
     const html = renderProposalHtml(doc);
-    expect(html).toContain("Design revision unavailable");
-    expect(html).toContain("Material selections unavailable");
-    expect(html).toContain("Investment unavailable");
+    expect(visibleHtmlText(html)).toContain(PROPOSAL_TO_BE_CONFIRMED);
     expect(html).not.toContain("Anderson");
     expect(html).not.toContain("122,751");
     expect(html).not.toContain("supplierMargin");
@@ -200,5 +214,374 @@ describe("customer-safe architectural proposal document", () => {
       },
     ])
       expect(() => createProposalDocument(invalid)).toThrow();
+  });
+  const readyFixture = () => ({
+    ...documentFixture(),
+    readiness: "ready" as const,
+    disclosures: proposalCustomerDisclosures("ready"),
+    design: { ...documentFixture().design!, dimensionsVerified: true },
+  });
+  const emptyFixture = () => ({
+    ...documentFixture(),
+    design: null,
+    materials: [],
+    scope: { inclusions: [], exclusions: [], allowances: [] },
+    investment: null,
+    expiresAt: null,
+  });
+  const allProblems = (doc: ReturnType<typeof documentFixture>) => {
+    const html = renderProposalHtml(doc);
+    return [
+      ...customerTextProblems(visibleHtmlText(html)),
+      ...customerTextProblems(customerMarkup(html)),
+    ];
+  };
+
+  it("reads as plain English for a preliminary and a ready proposal, markup and attributes included", () => {
+    for (const doc of [documentFixture(), readyFixture()]) {
+      const html = renderProposalHtml(doc);
+      const text = visibleHtmlText(html);
+      expect(allProblems(doc)).toEqual([]);
+      expect(text).toContain("Version 2 · Ref aaaaaaaa");
+      expect(text).toContain("Prepared November 11, 2026 (UTC)");
+      expect(text).toContain(
+        "This proposal expires December 11, 2026 at 12:00 UTC.",
+      );
+      // The legal meaning stays.
+      expect(text).toContain(
+        "Customer acknowledgment is not a signed construction contract.",
+      );
+      expect(text).toContain(
+        "Acknowledgment records review of this exact proposal version. It is not a legally binding signature, contract execution, or authorization to begin construction.",
+      );
+      expect(text).toContain(
+        "Milestones and construction dates require a separately confirmed schedule.",
+      );
+      expect(text).toContain(
+        "A separate authorized construction contract is required.",
+      );
+      expect(text).toContain(
+        "This is a cost-plus estimate, subject to the terms and qualifications of any agreement you sign with APEX. This proposal does not replace any such agreement.",
+      );
+      expect(text).toContain(
+        "The scope of this proposal is limited to the items listed in this version.",
+      );
+      expect(text).toContain("USD 1,150.01");
+    }
+    const preliminary = visibleHtmlText(renderProposalHtml(documentFixture()));
+    expect(preliminary).toContain(
+      "This is a preliminary, nonbinding proposal. Some information may be missing, and details and assumptions are still being confirmed with your APEX team.",
+    );
+    expect(preliminary).toContain("Preliminary, nonbinding proposal");
+    expect(preliminary).toContain("Preliminary selections. Final materials");
+    expect(visibleHtmlText(renderProposalHtml(readyFixture()))).not.toContain(
+      "nonbinding proposal",
+    );
+  });
+
+  it("says what is still to be confirmed instead of leaving it out, and numbers pages correctly", () => {
+    const doc = emptyFixture();
+    expect(allProblems(doc)).toEqual([]);
+    const text = visibleHtmlText(renderProposalHtml(doc));
+    // Site, design, materials, Included, Not included, Allowances, Investment.
+    expect(text.split(PROPOSAL_TO_BE_CONFIRMED).length - 1).toBe(7);
+    expect(text).not.toContain("expires");
+    const pages = renderProposalHtml(doc).match(/\d+ \/ (\d+)<\/span>/g);
+    expect(pages).toEqual([1, 2, 3, 4, 5, 6, 7].map((n) => `${n} / 7</span>`));
+    // A ready proposal lists Included always, and the others only when it has them.
+    const ready = readyFixture();
+    ready.scope = { inclusions: [], exclusions: [], allowances: [] };
+    expect(proposalSections(ready)[4].lists).toEqual([
+      { title: "Included", items: [PROPOSAL_TO_BE_CONFIRMED] },
+    ]);
+    const preliminary = proposalSections(emptyFixture())[4].lists;
+    expect(preliminary.map((list) => list.title)).toEqual([
+      "Included",
+      "Not included",
+      "Allowances",
+    ]);
+  });
+
+  it("labels unverified and missing dimensions plainly, and the plan figure as preliminary", () => {
+    const unverified =
+      proposalSections(documentFixture())[2].paragraphs.join(" ");
+    expect(unverified).toContain(
+      "Preliminary dimensions, not for construction: 20 × 10 ft. Depth: 4 ft throughout.",
+    );
+    expect(unverified).toContain(
+      "Final dimensions will be confirmed with your APEX team.",
+    );
+    const html = renderProposalHtml(documentFixture());
+    // Cover and design page both carry the figure, each labelled in text and for screen readers.
+    expect(
+      html.split('aria-label="Preliminary plan, not for construction"').length -
+        1,
+    ).toBe(2);
+    expect(
+      html.split(">Preliminary plan, not for construction</text>").length - 1,
+    ).toBe(2);
+    const verified = renderProposalHtml(readyFixture());
+    expect(verified).not.toContain("Preliminary plan, not for construction");
+    expect(verified).toContain(
+      'aria-label="Plan drawing of your pool showing its length and width"',
+    );
+    expect(proposalSections(readyFixture())[2].paragraphs.join(" ")).toContain(
+      "Dimensions: 20 × 10 ft.",
+    );
+    const noGeometry = documentFixture();
+    delete noGeometry.design!.geometry;
+    expect(proposalSections(noGeometry)[2].paragraphs).toContain(
+      "Dimensions: To be confirmed with your APEX team.",
+    );
+    expect(renderProposalHtml(noGeometry)).not.toContain("<svg");
+  });
+
+  it("describes materials, the estimate and its cautions without hiding anything", () => {
+    const ready = readyFixture();
+    expect(proposalSections(ready)[3].paragraphs).toEqual([
+      "Materials for your project.",
+    ]);
+    const none = readyFixture();
+    none.materials = [
+      {
+        name: "No product selections",
+        description: "No specific products or finishes apply to this proposal.",
+        noneApply: true,
+      },
+    ];
+    expect(proposalSections(none)[3].lists[0].items).toEqual([
+      "No specific products or finishes apply to this proposal.",
+    ]);
+    const noted = documentFixture();
+    noted.investment!.notes = [
+      "Some taxes are not included in this estimate.",
+      "This is a preliminary estimate.",
+    ];
+    const text = visibleHtmlText(renderProposalHtml(noted));
+    expect(text).toContain("Some taxes are not included in this estimate.");
+    expect(text).toContain("This is a preliminary estimate.");
+    expect(allProblems(noted)).toEqual([]);
+  });
+
+  it("describes the depth profile in words", () => {
+    const doc = documentFixture();
+    doc.design!.geometry!.profile = [
+      { length: 20, startDepth: 3, endDepth: 8 },
+    ];
+    expect(proposalSections(doc)[2].paragraphs.join(" ")).toContain(
+      "Depth: slopes from 3 ft to 8 ft along the 20 ft length.",
+    );
+    doc.design!.geometry!.profile = [
+      { length: 8, startDepth: 3, endDepth: 5 },
+      { length: 12, startDepth: 5, endDepth: 5 },
+    ];
+    expect(proposalSections(doc)[2].paragraphs.join(" ")).toContain(
+      "Depth, from one end to the other: 8 ft sloping from 3 ft to 5 ft deep, then 12 ft at 5 ft deep.",
+    );
+  });
+
+  it("states expiry in UTC, never as a promise of access, and labels dates without the reader's zone", () => {
+    expect(proposalExpiryLabel("2026-12-11")).toBe(
+      "This proposal expires December 11, 2026 (end of day UTC).",
+    );
+    expect(proposalExpiryLabel("2026-12-11T17:05:00.000Z")).toBe(
+      "This proposal expires December 11, 2026 at 17:05 UTC.",
+    );
+    expect(proposalDateLabel("2026-12-01T23:59:59.000Z")).toBe(
+      "December 1, 2026",
+    );
+    expect(proposalFooterLabel(documentFixture())).toBe(
+      "Version 2 · Ref aaaaaaaa · Prepared November 11, 2026 (UTC)",
+    );
+  });
+
+  it("never calls an acknowledgment an acceptance and labels every status and history entry plainly", () => {
+    const statuses = [
+      "shared",
+      "customer-review",
+      "accepted",
+      "revision-requested",
+      "declined",
+      "expired",
+      "superseded",
+    ];
+    expect(statuses.map(proposalStatusText)).toEqual([
+      "Open for review",
+      "Open for review",
+      "Review acknowledged",
+      "Changes requested",
+      "Declined",
+      "Expired",
+      "Replaced by a newer version",
+    ]);
+    for (const type of [
+      ...statuses,
+      "view",
+      "comment",
+      "change-request",
+      "acknowledge",
+      "decline",
+      undefined,
+    ]) {
+      const label = proposalEventText(type);
+      expect(label).not.toMatch(/accept/i);
+      expect(label).not.toContain("-");
+    }
+    expect(proposalEventText("acknowledge")).toBe("Review acknowledged");
+  });
+
+  it("catches every internal domain, estimate and source message if one ever reached a homeowner", () => {
+    for (const message of INTERNAL_MESSAGES) {
+      expect(
+        customerTextProblems(`Intro ${message} Outro`),
+        message,
+      ).not.toEqual([]);
+      expect(
+        customerTextProblems(
+          visibleHtmlText(`<p>${message.replaceAll(" ", "\n ")}</p>`),
+        ),
+        message,
+      ).not.toEqual([]);
+    }
+    // The plain wording that replaces them is itself clean.
+    for (const plain of [
+      ...proposalCustomerDisclosures("preliminary"),
+      PROPOSAL_TO_BE_CONFIRMED,
+      "Some taxes are not included in this estimate.",
+      "Taxes are not included in this estimate.",
+      "This is a preliminary estimate.",
+    ])
+      expect(customerTextProblems(plain), plain).toEqual([]);
+  });
+
+  it("never contradicts itself about materials, and never implies substitutes were chosen", () => {
+    const noProducts = {
+      name: "No product selections",
+      description: "No specific products or finishes apply to this proposal.",
+      noneApply: true,
+    };
+    for (const readiness of ["ready", "preliminary"] as const) {
+      const doc = { ...documentFixture(), readiness, materials: [noProducts] };
+      doc.disclosures = proposalCustomerDisclosures(readiness);
+      // No introduction above the record, and no "preliminary selections" beside it.
+      expect(proposalSections(doc)[3].paragraphs).toEqual([]);
+      const text = visibleHtmlText(renderProposalHtml(doc));
+      expect(text).not.toContain("Materials for your project.");
+      expect(text).not.toContain("Preliminary selections");
+    }
+    // The same record as the previous renderer wrote it into a stored document.
+    const old = {
+      ...documentFixture(),
+      materials: [
+        {
+          name: "No product selections apply to this proposal",
+          description:
+            "The estimator recorded that no product selections apply to this proposal.",
+          provenance: "Not applicable",
+        },
+      ],
+    };
+    expect(proposalSections(old)[3].paragraphs).toEqual([]);
+    // Missing or unconfirmed materials say so and that nothing was substituted.
+    const missing = { ...documentFixture(), materials: [] };
+    expect(proposalSections(missing)[3].paragraphs).toEqual([
+      "To be confirmed with your APEX team.",
+      "No substitute products have been assumed.",
+    ]);
+    expect(proposalSections(documentFixture())[3].paragraphs).toEqual([
+      "Preliminary selections. Final materials will be confirmed with your APEX team.",
+      "No substitute products have been assumed.",
+    ]);
+    expect(proposalSections(readyFixture())[3].paragraphs).toEqual([
+      "Materials for your project.",
+    ]);
+  });
+
+  it("uses the agreed wording for the preliminary notice and the agreement qualifier", () => {
+    expect(proposalCustomerDisclosures("preliminary")[0]).toBe(
+      "This is a preliminary, nonbinding proposal. Some information may be missing, and details and assumptions are still being confirmed with your APEX team.",
+    );
+    expect(proposalSections(readyFixture())[5].paragraphs[0]).toBe(
+      "This is a cost-plus estimate, subject to the terms and qualifications of any agreement you sign with APEX. This proposal does not replace any such agreement.",
+    );
+  });
+
+  it("labels unknown states neutrally and the opening of a proposal as opened", () => {
+    expect(proposalStatusText("something-new")).toBe("Status unavailable");
+    expect(proposalStatusText(undefined as unknown as string)).toBe(
+      "Status unavailable",
+    );
+    expect(proposalEventText("customer-review")).toBe("Opened");
+    expect(proposalEventText("shared")).toBe("Shared with you");
+    expect(proposalEventText("something-new")).toBe("Response recorded");
+  });
+
+  // A document exactly as the previous renderer's generation stored it: internal wording in
+  // its disclosures, the old labels and the full technical hash.
+  const storedByPreviousRenderer = {
+    schemaVersion: 1,
+    id: "11111111-1111-4111-8111-111111111111",
+    version: 3,
+    createdAt: "2026-11-20T15:30:00.000Z",
+    expiresAt: "2026-12-20T00:00:00.000Z",
+    customerName: "Fictional Stored Homeowner",
+    title: "Fictional stored opportunity",
+    siteAddress: "1 Fictional Way, Lubbock, TX 79401",
+    readiness: "preliminary",
+    disclosures: [
+      "Preliminary, nonbinding proposal. Missing information and assumptions require review.",
+      "Link the project property so the proposal names the site.",
+      "Customer acknowledgment is not a signed construction contract. No schedule or contractual execution is implied.",
+    ],
+    vision: "A quiet outdoor setting.",
+    design: {
+      title: "Stored design",
+      description: "Stored measured rectangle",
+      dimensionsVerified: false,
+      geometry: {
+        schemaVersion: 1,
+        unit: "ft",
+        length: 20,
+        width: 10,
+        profile: [{ length: 20, startDepth: 4, endDepth: 4 }],
+      },
+    },
+    materials: [
+      {
+        name: "Stored finish",
+        description: "Stored description",
+        provenance: "Stored maker",
+      },
+    ],
+    scope: {
+      inclusions: ["Stored inclusion"],
+      exclusions: [],
+      allowances: ["Stored allowance — Subject to selection"],
+    },
+    investment: {
+      currency: "USD",
+      rows: [
+        { label: "Customer reimbursable cost", amountMinor: 100000 },
+        { label: "Builder fee", amountMinor: 15000 },
+      ],
+      totalMinor: 115000,
+    },
+    nextSteps: [
+      "Review the design, scope and material selections with your APEX team.",
+      "Acknowledgment records proposal review only. A separate authorized construction contract is required.",
+    ],
+    contentHash: "b".repeat(64),
+  };
+  it("still parses and renders a document stored by the previous renderer, returning it unchanged", () => {
+    const stored = JSON.parse(JSON.stringify(storedByPreviousRenderer));
+    const parsed = createProposalDocument(stored);
+    // An issued version is never rewritten: every stored field comes back as stored.
+    expect(parsed).toEqual(storedByPreviousRenderer);
+    expect(JSON.stringify(parsed)).toBe(
+      JSON.stringify(storedByPreviousRenderer),
+    );
+    expect(renderProposalHtml(parsed)).toContain("Stored finish");
+    expect(parsed.investment!.totalMinor).toBe(115000);
+    expect(parsed.contentHash).toBe("b".repeat(64));
   });
 });

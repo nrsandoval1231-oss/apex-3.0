@@ -34,6 +34,7 @@ type Detail = {
   currentVersion: number;
   submittedBy: string | null;
   versionCreatedBy: string | null;
+  opportunityTitle?: string | null;
   versionId: string;
   version: number;
   document: {
@@ -477,6 +478,10 @@ export function ProposalStudio({
                   {detail.document.customerName}
                 </p>
                 <h2>{detail.document.title}</h2>
+                {detail.opportunityTitle &&
+                  detail.opportunityTitle !== detail.document.title && (
+                    <p>Opportunity: {detail.opportunityTitle}</p>
+                  )}
                 <p>
                   Version {detail.version} · {readable(detail.status)} ·{" "}
                   {detail.validation.state}

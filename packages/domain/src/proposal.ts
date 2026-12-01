@@ -670,6 +670,12 @@ function validateSnapshotShape(snapshot: ProposalSnapshot): void {
     object(snapshot.pricing.value, "Pricing snapshot");
 }
 
+/** Staff-facing text kept when an estimator has not yet qualified an allowance. */
+export const ALLOWANCE_QUALIFICATION_PLACEHOLDER =
+  "The qualification for this allowance has not been entered yet.";
+/** The one sentence about acknowledgment shared by the customer notice and the proposal document. */
+export const PROPOSAL_ACKNOWLEDGMENT_NOTICE =
+  "Customer acknowledgment is not a signed construction contract. No schedule or contractual execution is implied.";
 export function assessProposalReadiness(
   snapshot: ProposalSnapshot,
   requested: ProposalRequestType,
@@ -755,6 +761,18 @@ export function assessProposalReadiness(
     add(
       "site-missing",
       "Link the project property so the proposal names the site.",
+      false,
+    );
+  if (
+    snapshot.scope.allowances.some(
+      (allowance) =>
+        !allowance.qualification.trim() ||
+        allowance.qualification === ALLOWANCE_QUALIFICATION_PLACEHOLDER,
+    )
+  )
+    add(
+      "allowance-qualification",
+      "An allowance has no qualification yet. Complete it before contract-ready generation.",
       false,
     );
   if (!snapshot.scope.inclusions.length)
@@ -945,6 +963,12 @@ export function assessProposalReadiness(
       const allowanceLines = snapshot.financial.value.lines.filter(
         (line) => line.kind === "allowance",
       );
+      if (allowanceLines.some((line) => !line.reimbursable))
+        add(
+          "allowance-not-reimbursable",
+          "Some allowance lines are not included in the customer estimate. Confirm the contractual allowance treatment before contract-ready generation.",
+          false,
+        );
       const references = snapshot.scope.allowances.map(
         (allowance) => allowance.financialLineId,
       );
@@ -1236,7 +1260,7 @@ export function customerProposalView(
           ]
         : []),
       ...readiness.issues.map((issue) => issue.message),
-      "Customer acknowledgment is not a signed construction contract. No schedule or contractual execution is implied.",
+      PROPOSAL_ACKNOWLEDGMENT_NOTICE,
     ],
   };
   return deepFreeze(
