@@ -28,6 +28,9 @@
       "postcss@<8.5.23": "^8.5.23",
       "@opennextjs/cloudflare>glob": "^14.0.6",
       "@esbuild-kit/core-utils>esbuild": "^0.25.12"
+    },
+    "patchedDependencies": {
+      "next@15.5.29": "patches/next@15.5.29.patch"
     }
   }
 }

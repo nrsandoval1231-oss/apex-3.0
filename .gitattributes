@@ -1,0 +1,2 @@
+# Keep patch files byte-exact on every platform (Windows autocrlf).
+patches/*.patch text eol=lf

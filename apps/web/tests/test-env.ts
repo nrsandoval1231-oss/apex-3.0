@@ -34,5 +34,5 @@ export function webServerCommand(port: number): string {
   const start = `corepack pnpm exec next start --hostname 127.0.0.1 --port ${port}`;
   return process.env.APEX_E2E_PREBUILT === "1"
     ? start
-    : `corepack pnpm exec next build && ${start}`;
+    : `corepack pnpm run build && ${start}`;
 }
