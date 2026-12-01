@@ -5,6 +5,11 @@ import { Button, EmptyState, PageHeader } from "./ui";
 import type { contractReviewPacket } from "../lib/proposal-handoff";
 import type { ProposalDesignOption } from "./proposal-launchpad";
 import { ProposalContract } from "./proposal-contract";
+import {
+  EstimateBuilder,
+  type EstimateBuilderState,
+  type EstimateController,
+} from "./estimate-builder";
 import "./proposal-studio.css";
 import { readJsonBody } from "../lib/read-json";
 
@@ -74,9 +79,13 @@ export function ProposalStudio({
   const [selected, setSelected] = useState(initialProposalId);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [selectedVersion, setSelectedVersion] = useState("");
-  const [manual, setManual] = useState("");
-  const [manualSource, setManualSource] = useState("");
-  const [manualVerified, setManualVerified] = useState(false);
+  const estimateController = useRef<EstimateController | null>(null);
+  const estimateDirty = useRef(false);
+  const [estimateState, setEstimateState] = useState<EstimateBuilderState>({
+    dirty: false,
+    loaded: false,
+    failed: false,
+  });
   const [expiresAt, setExpiresAt] = useState("");
   const [reviewUrl, setReviewUrl] = useState("");
   const [handoff, setHandoff] = useState<ReturnType<
@@ -86,6 +95,29 @@ export function ProposalStudio({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const attempt = useRef<{ signature: string; key: string } | null>(null);
+  const onEstimateState = useCallback((state: EstimateBuilderState) => {
+    estimateDirty.current = state.dirty;
+    setEstimateState((previous) =>
+      previous.dirty === state.dirty &&
+      previous.loaded === state.loaded &&
+      previous.failed === state.failed
+        ? previous
+        : state,
+    );
+  }, []);
+  // Switching opportunity or proposal would drop typed estimate changes: ask first.
+  const confirmLeave = () => {
+    if (!estimateDirty.current) return true;
+    if (
+      !window.confirm(
+        "You have unsaved estimate changes. Leave without saving them?",
+      )
+    )
+      return false;
+    // Leaving on purpose discards them: they are not offered back later.
+    estimateController.current?.discard();
+    return true;
+  };
   const loadSources = useCallback(async () => {
     const response = await fetch("/api/proposals", { cache: "no-store" });
     const result = await readJsonBody(response);
@@ -146,6 +178,18 @@ export function ProposalStudio({
         description="A manager or administrator is required to prepare and approve proposals."
       />
     );
+  // The estimate belongs to the opportunity, which a proposal opened by link (?id=) also
+  // names: the builder must load for it, and nothing is generated until it has.
+  const effectiveOpportunityId =
+    opportunityId ||
+    sources.proposals.find((entry) => entry.id === selected)?.opportunityId ||
+    "";
+  const builderDesigns = sources.designs.filter(
+    (entry) => entry.opportunityId === effectiveOpportunityId,
+  );
+  const waitingForEstimate =
+    (!!selected && !effectiveOpportunityId) ||
+    (!!effectiveOpportunityId && !estimateState.loaded);
   function keyFor(value: unknown) {
     const signature = JSON.stringify(value);
     if (attempt.current?.signature !== signature)
@@ -163,28 +207,30 @@ export function ProposalStudio({
     setHandoff(null);
     setReviewUrl("");
     try {
-      const parsed = manual.trim() ? JSON.parse(manual) : undefined;
-      if (parsed && (!manualSource.trim() || !manualVerified))
+      // Generation always uses the saved estimate: unsaved edits are saved first.
+      let estimate: { id: string; version: number } | undefined;
+      if (waitingForEstimate)
         throw new Error(
-          "Provide the manual source reference and confirm verification before generation.",
+          "The estimate has not loaded yet, so nothing was generated. Wait for it, or retry loading it.",
         );
+      if (effectiveOpportunityId) {
+        if (!estimateController.current)
+          throw new Error("The estimate is not available. Reload the page.");
+        const saved = await estimateController.current.save({
+          confirmRestored: true,
+        });
+        if (saved === null)
+          throw new Error(
+            "The estimate could not be saved, so no proposal was generated. Fix the message in the estimate and try again.",
+          );
+        if (saved !== "none") estimate = saved;
+      }
       const payload = {
-        opportunityId:
-          opportunityId ||
-          sources.proposals.find((entry) => entry.id === selected)
-            ?.opportunityId,
+        opportunityId: effectiveOpportunityId,
         ...(designRevisionId ? { designRevisionId } : {}),
         requestedType,
         ...(revise && selected ? { proposalId: selected } : {}),
-        ...(parsed
-          ? {
-              manual: {
-                ...parsed,
-                sourceReference: manualSource.trim(),
-                verified: true,
-              },
-            }
-          : {}),
+        ...(estimate ? { estimate } : {}),
       };
       if (!payload.opportunityId)
         throw new Error(
@@ -321,8 +367,9 @@ export function ProposalStudio({
             <label>
               Proposal opportunity
               <select
-                value={opportunityId}
+                value={effectiveOpportunityId}
                 onChange={(event) => {
+                  if (!confirmLeave()) return;
                   setOpportunityId(event.target.value);
                   setDesignRevisionId("");
                 }}
@@ -343,7 +390,9 @@ export function ProposalStudio({
               >
                 <option value="">No design selected · preliminary</option>
                 {sources.designs
-                  .filter((entry) => entry.opportunityId === opportunityId)
+                  .filter(
+                    (entry) => entry.opportunityId === effectiveOpportunityId,
+                  )
                   .map((entry) => (
                     <option key={entry.id} value={entry.id}>
                       {entry.title} · revision {entry.revision}
@@ -356,12 +405,14 @@ export function ProposalStudio({
             <Button
               type="button"
               variant="primary"
+              disabled={waitingForEstimate}
               onClick={() => void generate("preliminary")}
             >
               {busy ? "Working…" : "Generate Proposal"}
             </Button>
             <Button
               type="button"
+              disabled={waitingForEstimate}
               onClick={() => void generate("contract-ready")}
             >
               Validate contract-ready proposal
@@ -372,46 +423,17 @@ export function ProposalStudio({
               verified.
             </p>
           </div>
-          <details className="proposal-manual">
-            <summary>Verified manual source inputs</summary>
-            <p>
-              Use only documented, verified source data. These records are
-              pinned to the generated version; they do not create supplier
-              prices or amend a customer contract.
-            </p>
-            <label>
-              Manual source reference
-              <input
-                value={manualSource}
-                onChange={(event) => setManualSource(event.target.value)}
-                placeholder="Document or quote reference and revision"
-              />
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={manualVerified}
-                onChange={(event) => setManualVerified(event.target.checked)}
-              />{" "}
-              I have verified these records against their documented sources.
-            </label>
-            <p>
-              Supported source keys: scope, financial, materials, design,
-              takeoff, bom, pricing and expiresAt. Financial records require
-              explicit currency, costs, contractual terms and source provenance.
-            </p>
-            <label>
-              Manual source records (JSON)
-              <textarea
-                rows={8}
-                value={manual}
-                onChange={(event) => setManual(event.target.value)}
-                spellCheck={false}
-                placeholder="Paste documented source records using the approved Proposal Studio input contract"
-              />
-            </label>
-          </details>
         </section>
+        {effectiveOpportunityId && (
+          <EstimateBuilder
+            key={effectiveOpportunityId}
+            opportunityId={effectiveOpportunityId}
+            designs={builderDesigns}
+            designRevisionId={designRevisionId}
+            ref={estimateController}
+            onStateChange={onEstimateState}
+          />
+        )}
         <section className="proposal-library">
           <h2>Proposal library</h2>
           {!sources.proposals.length ? (
@@ -424,6 +446,11 @@ export function ProposalStudio({
                   key={proposal.id}
                   className={selected === proposal.id ? "active" : ""}
                   onClick={() => {
+                    if (
+                      proposal.opportunityId !== effectiveOpportunityId &&
+                      !confirmLeave()
+                    )
+                      return;
                     setSelected(proposal.id);
                     setSelectedVersion("");
                     setReviewUrl("");
@@ -567,6 +594,7 @@ export function ProposalStudio({
                 )}
               <Button
                 type="button"
+                disabled={waitingForEstimate}
                 onClick={() => void generate("preliminary", true)}
               >
                 Generate revised proposal

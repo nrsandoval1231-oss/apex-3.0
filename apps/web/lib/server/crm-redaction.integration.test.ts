@@ -3,6 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import * as proposalSchema from "../../../../packages/database/src/schema-proposals";
+import { emptyEstimateDraft } from "../../../../packages/domain/src/estimate-draft";
+import { saveEstimate } from "./estimates";
 import * as s from "../../../../packages/database/src/schema";
 import { closeDatabase, getDatabase, type Database } from "./db";
 import { getCrmSnapshot, mutateLead, submitInquiry } from "./crm";
@@ -102,6 +105,12 @@ describe.skipIf(!enabled)(
           .rows[0].t
       )
         await pool.query(`GRANT SELECT ON proposals TO "${role}"`);
+      // The operator blanks working estimates too (SELECT ... FOR UPDATE, then UPDATE).
+      if (
+        (await pool.query("select to_regclass('public.estimates') as t"))
+          .rows[0].t
+      )
+        await pool.query(`GRANT SELECT, UPDATE ON estimates TO "${role}"`);
     }
     async function restrictedPool(member: boolean) {
       const role = `apex_test_redact_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
@@ -186,6 +195,7 @@ describe.skipIf(!enabled)(
       await db.transaction(async (tx) => {
         await tx.execute(sql`set local session_replication_role = replica`);
         for (const table of [
+          proposalSchema.estimates,
           s.leadActivities,
           s.inquiries,
           s.projects,
@@ -567,6 +577,138 @@ describe.skipIf(!enabled)(
             ),
           ),
       ).toHaveLength(0);
+    });
+
+    it("blanks the working estimate of a redacted lead and refuses later saves", async () => {
+      const lead = await mutateLead(db, ctx, {
+        name: "Estimate Owner",
+        email: "estimate.owner@example.test",
+        division: "designer-pools",
+        details: "Has an estimate",
+      });
+      const draft = emptyEstimateDraft();
+      draft.design.title = "Private backyard for Estimate Owner";
+      draft.inclusions = ["Call Estimate Owner at 555-0100"];
+      const saved = await saveEstimate(db, ctx, {
+        opportunityId: lead.id,
+        content: draft,
+      });
+      const dry = await redactCrmPersonalData(db, {
+        tenantId,
+        leadId: lead.id,
+        reference: "DSR-3",
+      });
+      expect(dry.estimates).toBe(1);
+      expect(
+        (
+          await db
+            .select()
+            .from(proposalSchema.estimates)
+            .where(eq(proposalSchema.estimates.opportunityId, lead.id))
+        )[0].version,
+      ).toBe(1);
+      const applied = await redactCrmPersonalData(
+        db,
+        { tenantId, leadId: lead.id, reference: "DSR-3" },
+        { apply: true },
+      );
+      expect(applied.estimates).toBe(1);
+      const [row] = await db
+        .select()
+        .from(proposalSchema.estimates)
+        .where(eq(proposalSchema.estimates.opportunityId, lead.id));
+      expect(JSON.stringify(row.content)).not.toContain("Estimate Owner");
+      expect(JSON.stringify(row.content)).not.toContain("555-0100");
+      expect(row.content).toEqual(emptyEstimateDraft());
+      expect(row.confirmationEvidence).toEqual({});
+      expect(row.version).toBe(2);
+      await expect(
+        saveEstimate(db, ctx, {
+          opportunityId: lead.id,
+          version: row.version,
+          content: draft,
+        }),
+      ).rejects.toMatchObject({ status: 409, message: /redacted/ });
+      expect(saved.estimate!.version).toBe(1);
+      // Re-running is idempotent: nothing left to blank.
+      const again = await redactCrmPersonalData(
+        db,
+        { tenantId, leadId: lead.id, reference: "DSR-3" },
+        { apply: true },
+      );
+      expect(again.estimates).toBe(0);
+    });
+
+    it("blanks an estimate saved after an earlier redaction when it is run again", async () => {
+      const lead = await mutateLead(db, ctx, {
+        name: "Late Estimate Owner",
+        email: "late.estimate@example.test",
+        division: "designer-pools",
+        details: "Redacted before the estimate was saved",
+      });
+      await redactCrmPersonalData(
+        db,
+        { tenantId, leadId: lead.id, reference: "DSR-4" },
+        { apply: true },
+      );
+      // A save that raced the first run committed after it (simulated directly).
+      const late = emptyEstimateDraft();
+      late.design.title = "Late free text";
+      await db.insert(proposalSchema.estimates).values({
+        id: randomUUID(),
+        tenantId,
+        opportunityId: lead.id,
+        content: late as unknown as Record<string, unknown>,
+        createdBy: managerId,
+        updatedBy: managerId,
+      });
+      const again = await redactCrmPersonalData(
+        db,
+        { tenantId, leadId: lead.id, reference: "DSR-4" },
+        { apply: true },
+      );
+      expect(again.estimates).toBe(1);
+      const [row] = await db
+        .select()
+        .from(proposalSchema.estimates)
+        .where(eq(proposalSchema.estimates.opportunityId, lead.id));
+      expect(row.content).toEqual(emptyEstimateDraft());
+    });
+
+    it("stops with a message naming the grant when the operator cannot read or update estimates", async () => {
+      const lead = await mutateLead(db, ctx, {
+        name: "Grantless Owner",
+        email: "grantless@example.test",
+        division: "designer-pools",
+        details: "Operator lacks the estimates grant",
+      });
+      const operator = await restrictedPool(true);
+      const role = roles[roles.length - 1];
+      try {
+        await pool.query(`REVOKE SELECT, UPDATE ON estimates FROM "${role}"`);
+        await expect(
+          redactCrmPersonalData(
+            drizzle(operator),
+            { tenantId, leadId: lead.id, reference: "DSR-5" },
+            { apply: true },
+          ),
+        ).rejects.toThrow(/GRANT SELECT, UPDATE ON estimates/);
+        await expect(
+          redactCrmPersonalData(drizzle(operator), {
+            tenantId,
+            leadId: lead.id,
+            reference: "DSR-5",
+          }),
+        ).rejects.toThrow(/GRANT SELECT, UPDATE ON estimates/);
+        // Nothing was redacted by the refused run.
+        const [after] = await db
+          .select()
+          .from(s.leads)
+          .where(eq(s.leads.id, lead.id));
+        expect(after.redactedAt).toBeNull();
+      } finally {
+        await operator.end();
+      }
     });
 
     it("keeps a customer that other business records depend on and reports it", async () => {

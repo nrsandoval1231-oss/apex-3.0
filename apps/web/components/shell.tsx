@@ -19,6 +19,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useOperations, WorkspaceGate } from "./operations-provider";
 import { BrandLogo } from "./brand-logo";
+import { clearAllSavedDrafts } from "../lib/estimate-drafts";
 const workspaceDestinations = [
   { label: "Today", href: "/today", icon: LayoutDashboard },
   { label: "Opportunities", href: "/opportunities", icon: Users },
@@ -62,6 +63,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         body: "{}",
       });
       if (response.ok) {
+        // Unsaved estimate edits belong to this session only.
+        clearAllSavedDrafts();
         clearSession();
         return;
       }

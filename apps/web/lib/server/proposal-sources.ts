@@ -16,6 +16,19 @@ import { formatPropertyAddress } from "../crm";
 import { OperationError, type Context } from "./operations";
 import type { Database } from "./db";
 import { priceEvidenceInput } from "./proposal-pricing";
+import {
+  assessEstimateCompleteness,
+  estimateToProposalInputs,
+} from "../../../../packages/domain/src/estimate-draft";
+import { hasSavedEstimate, loadEstimateForGeneration } from "./estimates";
+
+/** At most ten messages, then a count, so a long list never becomes a huge error. */
+export function limitedMessages(messages: string[]) {
+  const shown = messages.slice(0, 10).join(" ");
+  return messages.length > 10
+    ? `${shown} …and ${messages.length - 10} more.`
+    : shown;
+}
 
 export const proposalGenerationInput = z
   .object({
@@ -24,6 +37,14 @@ export const proposalGenerationInput = z
     proposalId: z.string().uuid().optional(),
     idempotencyKey: z.string().uuid(),
     requestedType: z.enum(["preliminary", "contract-ready"]),
+    // The saved estimate to freeze, at the version the caller last saw.
+    estimate: z
+      .object({
+        id: z.string().uuid(),
+        version: z.number().int().min(1).max(2147483647),
+      })
+      .strict()
+      .optional(),
     manual: z
       .object({
         sourceReference: z.string().trim().min(1).max(2000),
@@ -41,7 +62,10 @@ export const proposalGenerationInput = z
       .strict()
       .optional(),
   })
-  .strict();
+  .strict()
+  .refine((value) => !(value.estimate && value.manual), {
+    message: "Use either a saved estimate or manual source records, not both",
+  });
 export type ProposalGenerationInput = z.infer<typeof proposalGenerationInput>;
 const unavailable = <T>(reason: string): SourceState<T> => ({
   status: "unavailable",
@@ -53,7 +77,12 @@ export async function resolveProposalSources(
   db: Database,
   context: Context,
   input: ProposalGenerationInput,
-): Promise<{ snapshot: ProposalSnapshot; customerId: string | null }> {
+): Promise<{
+  snapshot: ProposalSnapshot;
+  customerId: string | null;
+  /** Staff-only reasons the price is unavailable (never frozen into a customer document). */
+  financialDetails: string[];
+}> {
   const [lead] = await db
     .select()
     .from(s.leads)
@@ -95,6 +124,52 @@ export async function resolveProposalSources(
           )
       : [];
   const manual = input.manual;
+  const createdAt = new Date();
+  // The estimate is read in the generation transaction (this db is that transaction) and
+  // frozen below; its later edits never reach an issued version.
+  const estimate = input.estimate
+    ? await loadEstimateForGeneration(
+        db,
+        context,
+        input.opportunityId,
+        input.estimate,
+      )
+    : null;
+  // A saved estimate is never silently ignored: generating without it would supersede a
+  // priced version and revoke its customer link.
+  if (
+    !estimate &&
+    !manual &&
+    (await hasSavedEstimate(db, context, input.opportunityId))
+  )
+    throw new OperationError(
+      409,
+      "This opportunity has a saved estimate. Generate the proposal from it (reload the page if you did not expect this).",
+    );
+  if (estimate) {
+    const missing = assessEstimateCompleteness(estimate.content, {
+      asOf: createdAt.toISOString(),
+      evidence: estimate.evidence,
+    });
+    // A past expiration is refused in both modes; everything else only for contract-ready.
+    const blocking =
+      input.requestedType === "contract-ready"
+        ? missing
+        : missing.filter((issue) => issue.path === "expiresAt");
+    if (blocking.length)
+      throw new OperationError(
+        422,
+        `The estimate is not complete enough for a ${input.requestedType === "contract-ready" ? "contract-ready proposal" : "proposal"}. ${limitedMessages(blocking.map((issue) => issue.message))}`,
+      );
+  }
+  const fromEstimate = estimate
+    ? estimateToProposalInputs(estimate.content, {
+        estimateId: estimate.row.id,
+        version: estimate.row.version,
+        now: createdAt,
+        evidence: estimate.evidence,
+      })
+    : null;
   const sourced = <T>(name: string, value: T): SourceState<T> => ({
     status: "available",
     value,
@@ -170,9 +245,35 @@ export async function resolveProposalSources(
   }
   if (manual?.design !== undefined)
     design = sourced("design", manual.design as ProposalDesign);
+  // With an estimate, the design is the estimate's own state (available or not), so the
+  // takeoff, which names the design revision, always matches it. A chosen design
+  // revision is recorded when its text is what the estimate carries.
+  if (fromEstimate) {
+    design = fromEstimate.design;
+    const chosen = input.designRevisionId ? revisions[0]?.row : undefined;
+    if (
+      design.status === "available" &&
+      chosen &&
+      design.value.title === String(chosen.title).trim() &&
+      design.value.description === String(chosen.description).trim()
+    ) {
+      const note = ` Title and description taken from design revision ${String(chosen.id)} (revision ${String(chosen.revision)}).`;
+      design = {
+        ...design,
+        reference: {
+          ...design.reference,
+          provenance: design.reference.provenance + note,
+        },
+        value: {
+          ...design.value,
+          sourceReference: design.value.sourceReference + note,
+        },
+      };
+    }
+  }
   const snapshot: ProposalSnapshot = {
     schemaVersion: 1,
-    createdAt: new Date().toISOString(),
+    createdAt: createdAt.toISOString(),
     customer: {
       id: customer?.id ?? lead.id,
       name: customer?.name ?? lead.name,
@@ -189,43 +290,55 @@ export async function resolveProposalSources(
         }
       : null,
     design,
-    takeoff:
-      manual?.takeoff !== undefined
+    takeoff: fromEstimate
+      ? fromEstimate.takeoff
+      : manual?.takeoff !== undefined
         ? sourced("takeoff", manual.takeoff as Record<string, unknown>)
         : unavailable(
             "Validated construction takeoff integration is unavailable; provide verified quantity evidence.",
           ),
-    bom:
-      manual?.bom !== undefined
+    bom: fromEstimate
+      ? fromEstimate.bom
+      : manual?.bom !== undefined
         ? sourced("bom", manual.bom as Record<string, unknown>)
         : unavailable(
             "Versioned BOM integration is unavailable; provide a verified assembly/material schedule.",
           ),
-    materials:
-      manual?.materials !== undefined
+    materials: fromEstimate
+      ? fromEstimate.materials
+      : manual?.materials !== undefined
         ? sourced("materials", manual.materials as ProposalMaterial[])
         : unavailable(
             "Material Atelier selections are unavailable; confirm genuine products and provenance.",
           ),
-    pricing:
-      manual?.pricing !== undefined
+    pricing: fromEstimate
+      ? fromEstimate.pricing
+      : manual?.pricing !== undefined
         ? sourced("pricing", manual.pricing)
         : unavailable(
             "Effective-dated supplier pricing is unavailable; provide verified quote records.",
           ),
-    financial:
-      manual?.financial !== undefined
+    financial: fromEstimate
+      ? fromEstimate.financial
+      : manual?.financial !== undefined
         ? sourced("financial", manual.financial as ProposalFinancialInput)
         : unavailable(
             "Provide verified direct costs, separate allowances, currency and project-specific contractual fee terms.",
           ),
-    scope: (manual?.scope as ProposalScope) ?? {
-      inclusions: [],
-      exclusions: [],
-      allowances: [],
-    },
+    scope: fromEstimate?.scope ??
+      (manual?.scope as ProposalScope) ?? {
+        inclusions: [],
+        exclusions: [],
+        allowances: [],
+      },
     assets: PROPOSAL_ASSETS,
-    expiresAt: manual?.expiresAt ?? null,
+    expiresAt: fromEstimate
+      ? fromEstimate.expiresAt
+      : (manual?.expiresAt ?? null),
   };
-  return { snapshot, customerId: customer?.id ?? null };
+  return {
+    snapshot,
+    customerId: customer?.id ?? null,
+    financialDetails: fromEstimate?.financialDetails ?? [],
+  };
 }

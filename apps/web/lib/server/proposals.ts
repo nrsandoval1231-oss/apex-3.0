@@ -24,6 +24,7 @@ import {
 import { renderProposalPdf } from "../proposal-pdf";
 import { PROPOSAL_ASSET_MANIFEST } from "../proposal-assets";
 import {
+  limitedMessages,
   proposalGenerationInput,
   resolveProposalSources,
 } from "./proposal-sources";
@@ -370,6 +371,35 @@ export async function generateProposal(
       frozen.contentHash,
       receipt,
     );
+    // A revision never replaces a priced version with an unpriced one: that would
+    // supersede it and revoke its customer link. Staff fix the sources and generate again.
+    if (input.proposalId && row.currentVersion > 0 && !doc.investment) {
+      const [current] = await tx
+        .select({ customerDocument: p.proposalVersions.customerDocument })
+        .from(p.proposalVersions)
+        .where(
+          and(
+            eq(p.proposalVersions.tenantId, context.tenantId),
+            eq(p.proposalVersions.proposalId, row.id),
+            eq(p.proposalVersions.version, row.currentVersion),
+          ),
+        );
+      if (
+        (current?.customerDocument as unknown as ProposalDocument)?.investment
+      ) {
+        const reasons = resolved.financialDetails.length
+          ? resolved.financialDetails
+          : [
+              resolved.snapshot.financial.status === "unavailable"
+                ? resolved.snapshot.financial.reason
+                : "The price is missing.",
+            ];
+        throw new OperationError(
+          422,
+          `This revision would remove the price from the current version, so nothing was changed. ${limitedMessages(reasons)} ${input.estimate ? "Fix this in the estimate" : "Fix the source records"}, then generate again.`,
+        );
+      }
+    }
     const pdf = await renderProposalPdf(doc);
     const html = renderProposalHtml(doc);
     const [v] = await tx
@@ -561,6 +591,7 @@ export async function listProposals(
       opportunityId: d.designs.opportunityId,
       revision: d.designRevisions.revision,
       title: d.designRevisions.title,
+      description: d.designRevisions.description,
     })
     .from(d.designs)
     .innerJoin(

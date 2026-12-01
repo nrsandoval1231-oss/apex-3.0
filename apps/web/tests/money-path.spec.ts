@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { test, expect } from "@playwright/test";
 import { signIn } from "./helpers";
-import { verifiedManual } from "./proposal-fixtures";
+import { fillEstimateForm } from "./estimate-fixtures";
 import { turnstileTest } from "./test-env";
 
 test("money path: accepted proposal becomes an executed contract, a billing schedule and a project invoice request", async ({
@@ -80,21 +80,7 @@ test("money path: accepted proposal becomes an executed contract, a billing sche
   await expect(
     page.locator(".proposal-studio").getByRole("alert"),
   ).toBeVisible();
-  await page
-    .getByText("Verified manual source inputs", { exact: true })
-    .click();
-  await page
-    .getByLabel("Manual source reference", { exact: true })
-    .fill("Independent fictional verified source packet");
-  await page
-    .getByLabel(
-      "I have verified these records against their documented sources.",
-      { exact: true },
-    )
-    .check();
-  await page
-    .getByLabel("Manual source records (JSON)", { exact: true })
-    .fill(JSON.stringify(verifiedManual()));
+  await fillEstimateForm(page);
   await page
     .getByRole("button", { name: "Generate revised proposal", exact: true })
     .click();
@@ -184,7 +170,9 @@ test("money path: accepted proposal becomes an executed contract, a billing sche
   const contract = contractBody.contract ?? contractBody;
   expect(contract.state).toBe("pending-signature");
   expect(contract.versionId).toBe(revised.versionId);
-  await expect(page.getByText("$1,430.00", { exact: true })).toBeVisible();
+  await expect(
+    page.locator(".contract-panel").getByText("$1,430.00", { exact: true }),
+  ).toBeVisible();
   // The panel pins and displays the short form of the contract content hash.
   await expect(
     page.locator(`code[title="${contract.contentHash}"]`),
