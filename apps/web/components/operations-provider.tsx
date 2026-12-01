@@ -10,6 +10,7 @@ import {
   type FormEvent,
 } from "react";
 import type { Snapshot } from "../lib/operations";
+import { clearAllSavedDrafts } from "../lib/estimate-drafts";
 import { Button, EmptyState } from "./ui";
 import "./operations.css";
 import { readJsonBody } from "../lib/read-json";
@@ -86,8 +87,11 @@ export function OperationsProvider({ children }: { children: ReactNode }) {
     void refresh();
     channel.current = new BroadcastChannel("apex-operations");
     channel.current.onmessage = (event) => {
-      if (event.data === "signed-out") clearLocalSession();
-      else void refresh();
+      if (event.data === "signed-out") {
+        // Kept estimate edits belong to the session that just ended.
+        clearAllSavedDrafts();
+        clearLocalSession();
+      } else void refresh();
     };
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);

@@ -1,4 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
+import { emptyEstimateDraft } from "../../../../packages/domain/src/estimate-draft";
 
 // Personal-data redaction for CRM intake records (an erasure request).
 //
@@ -17,6 +18,12 @@ import { sql, type SQL } from "drizzle-orm";
 //    staff note text -> marker. Event types, actors and timestamps are kept.
 //  - leads: name/details -> marker, email/phone emptied, intake match key cleared, redacted_at set;
 //    a redacted lead can no longer be edited (mutateLead answers 409).
+//  - estimates (the working estimate of every matching lead, when that table exists): the whole
+//    draft is replaced by an empty one and its confirmations are cleared. A re-run also blanks an
+//    estimate saved after an earlier run. The application refuses to save an estimate for a
+//    redacted lead (re-checked under a row lock inside the save). Issued proposal versions are
+//    immutable evidence and are not changed here. The operator principal needs SELECT and UPDATE
+//    on estimates; without them the run stops with a message naming the grant.
 //  - customer_contacts for the person's email addresses are deleted.
 //  - customers created for the person are renamed to the marker only when nothing else depends on
 //    them (no project, no proposal, no other unredacted lead, no other contact), and their
@@ -52,6 +59,8 @@ export type RedactionResult = {
   inquiries: number;
   activities: number;
   contacts: number;
+  /** Working estimates of the redacted leads that were blanked. */
+  estimates: number;
   customersRedacted: number;
   /** Customers linked to the person but kept because other records depend on them. */
   customersRetained: string[];
@@ -168,6 +177,34 @@ export async function redactCrmPersonalData(
         sql`SELECT to_regclass('public.proposals') IS NOT NULL AS present`,
       )
     ).rows as { present: boolean }[];
+    const hasEstimates = (
+      await tx.execute(
+        sql`SELECT to_regclass('public.estimates') IS NOT NULL AS present`,
+      )
+    ).rows as { present: boolean }[];
+    if (hasEstimates[0].present) {
+      const [grants] = (
+        await tx.execute(sql`
+          SELECT has_table_privilege(current_user, 'public.estimates', 'SELECT') AS can_select,
+            has_table_privilege(current_user, 'public.estimates', 'UPDATE') AS can_update`)
+      ).rows as { can_select: boolean; can_update: boolean }[];
+      if (!grants.can_select || !grants.can_update)
+        throw new RedactionError(
+          "Redaction also blanks working estimates and needs the grant: GRANT SELECT, UPDATE ON estimates TO <operator principal>",
+        );
+    }
+    const blankEstimate = JSON.stringify(emptyEstimateDraft());
+    const estimateIds = hasEstimates[0].present
+      ? (
+          (
+            await tx.execute(sql`
+              SELECT id FROM estimates
+              WHERE tenant_id = ${tenantId}::uuid AND opportunity_id = ANY(${uuids(leadIds)})
+                AND (content <> ${blankEstimate}::jsonb OR confirmation_evidence <> '{}'::jsonb)
+              FOR UPDATE`)
+          ).rows as { id: string }[]
+        ).map((row) => row.id)
+      : [];
     const dependents = (
       await tx.execute(sql`
         SELECT c.id,
@@ -189,6 +226,7 @@ export async function redactCrmPersonalData(
       inquiries: inquiries.length,
       activities: activities.length,
       contacts: contacts.length,
+      estimates: estimateIds.length,
       customersRedacted: redactable.length,
       customersRetained: dependents.filter((c) => c.retained).map((c) => c.id),
     };
@@ -206,6 +244,11 @@ export async function redactCrmPersonalData(
       UPDATE leads SET name = ${REDACTION_MARKER}, email = '', phone = '', details = ${REDACTION_MARKER},
         duplicate_key = NULL, redacted_at = now(), version = version + 1, updated_at = now()
       WHERE tenant_id = ${tenantId}::uuid AND id = ANY(${uuids(pendingLeads)})`);
+    if (estimateIds.length)
+      await tx.execute(sql`
+        UPDATE estimates SET content = ${blankEstimate}::jsonb,
+          confirmation_evidence = '{}'::jsonb, version = version + 1, updated_at = now()
+        WHERE tenant_id = ${tenantId}::uuid AND id = ANY(${uuids(estimateIds)})`);
     await tx.execute(sql`
       DELETE FROM customer_contacts WHERE tenant_id = ${tenantId}::uuid AND id = ANY(${uuids(contacts.map((c) => c.id))})`);
     await tx.execute(sql`

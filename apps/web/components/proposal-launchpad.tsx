@@ -12,6 +12,7 @@ export type ProposalDesignOption = {
   opportunityId: string;
   revision: number;
   title: string;
+  description?: string;
 };
 export function GenerateProposalAction({
   opportunityId,
@@ -26,18 +27,37 @@ export function GenerateProposalAction({
   const attempt = useRef<{ signature: string; key: string } | null>(null);
   async function generate() {
     if (busy) return;
-    const signature = JSON.stringify({ opportunityId, designRevisionId });
-    if (attempt.current?.signature !== signature)
-      attempt.current = { signature, key: crypto.randomUUID() };
     setBusy(true);
     setError("");
     try {
+      // A saved estimate is never ignored: the proposal is generated from its saved version.
+      const found = await fetch(
+        `/api/estimates?opportunityId=${encodeURIComponent(opportunityId)}`,
+        { cache: "no-store" },
+      );
+      const looked = await readJsonBody(found);
+      if (!found.ok)
+        throw new Error(
+          looked.error ??
+            "The saved estimate could not be checked. Please retry.",
+        );
+      const estimate = looked.estimate
+        ? { id: looked.estimate.id, version: looked.estimate.version }
+        : undefined;
+      const signature = JSON.stringify({
+        opportunityId,
+        designRevisionId,
+        estimate,
+      });
+      if (attempt.current?.signature !== signature)
+        attempt.current = { signature, key: crypto.randomUUID() };
       const response = await fetch("/api/proposals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           opportunityId,
           ...(designRevisionId ? { designRevisionId } : {}),
+          ...(estimate ? { estimate } : {}),
           requestedType: "preliminary",
           idempotencyKey: attempt.current.key,
         }),
