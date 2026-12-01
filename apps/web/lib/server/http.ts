@@ -3,10 +3,7 @@
 // failure kind to the caller's own error (status and message). This module
 // deliberately has no dependency on any caller's error class.
 export type BodyFailure =
-  | "unsupported-media-type"
-  | "too-large"
-  | "missing"
-  | "invalid-json";
+  "unsupported-media-type" | "too-large" | "missing" | "invalid-json";
 export type BodyFail = (failure: BodyFailure) => Error;
 export type BodyOptions = {
   limit: number;
@@ -84,11 +81,43 @@ export async function readJsonBody(
   )
     throw options.fail("unsupported-media-type");
   const bytes = await readBoundedBytes(request, options);
+  let parsed: unknown;
   try {
-    return JSON.parse(
+    parsed = JSON.parse(
       new TextDecoder("utf-8", { ignoreBOM: keepBom }).decode(bytes),
     ) as unknown;
   } catch {
     throw options.fail("invalid-json");
   }
+  // PostgreSQL text and jsonb cannot store NUL or a lone surrogate (it is not valid
+  // UTF-8), so a body carrying one would only fail later as a database error. It is
+  // refused here, as invalid JSON, instead.
+  if (hasUnstorableText(parsed)) throw options.fail("invalid-json");
+  return parsed;
+}
+
+// A NUL, or a UTF-16 surrogate without its partner. A regular expression rather than
+// String.isWellFormed, so it needs no newer runtime or lib.
+const UNSTORABLE =
+  /\0|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+// Looks at the parsed value, so an escaped backslash followed by the text u0000 is not
+// mistaken for a NUL. Iterative (an explicit stack) so deep nesting cannot overflow the
+// call stack, and read-only.
+function hasUnstorableText(root: unknown): boolean {
+  const pending: unknown[] = [root];
+  while (pending.length) {
+    const value = pending.pop();
+    if (typeof value === "string") {
+      if (UNSTORABLE.test(value)) return true;
+    } else if (Array.isArray(value)) {
+      for (const item of value) pending.push(item);
+    } else if (typeof value === "object" && value !== null) {
+      for (const key of Object.keys(value)) {
+        if (UNSTORABLE.test(key)) return true;
+        pending.push((value as Record<string, unknown>)[key]);
+      }
+    }
+  }
+  return false;
 }
