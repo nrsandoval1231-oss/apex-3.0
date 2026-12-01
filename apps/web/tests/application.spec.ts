@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
 test("private workspace denies unauthenticated reads and never renders fictional records", async ({
   page,
@@ -379,4 +379,212 @@ test("studio pages mark More, never Today, and name themselves in the page conte
     await expect(context.getByRole("link", { name: "More" })).toBeVisible();
     await expect(context.getByText(name, { exact: true })).toBeVisible();
   }
+});
+
+const staffNav = [
+  "Today",
+  "Opportunities",
+  "Tasks",
+  "Projects",
+  "Calendar",
+  "More",
+  "Marketing Studio",
+];
+const memberNav = ["Today", "Tasks", "Projects", "Calendar", "More"];
+const overflowWidths = [768, 820, 1024, 1180, 1280, 1440];
+// Widths around every top-bar breakpoint; checked on one cheap page.
+const edgeWidths = [769, 1000, 1001, 1051, 1101, 1151, 1251, 1300];
+const overflowPaths = [
+  "/today",
+  "/opportunities",
+  "/projects",
+  "/proposal-studio",
+  "/more",
+  "/marketing-studio",
+];
+// Media queries include a classic scrollbar but layout does not, so the page
+// is also checked with 17px taken off its layout width.
+const scrollbarWidths = [0, 17];
+
+async function expectTopBarClear(
+  page: Page,
+  role: string,
+  label: string,
+  scrollbar: number,
+) {
+  await page.evaluate((sb) => {
+    document.documentElement.style.width = sb ? `calc(100% - ${sb}px)` : "";
+  }, scrollbar);
+  const nav = page.getByRole("navigation", {
+    name: "Primary navigation",
+    exact: true,
+  });
+  const links = nav.getByRole("link");
+  expect(await links.allTextContents(), label).toEqual(
+    role === "member" ? memberNav : staffNav,
+  );
+  const items: [string, Locator][] = [
+    ["logo", page.locator(".topbar .brand-logo")],
+    ...staffNav
+      .slice(0, role === "member" ? 5 : 7)
+      .map((_, index): [string, Locator] => [`nav ${index}`, links.nth(index)]),
+    ["search", page.getByRole("button", { name: /^Search/ })],
+    ["account", page.getByRole("button", { name: /^Open account menu for / })],
+  ];
+  let previousRight = -Infinity;
+  let previousName = "";
+  for (const [name, locator] of items) {
+    const box = (await locator.boundingBox())!;
+    expect(
+      box.x,
+      `${label}: ${previousName} overlaps ${name} (${previousRight} > ${box.x})`,
+    ).toBeGreaterThanOrEqual(previousRight - 0.5);
+    if (name.startsWith("nav") || name === "search" || name === "account")
+      expect(box.height, `${label}: ${name} height`).toBeGreaterThanOrEqual(44);
+    previousRight = box.x + box.width;
+    previousName = name;
+  }
+  const clientWidth = await page.evaluate(
+    () => document.documentElement.clientWidth,
+  );
+  expect(
+    previousRight,
+    `${label}: account button past the page`,
+  ).toBeLessThanOrEqual(clientWidth + 0.5);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    `${label}: horizontal overflow`,
+  ).toBeLessThanOrEqual(clientWidth);
+}
+
+for (const [email, role] of [
+  ["admin@apex.local", "admin"],
+  ["manager@apex.local", "manager"],
+  ["member@apex.local", "member"],
+] as const) {
+  test(`staff pages do not overflow horizontally at desktop and tablet widths (${role}, long name)`, async ({
+    page,
+  }, testInfo) => {
+    // The widths are set here, so one project covers them all.
+    test.skip(testInfo.project.name !== "1440px");
+    test.setTimeout(300_000);
+    // A long staff name must not push the top bar past the viewport.
+    await page.route("**/api/operations", async (route) => {
+      const response = await route.fetch();
+      if (!response.ok()) return route.fulfill({ response });
+      const body = await response.json();
+      body.currentUser.name = "Bartholomew Montgomery-Featherstonehaugh";
+      return route.fulfill({ response, json: body });
+    });
+    await signIn(page, email);
+    const visit = async (path: string, width: number) => {
+      await page.setViewportSize({ width, height: 950 });
+      await page.goto(path);
+      await expect(page.getByText("Loading workspace")).toHaveCount(0);
+      await expect(page.locator("main")).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: /Bartholomew Montgomery/ }),
+      ).toBeVisible();
+    };
+    for (const width of overflowWidths)
+      for (const path of overflowPaths) {
+        await visit(path, width);
+        for (const scrollbar of scrollbarWidths) {
+          const label = `${role} ${path} at ${width}px (scrollbar ${scrollbar}px)`;
+          if (width > 1000)
+            await expectTopBarClear(page, role, label, scrollbar);
+          else {
+            await page.evaluate((sb) => {
+              document.documentElement.style.width = sb
+                ? `calc(100% - ${sb}px)`
+                : "";
+            }, scrollbar);
+            expect(
+              await page.evaluate(
+                () =>
+                  document.documentElement.scrollWidth -
+                  document.documentElement.clientWidth,
+              ),
+              `${label}: horizontal overflow`,
+            ).toBeLessThanOrEqual(0);
+          }
+        }
+      }
+    await visit("/today", 1440);
+    for (const width of edgeWidths) {
+      await page.setViewportSize({ width, height: 950 });
+      for (const scrollbar of scrollbarWidths) {
+        const label = `${role} /today at ${width}px (scrollbar ${scrollbar}px)`;
+        if (width > 1000) await expectTopBarClear(page, role, label, scrollbar);
+        else {
+          await page.evaluate((sb) => {
+            document.documentElement.style.width = sb
+              ? `calc(100% - ${sb}px)`
+              : "";
+          }, scrollbar);
+          expect(
+            await page.evaluate(
+              () =>
+                document.documentElement.scrollWidth -
+                document.documentElement.clientWidth,
+            ),
+            `${label}: horizontal overflow`,
+          ).toBeLessThanOrEqual(0);
+        }
+      }
+    }
+  });
+}
+for (const [email, role] of [
+  ["admin@apex.local", "admin"],
+  ["manager@apex.local", "manager"],
+] as const)
+  test(`More lists only tools that open (${role})`, async ({ page }) => {
+    await signIn(page, email);
+    await page.goto("/more");
+    const tools = page.locator(".module-row");
+    await expect(tools).toHaveCount(3);
+    await expect(page.getByText("Unavailable")).toHaveCount(0);
+    const hrefs = await tools
+      .getByRole("link")
+      .evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+    expect(hrefs).toEqual([
+      "/marketing-studio",
+      "/design-studio",
+      "/proposal-studio",
+    ]);
+    const headings = ["Marketing Studio", "Design Studio", "Proposal Studio"];
+    for (const [index, href] of hrefs.entries()) {
+      await page.goto("/more");
+      await expect(page.locator(".module-row")).toHaveCount(3);
+      await page.locator(".module-row").nth(index).getByRole("link").click();
+      await expect(page).toHaveURL(new RegExp(`${href}$`));
+      await expect(
+        page.getByRole("heading", { level: 1, name: headings[index] }),
+      ).toBeVisible();
+    }
+    await page.goto("/more");
+    await expect(page.locator(".module-row")).toHaveCount(3);
+    for (const name of [
+      "Estimating",
+      "Customers",
+      "Vendors",
+      "Finance",
+      "Warranty",
+      "Reports",
+      "Administration",
+    ])
+      await expect(
+        page.getByRole("heading", { name, exact: true }),
+      ).toHaveCount(0);
+  });
+test("More offers a member no tool they would be turned away from", async ({
+  page,
+}) => {
+  await signIn(page, "member@apex.local");
+  await page.goto("/more");
+  await expect(
+    page.getByText("No additional tools are available for your role."),
+  ).toBeVisible();
+  await expect(page.locator(".module-row")).toHaveCount(0);
 });

@@ -47,7 +47,7 @@
   max-width: 96px;
 }
 
-@media (max-width: 1150px) {
+@media (max-width: 1250px) {
   .brand-logo-division {
     display: none;
   }
