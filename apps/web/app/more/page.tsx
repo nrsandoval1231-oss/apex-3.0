@@ -1,17 +1,10 @@
-import {
-  CircleSlash,
-  DraftingCompass,
-  FileText,
-  HandCoins,
-  LifeBuoy,
-  Megaphone,
-  Settings2,
-  Users,
-  Wrench,
-} from "lucide-react";
-import { PageHeader } from "../../components/ui";
+"use client";
+import { DraftingCompass, FileText, Megaphone } from "lucide-react";
 import Link from "next/link";
+import { PageHeader } from "../../components/ui";
+import { useOperations } from "../../components/operations-provider";
 
+/** Only capabilities that open a real screen are listed. */
 const modules = [
   {
     name: "Marketing Studio",
@@ -28,101 +21,56 @@ const modules = [
     href: "/design-studio",
   },
   {
-    name: "Estimating",
-    category: "Commercial",
-    description: "Scope, allowances, and approved estimate revisions.",
-    icon: HandCoins,
-  },
-  {
     name: "Proposals & Contracts",
     category: "Commercial",
     description: "Customer proposals and recorded contract evidence.",
     icon: FileText,
-  },
-  {
-    name: "Customers",
-    category: "Relationships",
-    description: "Customer and property records with communication history.",
-    icon: Users,
-  },
-  {
-    name: "Vendors",
-    category: "Operations",
-    description: "Supplier details and procurement coordination.",
-    icon: Wrench,
-  },
-  {
-    name: "Finance",
-    category: "Administration",
-    description: "Billing references and verified accounting connections.",
-    icon: HandCoins,
-  },
-  {
-    name: "Warranty",
-    category: "Service",
-    description: "Warranty cases, visits, and service history.",
-    icon: LifeBuoy,
-  },
-  {
-    name: "Reports",
-    category: "Insights",
-    description: "Operational reporting as verified records become available.",
-    icon: FileText,
-  },
-  {
-    name: "Administration",
-    category: "System",
-    description: "People, permissions, settings, and integrations.",
-    icon: Settings2,
+    href: "/proposal-studio",
   },
 ];
 export default function MorePage() {
+  const { data } = useOperations();
+  // These tools are for managers and administrators; members are not sent to
+  // screens that would turn them away.
+  const available =
+    data?.role === "admin" || data?.role === "manager" ? modules : [];
   return (
     <div className="more-page">
       <PageHeader
         eyebrow="Workspace"
         title="More"
-        description="Additional capabilities for the APEX workspace."
+        description="Workspace tools that are ready to open."
       />
-      <section className="more-intro">
-        <div className="more-intro-icon">
-          <CircleSlash size={19} />
-        </div>
-        <div>
-          <strong>More workspace modules</strong>
-          <p>
-            Marketing and design workspaces are ready to open. Other modules are
-            being built.
-          </p>
-        </div>
-      </section>
-      <div className="module-directory">
-        {modules.map((module) => {
-          const Icon = module.icon;
-          return (
-            <article className="module-row" key={module.name}>
-              <span className="module-icon">
-                <Icon size={19} strokeWidth={1.6} />
-              </span>
-              <div className="module-content">
-                <span className="module-category">{module.category}</span>
-                <h2>{module.name}</h2>
-                <p>{module.description}</p>
-              </div>
-              {module.href ? (
-                <Link className="module-state" href={module.href}>
-                  Open studio ↗
-                </Link>
-              ) : (
-                <span className="module-state">
-                  <span />
-                  Unavailable
+      {available.length === 0 ? (
+        <p className="more-empty">
+          No additional tools are available for your role.
+        </p>
+      ) : (
+        <div className="module-directory">
+          {available.map((module) => {
+            const Icon = module.icon;
+            return (
+              <article className="module-row" key={module.name}>
+                <span className="module-icon">
+                  <Icon size={19} strokeWidth={1.6} />
                 </span>
-              )}
-            </article>
-          );
-        })}
-      </div>
+                <div className="module-content">
+                  <span className="module-category">{module.category}</span>
+                  <h2>{module.name}</h2>
+                  <p>{module.description}</p>
+                </div>
+                <Link
+                  className="module-state"
+                  href={module.href}
+                  aria-label={`Open ${module.name}`}
+                >
+                  Open ↗
+                </Link>
+              </article>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
