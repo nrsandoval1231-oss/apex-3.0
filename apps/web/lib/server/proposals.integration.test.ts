@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -24,12 +25,14 @@ import { z } from "zod";
 import { ProposalInputError } from "../../../../packages/domain/src/proposal";
 import {
   memoryArtifactStorage,
+  putArtifact,
   readArtifactBytes,
   sha256Hex,
   type ArtifactStorage,
 } from "./artifact-storage";
 import { setArtifactStorageForTests } from "./artifact-storage-runtime";
 import { OperationError, type Context } from "./operations";
+import { extractPdfPages } from "../proposal-test-support";
 
 import { verifiedManual } from "../../tests/proposal-fixtures";
 
@@ -305,9 +308,15 @@ describe.skipIf(!process.env.DATABASE_URL)(
         await getProposal(db, manager, flagged.id, flagged.versionId)
       ).document;
       expect(document.siteAddress).toBeNull();
-      expect(document.disclosures).toContain(
+      // Staff keep the reason in the validation receipt; the homeowner never reads it.
+      expect(document.disclosures).not.toContain(
         "Link the project property so the proposal names the site.",
       );
+      expect(
+        (
+          await getProposal(db, manager, flagged.id, flagged.versionId)
+        ).validation.issues.map((issue) => issue.message),
+      ).toContain("Link the project property so the proposal names the site.");
     });
     it("creates an honest preliminary source snapshot, is idempotent, and denies another tenant or member", async () => {
       const input = {
@@ -1077,6 +1086,221 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(flaky.objects.size).toBe(1); // the PDF object is an unreferenced orphan, never a committed row
       expect(await count()).toEqual(before);
     });
+    it("returns an issued version's stored document to the customer exactly as stored, old wording included", async () => {
+      const created = await generateProposal(db, manager, {
+        opportunityId,
+        requestedType: "preliminary",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      await proposalAction(db, manager, created.id, {
+        action: "submit",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      await proposalAction(db, reviewer, created.id, {
+        action: "approve",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      const shared = await proposalAction(db, manager, created.id, {
+        action: "share",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+        expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      });
+      const token = new URL(shared.reviewUrl!, "https://example.test").pathname
+        .split("/")
+        .pop()!;
+      const artifactBytes = async (kind: "pdf" | "html") => {
+        const row = await customerProposalArtifact(db, token, kind);
+        return {
+          row,
+          bytes: await readArtifactBytes(row, async () => storage),
+        };
+      };
+      // A real version issued by the previous renderer (commit 9bd360b, renderer v5): its
+      // PDF bytes and customer document, produced by that code and checked in unchanged.
+      const fixture = join(process.cwd(), "tests/fixtures/proposal-v5");
+      const v5 = JSON.parse(readFileSync(join(fixture, "v5.json"), "utf8")) as {
+        rendererVersion: string;
+        sha256: string;
+        document: Record<string, unknown>;
+      };
+      const v5Pdf = new Uint8Array(readFileSync(join(fixture, "v5.pdf")));
+      expect(await sha256Hex(v5Pdf)).toBe(v5.sha256);
+      const htmlBefore = await artifactBytes("html");
+      const v5Stored = await putArtifact(
+        storage,
+        tenantId,
+        v5Pdf,
+        "application/pdf",
+        v5.sha256,
+      );
+      // Install it as this version's issued evidence (evidence triggers are bypassed only
+      // inside this test transaction).
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`set local session_replication_role = replica`);
+        await tx
+          .update(p.proposalVersions)
+          .set({ customerDocument: v5.document })
+          .where(eq(p.proposalVersions.id, created.versionId));
+        await tx
+          .update(p.proposalArtifacts)
+          .set({
+            contentHash: v5.sha256,
+            storageKey: v5Stored.key,
+            byteSize: v5Stored.byteSize,
+            rendererVersion: v5.rendererVersion,
+          })
+          .where(
+            and(
+              eq(p.proposalArtifacts.versionId, created.versionId),
+              eq(p.proposalArtifacts.kind, "pdf"),
+            ),
+          );
+      });
+      const [row] = await db
+        .select()
+        .from(p.proposalVersions)
+        .where(eq(p.proposalVersions.id, created.versionId));
+      const stored = row.customerDocument;
+      expect(stored).toEqual(v5.document);
+      const customer = await getCustomerProposal(db, token);
+      expect(JSON.stringify(customer.document)).toBe(JSON.stringify(stored));
+      expect(
+        (await getProposal(db, manager, created.id, created.versionId))
+          .document,
+      ).toEqual(stored);
+      // Download: the same v5 bytes, hash and renderer, through staff and customer paths.
+      const pdf = await artifactBytes("pdf");
+      expect(pdf.bytes).toEqual(v5Pdf);
+      expect(await sha256Hex(pdf.bytes)).toBe(pdf.row.contentHash);
+      expect(pdf.row.rendererVersion).toBe(
+        "apex-proposal-vector-v5-project-site",
+      );
+      const served = await artifactResponse(pdf.row);
+      expect(new Uint8Array(await served.arrayBuffer())).toEqual(v5Pdf);
+      const staffRow = await proposalArtifact(
+        db,
+        manager,
+        created.id,
+        created.versionId,
+        "pdf",
+      );
+      expect(
+        new Uint8Array(await (await artifactResponse(staffRow)).arrayBuffer()),
+      ).toEqual(v5Pdf);
+      // The old wording stays exactly as it was issued, technical footer included.
+      const oldText = (await extractPdfPages(pdf.bytes)).join("\n");
+      expect(oldText).toContain(`Snapshot ${String(stored.contentHash)}`);
+      expect(oldText).toContain("PRIVATE PROPOSAL");
+      expect((await artifactBytes("html")).bytes).toEqual(htmlBefore.bytes);
+      // A revision shows the stored previous document, untouched, beside the new current one.
+      // The stored version was priced, so its revision must be priced too.
+      const revised = await generateProposal(db, manager, {
+        opportunityId,
+        proposalId: created.id,
+        requestedType: "contract-ready",
+        idempotencyKey: crypto.randomUUID(),
+        manual: verifiedManual(),
+      });
+      await proposalAction(db, manager, created.id, {
+        action: "submit",
+        versionId: revised.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      await proposalAction(db, reviewer, created.id, {
+        action: "approve",
+        versionId: revised.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      const reshared = await proposalAction(db, manager, created.id, {
+        action: "share",
+        versionId: revised.versionId,
+        idempotencyKey: crypto.randomUUID(),
+        expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      });
+      const next = await getCustomerProposal(
+        db,
+        new URL(reshared.reviewUrl!, "https://example.test").pathname
+          .split("/")
+          .pop()!,
+      );
+      expect(JSON.stringify(next.previousDocument)).toBe(
+        JSON.stringify(stored),
+      );
+      expect(next.previousDocument).toEqual(v5.document);
+      expect(next.document.version).toBe(2);
+      expect(next.document.disclosures).toEqual([
+        "Customer acknowledgment is not a signed construction contract. No schedule or contractual execution is implied.",
+      ]);
+    });
+    it("keeps an already issued Ready version with an open or uncounted allowance usable, with its stored receipt", async () => {
+      const created = await generateProposal(db, manager, {
+        opportunityId,
+        requestedType: "contract-ready",
+        idempotencyKey: crypto.randomUUID(),
+        manual: verifiedManual(),
+      });
+      expect(created.readiness).toBe("Ready");
+      // Rewrite it as a version issued before the allowance rule: Ready, yet its allowance
+      // note is the placeholder and its allowance line is not counted.
+      const [row] = await db
+        .select()
+        .from(p.proposalVersions)
+        .where(eq(p.proposalVersions.id, created.versionId));
+      const snapshot = structuredClone(row.snapshot) as {
+        source: {
+          scope: { allowances: { qualification: string }[] };
+          financial: {
+            value: { lines: { kind: string; reimbursable: boolean }[] };
+          };
+        };
+        validationReceipt: { state: string };
+      };
+      snapshot.source.scope.allowances[0].qualification =
+        "The qualification for this allowance has not been entered yet.";
+      snapshot.source.financial.value.lines.find(
+        (line) => line.kind === "allowance",
+      )!.reimbursable = false;
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`set local session_replication_role = replica`);
+        await tx
+          .update(p.proposalVersions)
+          .set({ snapshot })
+          .where(eq(p.proposalVersions.id, created.versionId));
+      });
+      const detail = await getProposal(
+        db,
+        manager,
+        created.id,
+        created.versionId,
+      );
+      expect(detail.validation.state).toBe("Ready");
+      expect(detail.readiness).toBe("Ready");
+      await proposalAction(db, manager, created.id, {
+        action: "submit",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      await proposalAction(db, reviewer, created.id, {
+        action: "approve",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      const shared = await proposalAction(db, manager, created.id, {
+        action: "share",
+        versionId: created.versionId,
+        idempotencyKey: crypto.randomUUID(),
+        expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      });
+      const token = new URL(shared.reviewUrl!, "https://example.test").pathname
+        .split("/")
+        .pop()!;
+      expect((await getCustomerProposal(db, token)).versionId).toBe(
+        created.versionId,
+      );
+    });
     it("denies another tenant's staff read before any storage access", async () => {
       const created = await generateProposal(db, manager, {
         opportunityId,
@@ -1120,10 +1344,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const detail = await getProposal(db, manager, created.id);
       expect(detail.document.investment?.totalMinor).toBe(143000);
       expect(detail.document.investment?.rows).toEqual([
-        { label: "Authorized customer estimate", amountMinor: 143000 },
+        { label: "Estimate for your project", amountMinor: 143000 },
       ]);
       expect(JSON.stringify(detail.document)).not.toContain("CONFIDENTIAL");
       expect(JSON.stringify(detail.document)).not.toContain("Builder fee");
+      expect(JSON.stringify(detail.document)).not.toContain("APEX fee");
     });
     it("pins source prices/materials, protects approved snapshots, scopes review and records exact-version acknowledgment without project creation", async () => {
       const projectCount = (

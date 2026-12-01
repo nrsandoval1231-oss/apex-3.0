@@ -21,9 +21,21 @@ import {
   handleEstimates,
   saveEstimate as saveEstimateRaw,
 } from "./estimates";
-import { generateProposal, getProposal, proposalAction } from "./proposals";
+import {
+  customerProposalArtifact,
+  generateProposal,
+  getCustomerProposal,
+  getProposal,
+  proposalAction,
+} from "./proposals";
+import {
+  customerMarkup,
+  customerTextProblems,
+  extractPdfPages,
+  visibleHtmlText,
+} from "../proposal-test-support";
 import { OperationError, type Context } from "./operations";
-import { memoryArtifactStorage } from "./artifact-storage";
+import { memoryArtifactStorage, readArtifactBytes } from "./artifact-storage";
 import { setArtifactStorageForTests } from "./artifact-storage-runtime";
 
 // handleEstimates authenticates through Better Auth; the HTTP tests below stand in a
@@ -607,6 +619,440 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(two.versionId).toBe(one.versionId);
     });
 
+    it("shows a homeowner only plain wording for a ready and a preliminary proposal built from an estimate", async () => {
+      const strings = (value: unknown, skip: string[]): string[] =>
+        typeof value === "string"
+          ? [value]
+          : Array.isArray(value)
+            ? value.flatMap((item) => strings(item, skip))
+            : value && typeof value === "object"
+              ? Object.entries(value).flatMap(([key, item]) =>
+                  skip.includes(key) ? [] : strings(item, skip),
+                )
+              : [];
+      const internal = [
+        "Fictional quote",
+        "Fictional site sketch",
+        "Fictional fee agreement",
+        "T-1",
+        "confirmed by",
+        managerId,
+        adminId,
+        "Estimate person",
+      ];
+      const homeownerView = async (
+        opportunityId: string,
+        ready: boolean,
+        noProducts = false,
+      ) => {
+        const draft = completeDraft();
+        if (noProducts) {
+          draft.materials = [];
+          draft.materialsNotApplicable = true;
+        }
+        await db
+          .insert(s.leads)
+          .values(lead(opportunityId, tenantId, customerId, propertyId));
+        // Unconfirmed estimate details keep a proposal preliminary; staff see why in the receipt.
+        const saved = await save(
+          manager,
+          opportunityId,
+          draft,
+          undefined,
+          ready ? ALL_CONFIRMATIONS : [],
+        );
+        const generated = await generateProposal(db, manager, {
+          opportunityId,
+          requestedType: ready ? "contract-ready" : "preliminary",
+          idempotencyKey: crypto.randomUUID(),
+          estimate: {
+            id: saved.estimate!.id,
+            version: saved.estimate!.version,
+          },
+        });
+        expect(generated.readiness).toBe(ready ? "Ready" : "Preliminary");
+        await proposalAction(db, manager, generated.id, {
+          action: "submit",
+          versionId: generated.versionId,
+          idempotencyKey: crypto.randomUUID(),
+        });
+        await proposalAction(db, admin, generated.id, {
+          action: "approve",
+          versionId: generated.versionId,
+          idempotencyKey: crypto.randomUUID(),
+        });
+        const shared = await proposalAction(db, manager, generated.id, {
+          action: "share",
+          versionId: generated.versionId,
+          idempotencyKey: crypto.randomUUID(),
+          expiresAt: new Date(Date.now() + 86400000).toISOString(),
+        });
+        const token = new URL(
+          shared.reviewUrl!,
+          "https://example.test",
+        ).pathname
+          .split("/")
+          .pop()!;
+        const staff = await getProposal(db, manager, generated.id);
+        const customer = await getCustomerProposal(db, token);
+        const reference = `Ref ${staff.contentHash.slice(0, 8)}`;
+        // Private link JSON: no validation, source or readiness message, whatever the path.
+        const json = strings(customer, ["contentHash", "id", "versionId"]);
+        expect(customerTextProblems(json.join(" "))).toEqual([]);
+        expect(customer.document.disclosures).toEqual(
+          ready
+            ? [
+                "Customer acknowledgment is not a signed construction contract. No schedule or contractual execution is implied.",
+              ]
+            : [
+                "This is a preliminary, nonbinding proposal. Some information may be missing, and details and assumptions are still being confirmed with your APEX team.",
+                "Customer acknowledgment is not a signed construction contract. No schedule or contractual execution is implied.",
+              ],
+        );
+        const html = visibleHtmlText(
+          new TextDecoder().decode(
+            await readArtifactBytes(
+              await customerProposalArtifact(db, token, "html"),
+              async () => storage,
+            ),
+          ),
+        );
+        const pdfPages = await extractPdfPages(
+          await readArtifactBytes(
+            await customerProposalArtifact(db, token, "pdf"),
+            async () => storage,
+          ),
+        );
+        const pdf = pdfPages.join("\n");
+        for (const text of [html, pdf]) {
+          expect(customerTextProblems(text)).toEqual([]);
+          expect(text).toContain(reference);
+          expect(text).toContain("Fictional estimate homeowner");
+          for (const word of internal) expect(text).not.toContain(word);
+          // The legal meaning stays on every channel.
+          expect(text.replace(/\s+/g, " ")).toContain(
+            "It is not a legally binding signature, contract execution, or authorization to begin construction.",
+          );
+          expect(text.replace(/\s+/g, " ")).toContain(
+            "A separate authorized construction contract is required.",
+          );
+          expect(text.replace(/\s+/g, " ")).toContain(
+            "This is a cost-plus estimate, subject to the terms and qualifications of any agreement you sign with APEX.",
+          );
+          // Cost-plus rows in plain words, with the agreed money.
+          expect(text).toContain("Estimated cost of the work");
+          expect(text).toContain("Estimated APEX fee");
+          expect(text).toContain("Estimated total");
+        }
+        if (noProducts)
+          for (const text of [html, pdf]) {
+            expect(text).toContain("No product selections");
+            expect(text.replace(/\s+/g, " ")).toContain(
+              "No specific products or finishes apply to this proposal.",
+            );
+            expect(text).not.toContain("Manufacturer");
+            expect(text).not.toContain("Not applicable");
+            expect(text).not.toContain("estimator");
+          }
+        pdfPages.forEach((page, index) =>
+          expect(page).toContain(`${index + 1} / ${pdfPages.length}`),
+        );
+        for (const word of internal)
+          expect(JSON.stringify(customer)).not.toContain(word);
+        // Staff keep the detail: the validation receipt still holds every issue.
+        expect(staff.validation.state).toBe(ready ? "Ready" : "Preliminary");
+        return { staff, customer };
+      };
+      const readyView = await homeownerView(crypto.randomUUID(), true);
+      expect(readyView.customer.document.title).toBe("Fictional rectangle");
+      expect(readyView.staff.document.investment!.totalMinor).toBe(
+        EXPECTED_TOTAL,
+      );
+      await homeownerView(crypto.randomUUID(), true, true);
+      const preliminaryView = await homeownerView(crypto.randomUUID(), false);
+      expect(preliminaryView.staff.validation.issues.length).toBeGreaterThan(0);
+      for (const issue of preliminaryView.staff.validation.issues)
+        expect(JSON.stringify(preliminaryView.customer)).not.toContain(
+          issue.message,
+        );
+    });
+
+    it("tells a homeowner what is missing or not counted, in plain words, never hiding it", async () => {
+      const homeowner = async (
+        edit: (draft: EstimateDraft) => void,
+        confirm: readonly string[] = ALL_CONFIRMATIONS,
+      ) => {
+        const opportunityId = crypto.randomUUID();
+        await db
+          .insert(s.leads)
+          .values(lead(opportunityId, tenantId, customerId, propertyId));
+        const draft = completeDraft();
+        edit(draft);
+        const saved = await save(
+          manager,
+          opportunityId,
+          draft,
+          undefined,
+          confirm,
+        );
+        const generated = await generateProposal(db, manager, {
+          opportunityId,
+          requestedType: "preliminary",
+          idempotencyKey: crypto.randomUUID(),
+          estimate: {
+            id: saved.estimate!.id,
+            version: saved.estimate!.version,
+          },
+        });
+        await proposalAction(db, manager, generated.id, {
+          action: "submit",
+          versionId: generated.versionId,
+          idempotencyKey: crypto.randomUUID(),
+        });
+        await proposalAction(db, admin, generated.id, {
+          action: "approve",
+          versionId: generated.versionId,
+          idempotencyKey: crypto.randomUUID(),
+        });
+        const shared = await proposalAction(db, manager, generated.id, {
+          action: "share",
+          versionId: generated.versionId,
+          idempotencyKey: crypto.randomUUID(),
+          expiresAt: new Date(Date.now() + 86400000).toISOString(),
+        });
+        const token = new URL(
+          shared.reviewUrl!,
+          "https://example.test",
+        ).pathname
+          .split("/")
+          .pop()!;
+        const customer = await getCustomerProposal(db, token);
+        const bytes = async (kind: "html" | "pdf") =>
+          readArtifactBytes(
+            await customerProposalArtifact(db, token, kind),
+            async () => storage,
+          );
+        const markup = new TextDecoder().decode(await bytes("html"));
+        const html = visibleHtmlText(markup);
+        const pdf = (await extractPdfPages(await bytes("pdf"))).join("\n");
+        const flat = (text: string) => text.replace(/\s+/g, " ");
+        // Plain wording on every channel: text, markup (attributes, aria, SVG), PDF.
+        for (const text of [html, customerMarkup(markup), pdf])
+          expect(customerTextProblems(text)).toEqual([]);
+        return {
+          customer,
+          html: flat(html),
+          markup,
+          pdf: flat(pdf),
+          versionId: generated.versionId,
+          staff: await getProposal(db, manager, generated.id),
+        };
+      };
+      // B1 and R2: every tax situation, in both disclosure modes, never prints a zero tax
+      // row, always says what is not counted, and always reconciles to the total.
+      const taxCases: Record<
+        string,
+        {
+          edit: (e: EstimateDraft) => void;
+          note: string | null;
+          row: boolean;
+          preliminary: boolean;
+        }
+      > = {
+        "no tax line": {
+          edit: (e) => {
+            e.lines = e.lines.filter((l) => l.id !== "c");
+          },
+          note: "No taxes are listed in this estimate.",
+          row: false,
+          preliminary: false,
+        },
+        "only an uncounted tax line": {
+          edit: (e) => {
+            e.lines.find((l) => l.id === "c")!.reimbursable = false;
+          },
+          note: "Taxes are not included in this estimate.",
+          row: false,
+          preliminary: true,
+        },
+        "only a counted tax line": {
+          edit: () => undefined,
+          note: null,
+          row: true,
+          preliminary: false,
+        },
+        "counted and uncounted tax lines": {
+          edit: (e) => {
+            e.lines.find((l) => l.id === "c")!.reimbursable = false;
+            e.lines.push({
+              ...e.lines.find((l) => l.id === "c")!,
+              id: "c2",
+              reimbursable: true,
+            });
+          },
+          note: "Some taxes are not included in this estimate.",
+          row: true,
+          preliminary: true,
+        },
+      };
+      const everyTaxNote = [
+        "No taxes are listed in this estimate.",
+        "Taxes are not included in this estimate.",
+        "Some taxes are not included in this estimate.",
+      ];
+      for (const [name, taxCase] of Object.entries(taxCases))
+        for (const disclosure of ["summary", "total-only"] as const) {
+          const view = await homeowner((e) => {
+            taxCase.edit(e);
+            e.terms.disclosure = disclosure;
+          });
+          const investment = view.customer.document.investment!;
+          const label = `${name} / ${disclosure}`;
+          expect(
+            investment.rows.reduce((total, row) => total + row.amountMinor, 0),
+            label,
+          ).toBe(investment.totalMinor);
+          expect(investment.notes ?? [], label).toEqual(
+            taxCase.note ? [taxCase.note] : [],
+          );
+          expect(
+            investment.rows.map((row) => row.label),
+            label,
+          ).toEqual(
+            disclosure === "total-only"
+              ? ["Estimate for your project"]
+              : [
+                  "Estimated cost of the work",
+                  "Estimated APEX fee",
+                  ...(taxCase.row ? ["Taxes"] : []),
+                ],
+          );
+          expect(
+            investment.rows.every((row) => row.amountMinor !== 0),
+            label,
+          ).toBe(true);
+          for (const text of [view.html, view.pdf]) {
+            expect(text, label).not.toMatch(/Taxes\s*USD 0\.00/);
+            for (const note of everyTaxNote)
+              expect(text.includes(note), `${label}: ${note}`).toBe(
+                note === taxCase.note,
+              );
+          }
+          expect(view.staff.validation.state, label).toBe(
+            taxCase.preliminary ? "Preliminary" : "Ready",
+          );
+          if (taxCase.preliminary)
+            // Staff keep the original warning in the validation receipt.
+            expect(
+              view.staff.validation.issues.map((i) => i.message),
+            ).toContain(
+              "Some tax lines are not included in the customer estimate. Confirm the contractual tax treatment before contract-ready generation.",
+            );
+        }
+      // Labels follow the fee: a percentage fee is an estimate, a fixed fee is not.
+      const fixed = await homeowner((e) => {
+        e.fee = { kind: "fixed", amountMinor: 18000 };
+      });
+      expect(fixed.html).toContain("APEX fee");
+      expect(fixed.html).not.toContain("Estimated APEX fee");
+      // S1: a blank allowance note reads as to be confirmed; staff keep their own text.
+      const blankNote = await homeowner((e) => {
+        e.lines.find((l) => l.id === "b")!.qualification = "";
+      });
+      expect(blankNote.customer.document.scope.allowances).toEqual([
+        "Fictional work — To be confirmed with your APEX team.",
+      ]);
+      // R1: an open allowance keeps the proposal preliminary, and staff are told why.
+      expect(blankNote.staff.validation.state).toBe("Preliminary");
+      expect(blankNote.staff.validation.issues.map((i) => i.message)).toContain(
+        "An allowance has no qualification yet. Complete it before contract-ready generation.",
+      );
+      expect(blankNote.customer.document.readiness).toBe("preliminary");
+      expect(blankNote.html).toContain(
+        "Fictional work — To be confirmed with your APEX team.",
+      );
+      const [frozen] = await db
+        .select()
+        .from(p.proposalVersions)
+        .where(eq(p.proposalVersions.id, blankNote.versionId));
+      expect(
+        (
+          frozen.snapshot as {
+            source: { scope: { allowances: { qualification: string }[] } };
+          }
+        ).source.scope.allowances[0].qualification,
+      ).toBe("The qualification for this allowance has not been entered yet.");
+      // R1: an allowance left out of the total is named as not included, and the proposal
+      // stays preliminary.
+      const uncountedAllowance = await homeowner((e) => {
+        e.lines.find((l) => l.id === "b")!.reimbursable = false;
+      });
+      expect(uncountedAllowance.customer.document.scope.allowances).toEqual([
+        "Fictional work — Covers tile only (not included in this estimate)",
+      ]);
+      expect(uncountedAllowance.html).toContain(
+        "Fictional work — Covers tile only (not included in this estimate)",
+      );
+      expect(uncountedAllowance.staff.validation.state).toBe("Preliminary");
+      expect(
+        uncountedAllowance.staff.validation.issues.map((i) => i.message),
+      ).toContain(
+        "Some allowance lines are not included in the customer estimate. Confirm the contractual allowance treatment before contract-ready generation.",
+      );
+      // S2: nothing listed reads as to be confirmed, never as an empty or missing list.
+      const bare = await homeowner((e) => {
+        e.inclusions = [];
+        e.exclusions = [];
+      });
+      for (const text of [bare.html, bare.pdf]) {
+        expect(text).toMatch(
+          /Included\s*•?\s*To be confirmed with your APEX team\./,
+        );
+        expect(text).toMatch(
+          /Not included\s*•?\s*To be confirmed with your APEX team\./,
+        );
+      }
+      // S3: the no-product record reads that way only once confirmed.
+      const noProducts = (e: EstimateDraft) => {
+        e.materials = [];
+        e.materialsNotApplicable = true;
+      };
+      const confirmedNone = await homeowner(noProducts);
+      expect(confirmedNone.html).toContain("No product selections");
+      const unconfirmedNone = await homeowner(
+        noProducts,
+        ALL_CONFIRMATIONS.filter((key) => key !== "materials"),
+      );
+      expect(unconfirmedNone.html).not.toContain("No product selections");
+      expect(unconfirmedNone.html).toContain(
+        "To be confirmed with your APEX team.",
+      );
+      // S4: unconfirmed materials and prices are called preliminary.
+      const unconfirmed = await homeowner(() => undefined, []);
+      for (const text of [unconfirmed.html, unconfirmed.pdf]) {
+        expect(text).toContain(
+          "Preliminary selections. Final materials will be confirmed with your APEX team.",
+        );
+        expect(text).toContain("This is a preliminary estimate.");
+      }
+      // S5: unverified dimensions are labelled, and so is the plan figure (text and aria).
+      const unmeasured = await homeowner(
+        () => undefined,
+        ALL_CONFIRMATIONS.filter((key) => key !== "measurements"),
+      );
+      for (const text of [unmeasured.html, unmeasured.pdf])
+        expect(text).toContain("Preliminary dimensions, not for construction");
+      expect(unmeasured.markup).toContain(
+        'aria-label="Preliminary plan, not for construction"',
+      );
+      expect(unmeasured.markup).toContain(
+        ">Preliminary plan, not for construction</text>",
+      );
+      expect(unmeasured.pdf).toContain(
+        "Preliminary plan, not for construction",
+      );
+    });
+
     it("rejects an estimate from another opportunity or tenant, and mixing it with manual records", async () => {
       const mine = await getEstimate(db, manager, oppSecond);
       const reference = {
@@ -1117,7 +1563,13 @@ describe.skipIf(!process.env.DATABASE_URL)(
         "2020-06-01",
       ])
         expect(customerView).not.toContain(detail);
-      expect(customerView).toContain("The price is not complete yet.");
+      // The homeowner never reads the internal reason; staff keep it in the receipt.
+      expect(customerView).not.toContain("The price is not complete yet.");
+      expect(
+        JSON.stringify(
+          (await getProposal(db, manager, preliminary.id)).validation,
+        ),
+      ).toContain("The price is not complete yet.");
       await expect(
         generateProposal(db, manager, {
           opportunityId: oppWindow,
