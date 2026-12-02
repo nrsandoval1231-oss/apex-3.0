@@ -22,7 +22,7 @@ describe("deterministic proposal PDF", () => {
     expect(pdf.getPageCount()).toBe(7);
     expect(pdf.getTitle()).toBe(doc.title);
     expect(pdf.getSubject()).toContain(doc.contentHash);
-    expect(first.rendererVersion).toBe("apex-proposal-vector-v6-homeowner");
+    expect(first.rendererVersion).toBe("apex-proposal-vector-v7-materials");
     expect(first.assetManifest.logo.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(first.assetManifest.fonts).toHaveLength(2);
   });
@@ -230,7 +230,7 @@ describe("deterministic proposal PDF", () => {
       },
     };
     const output = await renderProposalPdf(stored);
-    expect(output.rendererVersion).toBe("apex-proposal-vector-v6-homeowner");
+    expect(output.rendererVersion).toBe("apex-proposal-vector-v7-materials");
     expect((await PDFDocument.load(output.bytes)).getPageCount()).toBe(7);
   });
 });

@@ -93,6 +93,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           s.leadActivities,
           s.inquiries,
           s.leads,
+          s.properties,
           s.customerContacts,
           s.customers,
           s.memberships,
@@ -100,7 +101,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
           await tx
             .delete(table)
             .where(
-              inArray(table.tenantId, [tenantId, rateTenant, floodTenant]),
+              inArray(table.tenantId, [
+                tenantId,
+                otherTenant,
+                rateTenant,
+                floodTenant,
+              ]),
             );
       });
       await db.delete(s.user).where(eq(s.user.id, userId));
@@ -597,6 +603,86 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await expect(
         getOpportunity(db, { ...ctx, role: "member" }, lead),
       ).rejects.toMatchObject({ status: 403 });
+    });
+    it("names the customer and site a history entry mentions, within the tenant only", async () => {
+      const customerId = crypto.randomUUID();
+      const foreignCustomer = crypto.randomUUID();
+      const propertyId = crypto.randomUUID();
+      await db.insert(s.customers).values([
+        { id: customerId, tenantId, name: "Rivera Family" },
+        { id: foreignCustomer, tenantId: otherTenant, name: "Other Tenant Co" },
+      ]);
+      await db.insert(s.properties).values({
+        id: propertyId,
+        tenantId,
+        customerId,
+        label: "Home",
+        street: "1 Fictional Way",
+        city: "Lubbock",
+        state: "TX",
+        postalCode: "79401",
+        normalizedKey: "1 fictional way|79401|names",
+      });
+      const created = await mutateLead(db, ctx, {
+        name: "Names",
+        email: "names@example.test",
+        division: "designer-pools",
+        details: "Customer and site names",
+      });
+      const lead = await getOpportunity(db, ctx, created.id);
+      await mutateLead(
+        db,
+        ctx,
+        {
+          version: lead.lead.version,
+          customerId,
+          propertyId,
+          nextFollowUp: "2026-12-20",
+        },
+        created.id,
+      );
+      // A history entry that mentions another tenant's customer id must not resolve it.
+      await db.insert(s.leadActivities).values({
+        id: crypto.randomUUID(),
+        tenantId,
+        leadId: created.id,
+        eventType: "lead.updated",
+        summary: "Mentions a foreign id",
+        before: null,
+        after: { customerId: foreignCustomer },
+      });
+      // A malformed id in a record must not break the page (it would fail a uuid cast).
+      await db.insert(s.leadActivities).values({
+        id: crypto.randomUUID(),
+        tenantId,
+        leadId: created.id,
+        eventType: "lead.updated",
+        summary: "Mentions a malformed id",
+        before: null,
+        after: { customerId: "not-a-uuid", propertyId: 5 },
+      });
+      const detail = await getOpportunity(db, ctx, created.id);
+      // The immutable records keep their ids; the references let a page show names.
+      expect(
+        detail.activities.some(
+          (a) =>
+            (a.after as Record<string, unknown> | null)?.customerId ===
+            customerId,
+        ),
+      ).toBe(true);
+      expect(detail.references.customers).toEqual([
+        { id: customerId, name: "Rivera Family" },
+      ]);
+      expect(detail.references.properties).toEqual([
+        { id: propertyId, name: "Home · 1 Fictional Way" },
+      ]);
+      // A customer of another tenant is never resolved, even when an id is mentioned.
+      expect(JSON.stringify(detail.references)).not.toContain("Other Tenant");
+      expect(
+        (await getOpportunity(db, ctx, created.id)).references.customers.map(
+          (c) => c.id,
+        ),
+      ).not.toContain(foreignCustomer);
     });
     it("keeps closed leads out of the snapshot and pages every lead through search", async () => {
       const token = `Paging${crypto.randomUUID().slice(0, 8)}`;

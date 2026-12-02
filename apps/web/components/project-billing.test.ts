@@ -332,6 +332,8 @@ describe("mapChangeOrdersResponse", () => {
           deltaMinor: 125000,
           createdBy: "user-1",
           approvedBy: "user-2",
+          createdByName: null,
+          approvedByName: null,
         },
       ],
       controls: { "co-1": { lockVersion: 3, contentHash: "a".repeat(64) } },

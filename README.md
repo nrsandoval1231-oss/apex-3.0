@@ -68,7 +68,7 @@ Locally verified with PostgreSQL, Better Auth sessions and an OpenNext Worker bu
 - PostgreSQL. `docker compose up -d` starts a disposable PostgreSQL 17 (`compose.yaml`); PostgreSQL 16 also works.
 - **Database privileges.** The compose image connects as a superuser, which satisfies everything below. With your own server:
   - Migrations create three `NOLOGIN` operator roles (`apex_automation_receipt_purger`, `apex_artifact_offloader`, `apex_crm_redactor`), so the migrating principal needs `CREATEROLE`, or an administrator must create those roles first.
-  - Migration 0006 adds the `estimates` table. If the application connects as a role other than the table owner (for example the Hyperdrive role), run `GRANT SELECT, INSERT, UPDATE ON estimates TO <runtime role>` after migrating; it never needs DELETE. Apply migration 0006 and this grant before deploying the application code that uses `estimates`.
+  - Migration 0006 adds the `estimates` table. If the application connects as a role other than the table owner (for example the Hyperdrive role), run `GRANT SELECT, INSERT, UPDATE, DELETE ON estimates TO <runtime role>` after migrating (the owner's rule: `apex_app` gets SELECT, INSERT, UPDATE and DELETE on every new table). Apply migration 0006 and this grant before deploying the application code that uses `estimates`.
   - Vitest integration tests need a **superuser**: their cleanup deliberately bypasses the immutable-evidence triggers and they exercise role membership checks. Only ever run them against a disposable database.
   - `scripts/ci.sh` also needs `CREATEDB` to create and drop its `apex_ci_*` scratch databases.
 

@@ -11,12 +11,12 @@ import {
   type ContractState,
   type SignerEvidence,
 } from "../../../../packages/domain/src/contract";
+import { JobError } from "../../../../packages/domain/src/job";
 import {
   calculateProposalFinancials,
   canonicalProposalJson,
   ProposalInputError,
   type Currency,
-  type ProposalSnapshot,
 } from "../../../../packages/domain/src/proposal";
 import type { UserRole } from "../../../../packages/domain/src/lifecycle";
 import {
@@ -35,7 +35,9 @@ import {
 import { readJsonBody } from "./http";
 import { reportServerError } from "./observability";
 import { withDatabase, type Database } from "./db";
+import { lockOpportunity, winOpportunityForExecutedContract } from "./crm";
 import { ensureJobForContract } from "./jobs";
+import { frozenPropertyId, frozenSource } from "./proposal-frozen";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -164,8 +166,8 @@ function domainContract(row: ContractRow, customerId: string): Contract {
  * domain financial rules the proposal was rendered from.
  */
 function contractedTotal(snapshot: unknown) {
-  const source = (snapshot as { source?: ProposalSnapshot } | null)?.source;
-  if (!source || typeof source !== "object")
+  const source = frozenSource(snapshot);
+  if (!source)
     throw new ContractError(
       "The proposal version has no frozen snapshot to contract.",
     );
@@ -186,11 +188,7 @@ function contractedTotal(snapshot: unknown) {
 }
 
 function contractedPropertyId(snapshot: unknown): string | null {
-  const source = (snapshot as { source?: ProposalSnapshot } | null)?.source;
-  const propertyId = source?.site?.propertyId;
-  return typeof propertyId === "string" && propertyId.trim()
-    ? propertyId
-    : null;
+  return frozenPropertyId(snapshot);
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -603,6 +601,12 @@ export async function contractAction(
         "The contracted proposal has no linked customer.",
       );
     const current = domainContract(row, proposal.customerId);
+    // Lock order is contract, lead, customer (redaction takes lead then customers), so
+    // the lead is locked before any acceptance, job or project insert touches the customer.
+    const lockedLead =
+      request.action === "execute"
+        ? await lockOpportunity(tx, context, proposal.opportunityId)
+        : undefined;
     const now = new Date().toISOString();
     if (request.action === "execute") {
       const evidence: SignerEvidence = toSignerEvidence(
@@ -665,6 +669,8 @@ export async function contractAction(
       // Execution and job/project creation commit together: an executed
       // contract always has exactly one job (idempotent per contract).
       await ensureJobForContract(tx, context, id);
+      // The same transaction wins the opportunity; voiding never moves the stage.
+      await winOpportunityForExecutedContract(tx, context, lockedLead);
       return contractView(updated);
     }
     const voided = voidContract(current, {
@@ -796,6 +802,8 @@ export function contractsErrorResponse(error: unknown): Response {
   if (error instanceof OperationError)
     return reply(error.message, error.status);
   if (error instanceof ContractError) return reply(error.message, 422);
+  // A job that cannot agree with its contract refuses the execution, as jobs do.
+  if (error instanceof JobError) return reply(error.message, 422);
   if (error instanceof MoneyPathRequestError) return reply(error.message, 422);
   if (error instanceof ProposalInputError) return reply(error.message, 422);
   if (error instanceof ZodError)

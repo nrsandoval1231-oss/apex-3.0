@@ -51,6 +51,7 @@ import {
   type Lead,
   type LeadActivity,
 } from "../crm";
+const UUID_TEXT = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 function allowed(context: Context) {
   if (context.role === "member")
     throw new OperationError(403, "A manager is required to access CRM");
@@ -319,6 +320,69 @@ export async function searchOpportunities(
       rows.length > f.limit ? encodeCursor(last.cursorAt, last.lead.id) : null,
   };
 }
+/**
+ * An executed contract wins its opportunity, in the transaction that executes it. The
+ * lead row is locked and its version moves like any other edit, with an activity
+ * recorded for the acting user. A lead already won is left alone with nothing recorded;
+ * so is a lost lead (a person closed it) and a redacted one (it can no longer be edited).
+ * Lock order is contract, lead, customer everywhere: redaction locks the lead and then
+ * customers, and the job and project inserts take a key-share lock on the customer, so
+ * the caller locks the lead (lockOpportunity) right after the contract, before any
+ * insert, and calls this at the end with the row it already holds.
+ */
+export async function lockOpportunity(
+  tx: Pick<Database, "select">,
+  context: Context,
+  opportunityId: string,
+) {
+  // NO KEY UPDATE: a proposal generation holding a key-share lock on the lead is not blocked.
+  const [lead] = await tx
+    .select()
+    .from(s.leads)
+    .where(
+      and(
+        eq(s.leads.tenantId, context.tenantId),
+        eq(s.leads.id, opportunityId),
+      ),
+    )
+    .for("no key update");
+  return lead;
+}
+export async function winOpportunityForExecutedContract(
+  tx: Pick<Database, "update" | "insert">,
+  context: Context,
+  lead: typeof s.leads.$inferSelect | undefined,
+): Promise<"won" | "unchanged"> {
+  if (!lead || lead.redactedAt || lead.stage === "won" || lead.stage === "lost")
+    return "unchanged";
+  const [won] = await tx
+    .update(s.leads)
+    .set({ stage: "won", version: lead.version + 1, updatedAt: new Date() })
+    .where(
+      and(
+        eq(s.leads.tenantId, context.tenantId),
+        eq(s.leads.id, lead.id),
+        eq(s.leads.version, lead.version),
+      ),
+    )
+    .returning();
+  if (!won)
+    throw new OperationError(
+      409,
+      "The opportunity changed since it was read; retry.",
+    );
+  await tx.insert(s.leadActivities).values({
+    id: crypto.randomUUID(),
+    tenantId: context.tenantId,
+    leadId: lead.id,
+    actorId: context.userId,
+    eventType: "lead.updated",
+    summary: "Marked won: the customer's contract was executed",
+    before: publicLead(lead) as unknown as Record<string, unknown>,
+    after: publicLead(won) as unknown as Record<string, unknown>,
+  });
+  return "won";
+}
 // One opportunity and its latest history, without loading the tenant snapshot.
 export async function getOpportunity(
   db: Database,
@@ -384,10 +448,62 @@ export async function getOpportunity(
         )
     : [];
   const duplicateKeys = new Set(matches.map((m) => m.key));
+  // Names for the customers and sites the history mentions, so it reads in words. Only
+  // this tenant's rows, and only for the managers who may open this page anyway.
+  const mentioned = (key: "customerId" | "propertyId") => [
+    ...new Set(
+      activities.flatMap((row) =>
+        [row.before, row.after].flatMap((snapshot) => {
+          const value = (snapshot as Record<string, unknown> | null)?.[key];
+          // Only well-formed ids reach the uuid comparison; anything else is ignored.
+          return typeof value === "string" && UUID_TEXT.test(value)
+            ? [value]
+            : [];
+        }),
+      ),
+    ),
+  ];
+  const customerIds = mentioned("customerId");
+  const propertyIds = mentioned("propertyId");
+  const [mentionedCustomers, mentionedProperties] = await Promise.all([
+    customerIds.length
+      ? db
+          .select({ id: s.customers.id, name: s.customers.name })
+          .from(s.customers)
+          .where(
+            and(
+              eq(s.customers.tenantId, context.tenantId),
+              inArray(s.customers.id, customerIds),
+            ),
+          )
+      : [],
+    propertyIds.length
+      ? db
+          .select({
+            id: s.properties.id,
+            label: s.properties.label,
+            street: s.properties.street,
+          })
+          .from(s.properties)
+          .where(
+            and(
+              eq(s.properties.tenantId, context.tenantId),
+              inArray(s.properties.id, propertyIds),
+            ),
+          )
+      : [],
+  ]);
   return {
     lead: publicLead(lead),
     activities: activities.map(publicActivity),
     inquiries: inquiries.map(publicInquiry),
+    references: {
+      customers: mentionedCustomers,
+      properties: mentionedProperties.map((row) => ({
+        id: row.id,
+        name: row.label ? `${row.label} · ${row.street}` : row.street,
+      })),
+    },
     properties: properties.map((row) => ({
       ...publicProperty(row),
       possibleDuplicate: Boolean(

@@ -24,6 +24,11 @@ import {
   renderProposalHtml,
   type ProposalDocument,
 } from "../proposal-document";
+import {
+  investmentRows,
+  PRELIMINARY_ESTIMATE_NOTE,
+  taxNotes,
+} from "../proposal-investment";
 import { renderProposalPdf } from "../proposal-pdf";
 import { PROPOSAL_ASSET_MANIFEST } from "../proposal-assets";
 import {
@@ -176,39 +181,11 @@ function customerDocument(
   };
   const financial =
     source.financial.status === "available" ? source.financial : null;
-  const labels: Record<string, string> = {
-    estimatedDirectCosts: "Estimated direct costs",
-    allowances: "Allowances",
-    customerReimbursables: "Estimated cost of the work",
-    // A percentage fee moves with the cost it is a percentage of; a fixed fee does not.
-    builderFee:
-      financial?.value.terms.fee.kind === "percentage"
-        ? "Estimated APEX fee"
-        : "APEX fee",
-    taxes: "Taxes",
-    changeOrders: "Change orders",
-    exclusions: "Excluded costs",
-  };
-  // A tax line left out of the total is never hidden behind a zero: say so in words.
-  const taxLines = financial?.value.lines.filter((l) => l.kind === "tax") ?? [];
-  const uncountedTax = taxLines.filter((l) => !l.reimbursable).length;
-  // Whether some or none are counted is decided by the counted AMOUNT, never by line counts.
-  const countedTaxMinor = taxLines
-    .filter((l) => l.reimbursable)
-    .reduce((total, l) => total + l.amount.amountMinor, 0);
+  // The wording is shared with the estimate preview (lib/proposal-investment.ts).
   const investmentNotes = [
-    ...(uncountedTax
-      ? [
-          countedTaxMinor > 0
-            ? "Some taxes are not included in this estimate."
-            : "Taxes are not included in this estimate.",
-        ]
-      : financial && countedTaxMinor === 0
-        ? ["No taxes are listed in this estimate."]
-        : []),
-    ...(financial && !financial.verified
-      ? ["This is a preliminary estimate."]
-      : []),
+    // A tax line left out of the total is never hidden behind a zero: say so in words.
+    ...taxNotes(financial?.value.lines ?? [], Boolean(financial)),
+    ...(financial && !financial.verified ? [PRELIMINARY_ESTIMATE_NOTE] : []),
   ];
   const sentinel =
     source.materials.status === "available" &&
@@ -216,35 +193,17 @@ function customerDocument(
     source.materials.value[0].id === "not-applicable" &&
     source.materials.value[0].category === "not-applicable";
   // Reimbursables already includes direct/allowance/change orders; additive PDF rows use reimbursables+fee+tax only.
-  const rows = safe.investment?.summary
-    ? [
-        {
-          label: labels.customerReimbursables,
-          amountMinor:
-            safe.investment.summary.customerReimbursables.amountMinor,
-        },
-        {
-          label: labels.builderFee,
-          amountMinor: safe.investment.summary.builderFee.amountMinor,
-        },
-        // A zero is never printed as a tax amount; the note above says why.
-        ...(safe.investment.summary.taxes.amountMinor === 0
-          ? []
-          : [
-              {
-                label: labels.taxes,
-                amountMinor: safe.investment.summary.taxes.amountMinor,
-              },
-            ]),
-      ]
-    : safe.investment
-      ? [
-          {
-            label: "Estimate for your project",
-            amountMinor: safe.investment.estimatedCustomerTotal.amountMinor,
-          },
-        ]
-      : [];
+  const rows = safe.investment
+    ? investmentRows({
+        disclosure: safe.investment.summary ? "summary" : "total-only",
+        feeKind: financial?.value.terms.fee.kind ?? "fixed",
+        totalMinor: safe.investment.estimatedCustomerTotal.amountMinor,
+        customerReimbursablesMinor:
+          safe.investment.summary?.customerReimbursables.amountMinor ?? 0,
+        builderFeeMinor: safe.investment.summary?.builderFee.amountMinor ?? 0,
+        taxesMinor: safe.investment.summary?.taxes.amountMinor ?? 0,
+      })
+    : [];
   return renderableDocument({
     schemaVersion: 1,
     id,
@@ -260,6 +219,8 @@ function customerDocument(
         : source.site.address
       : null,
     readiness: receipt.state === "Ready" ? "ready" : "preliminary",
+    materialsVerified:
+      source.materials.status === "available" && source.materials.verified,
     // Validation and source messages stay in the snapshot receipt for staff; a homeowner
     // only ever sees the plain readiness notice and the acknowledgment notice.
     disclosures: proposalCustomerDisclosures(

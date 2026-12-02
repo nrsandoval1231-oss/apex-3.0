@@ -1,7 +1,13 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import AxeBuilder from "@axe-core/playwright";
 import { test, expect } from "@playwright/test";
 import { signIn } from "./helpers";
-import { fillEstimateForm } from "./estimate-fixtures";
+import {
+  acknowledgeSharedVersion,
+  fillEstimateForm,
+  shareCurrentVersion,
+  startEstimateProposal,
+} from "./estimate-fixtures";
 import { turnstileTest } from "./test-env";
 
 test("money path: accepted proposal becomes an executed contract, a billing schedule and a project invoice request", async ({
@@ -73,7 +79,7 @@ test("money path: accepted proposal becomes an executed contract, a billing sche
   await page.getByLabel("Proposal opportunity").selectOption(lead.id);
   await page
     .getByRole("button", {
-      name: "Validate contract-ready proposal",
+      name: "Generate contract-ready proposal",
       exact: true,
     })
     .click();
@@ -86,7 +92,7 @@ test("money path: accepted proposal becomes an executed contract, a billing sche
     .click();
   await expect(
     page.getByText(
-      "Created immutable proposal version 2. Nothing has been sent.",
+      "Version 2 is ready for review. Nothing has been sent to the homeowner.",
       { exact: true },
     ),
   ).toBeVisible();
@@ -107,7 +113,7 @@ test("money path: accepted proposal becomes an executed contract, a billing sche
     await signIn(reviewer, "admin@apex.local");
     await reviewer.goto(`/proposal-studio?id=${proposalId}`);
     await reviewer
-      .getByRole("button", { name: "Approve exact version", exact: true })
+      .getByRole("button", { name: "Approve this version", exact: true })
       .click();
     await expect(
       reviewer.getByLabel("Private review link expires", { exact: true }),
@@ -301,4 +307,247 @@ test("money path: accepted proposal becomes an executed contract, a billing sche
   const projectJob = await projectJobResponse.json();
   expect(projectJob.job.contractId).toBe(contract.id);
   expect(projectJob.job.project.id).toBe(projectId);
+});
+
+test("demo fixes: wet-ink acceptance by choosing the file, a readable project, a won opportunity and change-order errors beside the order", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const origin = testInfo.project.use.baseURL!;
+  test.setTimeout(300_000);
+  const exact = { exact: true } as const;
+  const shots = process.env.APEX_DEMOFIX_SHOTS;
+  const shoot = async (name: string) => {
+    if (shots && ["390px", "1440px"].includes(testInfo.project.name))
+      await page.screenshot({
+        path: `${shots}/${name}-${testInfo.project.name}.png`,
+        fullPage: true,
+      });
+  };
+  const clean = async () => {
+    expect(
+      (await new AxeBuilder({ page }).exclude("iframe").analyze()).violations,
+    ).toEqual([]);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+  };
+
+  // A staff-created opportunity (the public form is rate limited), priced and approved.
+  const { leadId, proposalId } = await startEstimateProposal(page, origin);
+  await fillEstimateForm(page);
+  await page
+    .getByRole("button", { name: "Generate revised proposal", ...exact })
+    .click();
+  await expect(
+    page.getByText(
+      "Version 2 is ready for review. Nothing has been sent to the homeowner.",
+      exact,
+    ),
+  ).toBeVisible();
+  const shared = await shareCurrentVersion(page, browser, origin, proposalId);
+  await acknowledgeSharedVersion(browser, origin, shared.reviewUrl, 2);
+
+  // The contract panel: choose the signed file, never type a digest.
+  await page.goto(`/proposal-studio?id=${proposalId}`);
+  await page.getByRole("button", { name: "Create contract", ...exact }).click();
+  await expect(page.getByText("Pending signature", exact)).toBeVisible();
+  await page.getByLabel("Signer name", exact).fill("Fictional Homeowner");
+  await page
+    .getByLabel("Accepted at (UTC)", exact)
+    .fill(new Date().toISOString().slice(0, 16));
+  await page
+    .getByLabel("Acceptance method", exact)
+    .selectOption("wet-ink-upload");
+  const record = page.getByRole("button", {
+    name: "Record acceptance",
+    ...exact,
+  });
+  await expect(page.getByLabel(/Evidence SHA-256/)).toHaveCount(0);
+  await expect(record).toBeDisabled();
+  await expect(
+    page.getByText(
+      "Keep the signed original; only its fingerprint is recorded. The file is not uploaded or stored.",
+    ),
+  ).toBeVisible();
+  const picker = page.getByLabel(/Signed original/);
+  // No usable file: empty, then too large.
+  await picker.setInputFiles({
+    name: "empty.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.alloc(0),
+  });
+  await expect(
+    page.getByRole("alert").filter({ hasText: "empty" }),
+  ).toBeVisible();
+  await picker.setInputFiles({
+    name: "huge.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.alloc(26 * 1024 * 1024, 1),
+  });
+  await expect(
+    page.getByRole("alert").filter({ hasText: "under 25.0 MB" }),
+  ).toBeVisible();
+  await expect(record).toBeDisabled();
+  // A real file shows its name and a short fingerprint; a changed file replaces it.
+  const first = Buffer.from(`fictional signed original A ${randomUUID()}`);
+  const second = Buffer.from(`fictional signed original B ${randomUUID()}`);
+  const digestOf = (bytes: Buffer) =>
+    createHash("sha256").update(bytes).digest("hex");
+  await picker.setInputFiles({
+    name: "signed-a.pdf",
+    mimeType: "application/pdf",
+    buffer: first,
+  });
+  await expect(page.locator(`code[title="${digestOf(first)}"]`)).toHaveText(
+    digestOf(first).slice(0, 12),
+  );
+  await picker.setInputFiles({
+    name: "signed-b.pdf",
+    mimeType: "application/pdf",
+    buffer: second,
+  });
+  await expect(page.locator(`code[title="${digestOf(second)}"]`)).toBeVisible();
+  await expect(page.locator(`code[title="${digestOf(first)}"]`)).toHaveCount(0);
+  await expect(page.getByText("signed-b.pdf")).toBeVisible();
+  // Changing the method drops the fingerprint: it belongs to one document and one method.
+  await page
+    .getByLabel("Acceptance method", exact)
+    .selectOption("click-accept");
+  await expect(page.getByLabel(/Signed original/)).toHaveCount(0);
+  await page
+    .getByLabel("Acceptance method", exact)
+    .selectOption("wet-ink-upload");
+  await expect(page.locator(`code[title="${digestOf(second)}"]`)).toHaveCount(
+    0,
+  );
+  await expect(record).toBeDisabled();
+  await page.getByLabel(/Signed original/).setInputFiles({
+    name: "signed-final.pdf",
+    mimeType: "application/pdf",
+    buffer: second,
+  });
+  await expect(page.locator(`code[title="${digestOf(second)}"]`)).toBeVisible();
+  await clean();
+  await shoot("contract-panel");
+  const sent = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      /\/api\/contracts\//.test(new URL(request.url()).pathname),
+  );
+  await record.click();
+  const body = (await sent).postData() ?? "";
+  // The fingerprint travels in the field the server expects; the file never does.
+  expect(JSON.parse(body)).toMatchObject({
+    method: "wet-ink-upload",
+    evidenceSha256: digestOf(second),
+  });
+  expect(body).not.toContain("fictional signed original");
+  await expect(
+    page.getByRole("heading", { name: "Signer evidence", ...exact }),
+  ).toBeVisible();
+  await expect(page.locator(`code[title="${digestOf(second)}"]`)).toBeVisible();
+  await clean();
+
+  // The project made from the contract has a readable name, the site and its property.
+  const contractBody = await (
+    await page.request.get(`/api/contracts?proposalId=${proposalId}`)
+  ).json();
+  const contract = contractBody.contract ?? contractBody;
+  const jobs = await (
+    await page.request.get(`/api/jobs?contractId=${contract.id}`)
+  ).json();
+  expect(jobs).toHaveLength(1);
+  expect(jobs[0].propertyId).toBeTruthy();
+  expect(jobs[0].project.name).toMatch(
+    /^Independent rectangle — Fictional Reticks [0-9a-f]{8}$/,
+  );
+  await page.goto(`/projects/${jobs[0].project.id}`);
+  await expect(
+    page.getByRole("heading", { name: jobs[0].project.name, ...exact }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("12 Fictional Reticks Way", { exact: false }).first(),
+  ).toBeVisible();
+  await shoot("project-header");
+
+  // Executing the contract won the opportunity; the history reads in words.
+  const opportunity = await (
+    await page.request.get(`/api/opportunities/${leadId}`)
+  ).json();
+  expect(opportunity.lead.stage).toBe("won");
+  const followUp = await page.request.patch(`/api/opportunities/${leadId}`, {
+    headers: { Origin: origin },
+    data: { version: opportunity.lead.version, nextFollowUp: "2026-12-20" },
+  });
+  expect(followUp.ok()).toBe(true);
+  await page.goto(`/opportunities/${leadId}`);
+  const activity = page.locator(".crm-activity");
+  await expect(
+    activity.getByText("Marked won: the customer's contract was executed"),
+  ).toBeVisible();
+  await expect(activity.getByText("Follow-up", exact).first()).toBeVisible();
+  await expect(activity.getByText("Next Follow Up")).toHaveCount(0);
+  await expect(activity.getByText("Project site", exact).first()).toBeVisible();
+  await expect(
+    activity.getByText(/12 Fictional Reticks Way/).first(),
+  ).toBeVisible();
+  await expect(activity.getByText("Customer", exact).first()).toBeVisible();
+  // Ids never show (the fixture's own email address contains one, so it is set aside).
+  expect(
+    (await activity.innerText()).replace(/\S+@example\.test/g, ""),
+  ).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
+  await clean();
+
+  // Change orders: a refused action reads beside its order, with plain button names.
+  await page.goto(`/projects/${jobs[0].project.id}`);
+  await page
+    .getByRole("button", { name: "New change order", ...exact })
+    .click();
+  await page.getByLabel("Reason", exact).fill("Add a fictional spa bench");
+  await page.getByLabel("Description", exact).fill("Spa bench");
+  await page.getByLabel(/^Amount/).fill("500.00");
+  await page
+    .getByRole("button", { name: "Create change order", ...exact })
+    .click();
+  const order = page.locator(".billing-change-order").first();
+  await expect(order.getByText("Add a fictional spa bench")).toBeVisible();
+  const me = (await (await page.request.get("/api/operations")).json())
+    .currentUser.name as string;
+  await expect(order).toContainText(`Created by ${me}`);
+  await order
+    .getByRole("button", { name: /^Send for internal review/ })
+    .click();
+  await expect(order.getByText("Internal review", exact)).toBeVisible();
+  // The creator cannot approve their own order: the refusal appears next to it.
+  await order.getByRole("button", { name: /^Approve/ }).click();
+  await expect(order.getByRole("alert")).toBeVisible();
+  await expect(page.locator(".billing-panel > .billing-error")).toHaveText("");
+  await shoot("change-order");
+  // Rejecting asks first; keeping it cancels the move.
+  await order.getByRole("button", { name: /^Reject/ }).click();
+  await expect(
+    order.getByRole("group", { name: /Confirm: Reject/ }),
+  ).toBeVisible();
+  await expect(
+    order.getByText("Reject change order #1? This cannot be undone."),
+  ).toBeVisible();
+  // Focus moves to the safe choice, and returns to the trigger when it is kept.
+  await expect(
+    order.getByRole("button", { name: "Keep it", ...exact }),
+  ).toBeFocused();
+  await order.getByRole("button", { name: "Keep it", ...exact }).click();
+  await expect(order.getByText("Internal review", exact)).toBeVisible();
+  await expect(order.getByRole("button", { name: /^Reject/ })).toBeFocused();
+  // Confirming goes through: the order is rejected and no further move is offered.
+  await order.getByRole("button", { name: /^Reject/ }).click();
+  await order.getByRole("button", { name: "Yes, reject", ...exact }).click();
+  await expect(order.getByText("Rejected", exact)).toBeVisible();
+  await expect(order.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
+  const revised = page.getByText(/Revised contract total:/);
+  await expect(revised).toContainText("$");
+  await expect(revised).not.toContainText("+");
+  await clean();
 });

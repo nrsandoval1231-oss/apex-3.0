@@ -5,6 +5,7 @@ import "./proposal-studio.css";
 import { proposalComparisonPrice } from "../lib/proposal-comparison";
 import { readJsonBody } from "../lib/read-json";
 import {
+  materialsArePreliminary,
   proposalEventText,
   proposalExpiryLabel,
   PROPOSAL_NO_SUBSTITUTES,
@@ -22,6 +23,7 @@ type CustomerDocument = {
   contentHash: string;
   expiresAt: string | null;
   readiness: "ready" | "preliminary";
+  materialsVerified?: boolean;
   materials: {
     name: string;
     description: string;
@@ -287,7 +289,7 @@ export function ProposalCustomerReview({ token }: { token: string }) {
           <section className="proposal-customer-materials">
             <p className="proposal-eyebrow">The Material Atelier</p>
             <h2>A palette for your place.</h2>
-            {review.document.readiness === "preliminary" &&
+            {materialsArePreliminary(review.document) &&
               review.document.materials.length > 0 &&
               !review.document.materials.some((m) => m.noneApply) && (
                 <p>

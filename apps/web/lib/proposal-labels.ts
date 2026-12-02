@@ -25,6 +25,16 @@ export const PROPOSAL_NO_SUBSTITUTES =
   "No substitute products have been assumed.";
 export const PROPOSAL_PRELIMINARY_MATERIALS =
   "Preliminary selections. Final materials will be confirmed with your APEX team.";
+/**
+ * Selections read as preliminary only while the proposal is preliminary and the materials
+ * source itself is not verified. A stored document without the flag keeps its old reading.
+ */
+export function materialsArePreliminary(d: {
+  readiness: "ready" | "preliminary";
+  materialsVerified?: boolean;
+}): boolean {
+  return d.readiness === "preliminary" && d.materialsVerified !== true;
+}
 /** Short, human version identity: "Version 2 · Ref a1b2c3d4". The full hash stays in records. */
 export function proposalReferenceLabel(d: {
   version: number;

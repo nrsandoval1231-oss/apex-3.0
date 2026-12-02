@@ -3,14 +3,14 @@
 // Fetches the project job, contract billing schedule and change orders, then
 // renders the presentational BillingPanel. All response -> props mapping lives
 // in the exported pure functions below so a coordinator can adapt one place.
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ChangeOrderState } from "../../../packages/domain/src/change-order";
 import type { Currency } from "../../../packages/domain/src/proposal";
 import { readJsonBody } from "../lib/read-json";
 import { Button } from "./ui";
 import {
   BillingPanel,
-  formatMinorSigned,
+  formatMinorAmount,
   type BillingAccountingStatus,
   type BillingEligibility,
   type BillingMilestoneKind,
@@ -115,6 +115,9 @@ export interface ChangeOrderResponse {
   readonly deltaMinor?: number;
   readonly createdBy: string;
   readonly approvedBy: string | null;
+  /** Present only for roles the server lets see member names. */
+  readonly createdByName?: string | null;
+  readonly approvedByName?: string | null;
   readonly lockVersion: number;
   readonly contentHash: string | null;
 }
@@ -399,6 +402,14 @@ export function mapChangeOrdersResponse(
           order.approvedBy,
           `${field}.approvedBy`,
         ),
+        createdByName: requireNullableString(
+          order.createdByName ?? null,
+          `${field}.createdByName`,
+        ),
+        approvedByName: requireNullableString(
+          order.approvedByName ?? null,
+          `${field}.approvedByName`,
+        ),
       };
     },
   );
@@ -495,7 +506,13 @@ export function ProjectBilling({
   const [changeOrders, setChangeOrders] =
     useState<ProjectChangeOrdersView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A failed change-order action is shown next to that change order.
+  const [orderError, setOrderError] = useState<{
+    readonly id: string;
+    readonly message: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
+  const keepMessages = useRef(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [formOpen, setFormOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -504,7 +521,13 @@ export function ProjectBilling({
   useEffect(() => {
     let active = true;
     setState("loading");
-    setError(null);
+    // A reload after a success clears every message; after a refused (409) action it keeps
+    // the message that explains why the data is being refreshed.
+    if (keepMessages.current) keepMessages.current = false;
+    else {
+      setError(null);
+      setOrderError(null);
+    }
     const load = async () => {
       const jobResponse = await fetch(
         `/api/jobs?projectId=${encodeURIComponent(projectId)}`,
@@ -522,6 +545,7 @@ export function ProjectBilling({
         setBilling(null);
         setChangeOrders(null);
         setState("no-job");
+        setBusy(false);
         return;
       }
       const contractPath = encodeURIComponent(loadedJob.contractId);
@@ -544,9 +568,11 @@ export function ProjectBilling({
       setBilling(mapBillingResponse(billingBody));
       setChangeOrders(mapChangeOrdersResponse(changeOrderBody));
       setState("ready");
+      setBusy(false);
     };
     load().catch((cause: unknown) => {
       if (!active) return;
+      setBusy(false);
       setError(
         cause instanceof Error && cause.message
           ? cause.message
@@ -559,9 +585,21 @@ export function ProjectBilling({
     };
   }, [projectId, reloadToken]);
 
-  const runAction = async (path: string, body: Record<string, unknown>) => {
+  const runAction = async (
+    path: string,
+    body: Record<string, unknown>,
+    changeOrderId?: string,
+  ) => {
     setBusy(true);
     setError(null);
+    setOrderError(null);
+    const fail = (message: string) =>
+      changeOrderId
+        ? setOrderError({ id: changeOrderId, message })
+        : setError(message);
+    // A reload is pending: it clears busy when it ends, so the panel never accepts a
+    // second action against data that is about to be replaced.
+    let reloading = false;
     try {
       const response = await fetch(path, {
         method: "POST",
@@ -569,17 +607,28 @@ export function ProjectBilling({
         body: JSON.stringify(body),
       });
       const payload = await readJsonBody(response);
-      if (!response.ok)
-        throw new Error(errorMessage(payload, "The billing action failed."));
+      if (!response.ok) {
+        const message = errorMessage(payload, "The billing action failed.");
+        if (response.status === 409) {
+          // Stale lock version: show why, then reload so the next action uses fresh data.
+          fail(message);
+          keepMessages.current = true;
+          reloading = true;
+          setReloadToken((value) => value + 1);
+          return;
+        }
+        throw new Error(message);
+      }
+      reloading = true;
       setReloadToken((value) => value + 1);
     } catch (cause) {
-      setError(
+      fail(
         cause instanceof Error && cause.message
           ? cause.message
           : "The billing action failed.",
       );
     } finally {
-      setBusy(false);
+      if (!reloading) setBusy(false);
     }
   };
 
@@ -603,8 +652,12 @@ export function ProjectBilling({
 
   const onTransitionChangeOrder = (id: string, to: ChangeOrderState) => {
     const control = changeOrders?.controls[id];
+    setOrderError(null);
     if (!control) {
-      setError("Reload the change orders before changing one.");
+      setOrderError({
+        id,
+        message: "Reload the change orders before changing one.",
+      });
       return;
     }
     const body: Record<string, unknown> = {
@@ -618,7 +671,10 @@ export function ProjectBilling({
       const signerName = window.prompt("Customer name as accepted")?.trim();
       if (!signerName) return;
       if (!control.contentHash) {
-        setError("Only an approved change order can be accepted.");
+        setOrderError({
+          id,
+          message: "Only an approved change order can be accepted.",
+        });
         return;
       }
       body.customerAcceptance = {
@@ -630,6 +686,7 @@ export function ProjectBilling({
     void runAction(
       `/api/change-orders/${encodeURIComponent(id)}/actions`,
       body,
+      id,
     );
   };
 
@@ -645,6 +702,7 @@ export function ProjectBilling({
     event.preventDefault();
     if (!contractId) return;
     const trimmedReason = reason.trim();
+    let reloading = false;
     try {
       if (!trimmedReason)
         throw new ProjectBillingError("A change order needs a reason.");
@@ -667,6 +725,7 @@ export function ProjectBilling({
       });
       setBusy(true);
       setError(null);
+      setOrderError(null);
       const response = await fetch(
         `/api/contracts/${encodeURIComponent(contractId)}/change-orders`,
         {
@@ -687,6 +746,7 @@ export function ProjectBilling({
       setFormOpen(false);
       setReason("");
       setLines([blankLine()]);
+      reloading = true;
       setReloadToken((value) => value + 1);
     } catch (cause) {
       setError(
@@ -695,7 +755,7 @@ export function ProjectBilling({
           : "Could not create the change order.",
       );
     } finally {
-      setBusy(false);
+      if (!reloading) setBusy(false);
     }
   };
 
@@ -751,6 +811,7 @@ export function ProjectBilling({
         canManageChangeOrders={canManage}
         busy={busy}
         error={error}
+        changeOrderError={orderError}
         onRequestInvoice={onRequestInvoice}
         onRefreshStatus={onRefreshStatus}
         onOpenChangeOrder={() => setFormOpen(true)}
@@ -849,7 +910,7 @@ export function ProjectBilling({
       )}
       <p className="billing-note">
         Revised contract total:{" "}
-        {formatMinorSigned(
+        {formatMinorAmount(
           changeOrders.revisedTotal.amountMinor,
           changeOrders.revisedTotal.currency,
         )}

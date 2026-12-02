@@ -7,6 +7,7 @@ import { signIn } from "./helpers";
 import {
   createFixtureOpportunity,
   fillEstimateForm,
+  previewLabels,
   shareCurrentVersion,
   startEstimateProposal,
 } from "./estimate-fixtures";
@@ -75,7 +76,7 @@ test("CRM one-click creates a private preliminary proposal and a verified revisi
     page.getByRole("heading", { name: "Proposal Studio", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText(/Created immutable|Version 1/).first(),
+    page.getByText(/ready for review|Version 1/).first(),
   ).toBeVisible();
   const proposalId = new URL(page.url()).searchParams.get("id")!;
   const first = await (
@@ -104,7 +105,7 @@ test("CRM one-click creates a private preliminary proposal and a verified revisi
   await page.getByLabel("Proposal opportunity").selectOption(lead.id);
   await page
     .getByRole("button", {
-      name: "Validate contract-ready proposal",
+      name: "Generate contract-ready proposal",
       exact: true,
     })
     .click();
@@ -117,7 +118,7 @@ test("CRM one-click creates a private preliminary proposal and a verified revisi
     .click();
   await expect(
     page.getByText(
-      "Created immutable proposal version 2. Nothing has been sent.",
+      "Version 2 is ready for review. Nothing has been sent to the homeowner.",
       { exact: true },
     ),
   ).toBeVisible();
@@ -171,7 +172,7 @@ test("CRM one-click creates a private preliminary proposal and a verified revisi
     await signIn(reviewer, "admin@apex.local");
     await reviewer.goto(`/proposal-studio?id=${proposalId}`);
     await reviewer
-      .getByRole("button", { name: "Approve exact version", exact: true })
+      .getByRole("button", { name: "Approve this version", exact: true })
       .click();
     await expect(
       reviewer.getByLabel("Private review link expires", { exact: true }),
@@ -388,7 +389,7 @@ test("CRM one-click creates a private preliminary proposal and a verified revisi
     .getByRole("button", { name: "Revoke customer access", exact: true })
     .click();
   await expect(page.getByRole("status")).toHaveText(
-    "Exact-version action recorded.",
+    "Done. This change applies to this version only.",
   );
   expect(
     (
@@ -398,7 +399,7 @@ test("CRM one-click creates a private preliminary proposal and a verified revisi
   await page.getByLabel("Proposal version").selectOption(first.versionId);
   await expect(
     page.getByText(
-      "Historical snapshot. Approval and sharing actions apply only to the current version.",
+      "You are viewing an older version. Approving and sharing apply only to the current version.",
       { exact: true },
     ),
   ).toBeVisible();
@@ -548,7 +549,7 @@ test("the estimate builder survives a reload at ?id=, clears stale confirmations
       .click();
     await expect(
       page.getByText(
-        `Created immutable proposal version ${expectedVersion}. Nothing has been sent.`,
+        `Version ${expectedVersion} is ready for review. Nothing has been sent to the homeowner.`,
         exact,
       ),
     ).toBeVisible();
@@ -731,7 +732,7 @@ test("re-ticking a confirmation after an edit confirms again, so the revision of
       .click();
     await expect(
       page.getByText(
-        `Created immutable proposal version ${version}. Nothing has been sent.`,
+        `Version ${version} is ready for review. Nothing has been sent to the homeowner.`,
         exact,
       ),
     ).toBeVisible();
@@ -778,7 +779,7 @@ test("a failed save keeps the ticks, a tick made during a save is kept, and a ti
     .click();
   await expect(
     page.getByText(
-      "Created immutable proposal version 2. Nothing has been sent.",
+      "Version 2 is ready for review. Nothing has been sent to the homeowner.",
       exact,
     ),
   ).toBeVisible();
@@ -967,4 +968,95 @@ test("a preliminary proposal reads as plain English on the homeowner review page
   } finally {
     await privateContext.close();
   }
+});
+
+test("the estimate preview shows the rows the proposal prints, in both disclosure modes, in plain staff wording", async ({
+  page,
+}, testInfo) => {
+  const origin = testInfo.project.use.baseURL!;
+  test.setTimeout(240_000);
+  const exact = { exact: true } as const;
+  const { proposalId } = await startEstimateProposal(page, origin);
+  // Staff copy says what happens next and keeps the meaning of each action.
+  await expect(
+    page.getByRole("heading", { name: "Create a proposal", ...exact }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Nothing is sent to the homeowner either way/),
+  ).toBeVisible();
+  await expect(page.getByText("Create an invitation")).toHaveCount(0);
+  await fillEstimateForm(page);
+  const printed = async () =>
+    (await (await page.request.get(`/api/proposals/${proposalId}`)).json())
+      .document.investment as {
+      rows: { label: string; amountMinor: number }[];
+      totalMinor: number;
+      notes?: string[];
+    };
+  const regenerate = async (version: number) => {
+    await page
+      .getByRole("button", { name: "Generate revised proposal", ...exact })
+      .click();
+    await expect(
+      page.getByText(
+        `Version ${version} is ready for review. Nothing has been sent to the homeowner.`,
+        exact,
+      ),
+    ).toBeVisible();
+  };
+
+  // Total only: one row, then the total.
+  await page
+    .getByLabel("What the customer sees of the price")
+    .selectOption({ label: "The total only" });
+  await expect
+    .poll(() => previewLabels(page))
+    .toEqual(["Estimate for your project", "Estimated total"]);
+  await regenerate(2);
+  const totalOnly = await printed();
+  expect(totalOnly.rows.map((row) => row.label)).toEqual([
+    "Estimate for your project",
+  ]);
+  expect(totalOnly.totalMinor).toBe(143000);
+  expect((totalOnly.notes ?? []).filter((n) => /tax/i.test(n))).toEqual([]);
+
+  // Summary: cost, fee and (above zero) taxes, as the proposal prints them.
+  await page
+    .getByLabel("What the customer sees of the price")
+    .selectOption({ label: "A summary of costs, fee and taxes" });
+  const labels = await (async () => {
+    await expect
+      .poll(() => previewLabels(page))
+      .toEqual([
+        "Estimated cost of the work",
+        "Estimated APEX fee",
+        "Taxes",
+        "Estimated total",
+      ]);
+    return previewLabels(page);
+  })();
+  await regenerate(3);
+  const summary = await printed();
+  expect([...summary.rows.map((row) => row.label), "Estimated total"]).toEqual(
+    labels,
+  );
+  expect((summary.notes ?? []).filter((n) => /tax/i.test(n))).toEqual([]);
+  for (const row of summary.rows)
+    await expect(
+      page
+        .locator(".estimate-summary dl")
+        .first()
+        .getByText(row.label, exact)
+        .locator("xpath=.."),
+    ).toContainText(
+      `$${(row.amountMinor / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`,
+    );
+  expect(
+    (await new AxeBuilder({ page }).exclude("iframe").analyze()).violations,
+  ).toEqual([]);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
 });

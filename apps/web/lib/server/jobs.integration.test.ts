@@ -7,14 +7,54 @@ import { getDatabase, closeDatabase, type Database } from "./db";
 import {
   ensureJobForContract,
   getJob,
+  jobProjectName,
+  type FrozenJobSite,
   jobErrorResponse,
   listJobs,
   transitionJob,
 } from "./jobs";
 import { OperationError, type Context } from "./operations";
+import { validSnapshot } from "../proposal-test-support";
 import { JobError } from "../../../../packages/domain/src/job";
 
 const CONTENT_HASH = "b".repeat(64);
+
+/**
+ * A proposal version's stored snapshot, exactly as generation writes it:
+ * `{ source: ProposalSnapshot, validationReceipt }`.
+ */
+function storedSnapshot(input: {
+  customerId: string;
+  customerName: string;
+  opportunityId: string;
+  opportunityTitle: string;
+  site: { propertyId: string; label: string; address: string } | null;
+  designTitle: string | null;
+}) {
+  const base = validSnapshot();
+  const design =
+    input.designTitle !== null && base.design.status === "available"
+      ? {
+          ...base.design,
+          value: { ...base.design.value, title: input.designTitle },
+        }
+      : ({ status: "unavailable", reason: "fixture" } as const);
+  return {
+    source: {
+      ...base,
+      createdAt: "2026-11-20T10:00:00.000Z",
+      customer: { id: input.customerId, name: input.customerName },
+      opportunity: { id: input.opportunityId, title: input.opportunityTitle },
+      site: input.site,
+      design,
+    },
+    validationReceipt: {
+      state: "Ready",
+      requested: "contract-ready",
+      issues: [],
+    },
+  };
+}
 
 function first<T>(rows: readonly T[]): T {
   const [row] = rows;
@@ -31,6 +71,51 @@ async function rejection(promise: Promise<unknown>): Promise<unknown> {
   throw new Error("Expected the promise to reject");
 }
 
+describe("jobProjectName", () => {
+  const site = (over: Partial<FrozenJobSite>): FrozenJobSite => ({
+    propertyId: null,
+    label: "",
+    address: "",
+    customerId: null,
+    customerName: "Rivera Family",
+    designTitle: "",
+    opportunityTitle: "",
+    ...over,
+  });
+  it("clips the long title, never the customer's name", () => {
+    const name = jobProjectName(
+      site({ designTitle: "Long design ".repeat(40) }),
+      "c".repeat(36),
+    );
+    expect(name.length).toBeLessThanOrEqual(200);
+    expect(name.endsWith(" — Rivera Family")).toBe(true);
+    expect(name).toMatch(/^Long design /);
+  });
+  it("never splits a surrogate pair at the cut", () => {
+    for (let pad = 0; pad < 4; pad++) {
+      const name = jobProjectName(
+        site({ designTitle: `${"a".repeat(170 + pad)}${"😀".repeat(40)}` }),
+        "c".repeat(36),
+      );
+      expect(name.length).toBeLessThanOrEqual(200);
+      expect(name).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+      expect(name).not.toMatch(/(?<![\ud800-\udbff])[\udc00-\udfff]/);
+    }
+  });
+  it("falls back through label, opportunity, customer and a short id", () => {
+    expect(jobProjectName(site({ label: "Home" }), "x")).toBe(
+      "Home — Rivera Family",
+    );
+    expect(jobProjectName(site({ opportunityTitle: "Pool" }), "x")).toBe(
+      "Pool — Rivera Family",
+    );
+    expect(jobProjectName(site({}), "x")).toBe("Rivera Family pool project");
+    expect(jobProjectName(site({ customerName: "" }), "abcdef0123456")).toBe(
+      "Contract abcdef01",
+    );
+  });
+});
+
 describe.skipIf(!process.env.DATABASE_URL)(
   "Jobs from executed contracts (PostgreSQL)",
   () => {
@@ -43,6 +128,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
     const customerId = crypto.randomUUID(),
       otherCustomerId = crypto.randomUUID();
     const propertyId = crypto.randomUUID();
+    const neighbourId = crypto.randomUUID();
+    const otherProperty = crypto.randomUUID();
     const manager: Context = { tenantId, userId: managerId, role: "manager" };
     const member: Context = { tenantId, userId: memberId, role: "member" };
     const outsider: Context = {
@@ -72,13 +159,23 @@ describe.skipIf(!process.env.DATABASE_URL)(
         address: "1 Fictional Way, Lubbock, TX 79401",
       },
       customerName = "Fictional job homeowner",
+      designTitle = "Modern pool and spa",
+      opportunityTitle = "Fictional job opportunity",
+      customerRef,
+      rawSnapshot,
     }: {
+      /** Replaces the stored snapshot wholesale (an unreadable shape). */
+      rawSnapshot?: Record<string, unknown>;
       state?: "executed" | "pending-signature" | "voided";
       tenant?: string;
       customer?: string;
+      /** The customer id frozen into the snapshot, when it differs from the proposal's. */
+      customerRef?: string;
+      designTitle?: string | null;
+      opportunityTitle?: string;
       creator?: string;
       site?: {
-        propertyId: string | null;
+        propertyId: string;
         label: string;
         address: string;
       } | null;
@@ -112,16 +209,17 @@ describe.skipIf(!process.env.DATABASE_URL)(
         tenantId: tenant,
         proposalId,
         version: 1,
-        snapshot: {
-          schemaVersion: 1,
-          createdAt: "2026-11-20T10:00:00.000Z",
-          customer: { id: customer, name: customerName },
-          opportunity: {
-            id: opportunityId,
-            title: "Fictional job opportunity",
-          },
-          site,
-        },
+        // The exact stored shape: the frozen source document plus its receipt.
+        snapshot:
+          rawSnapshot ??
+          storedSnapshot({
+            customerId: customerRef ?? customer,
+            customerName,
+            opportunityId,
+            site,
+            designTitle,
+            opportunityTitle,
+          }),
         customerDocument: {},
         contentHash: CONTENT_HASH,
         readiness: "ready",
@@ -179,23 +277,37 @@ describe.skipIf(!process.env.DATABASE_URL)(
       ]);
       await db.insert(s.customers).values([
         { id: customerId, tenantId, name: "Fictional job homeowner" },
+        { id: neighbourId, tenantId, name: "Fictional job neighbour" },
         {
           id: otherCustomerId,
           tenantId: otherTenant,
           name: "Other fictional homeowner",
         },
       ]);
-      await db.insert(s.properties).values({
-        id: propertyId,
-        tenantId,
-        customerId,
-        label: "Backyard remodel",
-        street: "1 Fictional Way",
-        city: "Lubbock",
-        state: "TX",
-        postalCode: "79401",
-        normalizedKey: "1 fictional way|79401",
-      });
+      await db.insert(s.properties).values([
+        {
+          id: propertyId,
+          tenantId,
+          customerId,
+          label: "Backyard remodel",
+          street: "1 Fictional Way",
+          city: "Lubbock",
+          state: "TX",
+          postalCode: "79401",
+          normalizedKey: "1 fictional way|79401",
+        },
+        {
+          id: otherProperty,
+          tenantId,
+          customerId: neighbourId,
+          label: "Somebody else's yard",
+          street: "9 Other Way",
+          city: "Lubbock",
+          state: "TX",
+          postalCode: "79401",
+          normalizedKey: "9 other way|79401",
+        },
+      ]);
     });
 
     afterAll(async () => {
@@ -278,7 +390,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
             ),
           ),
       );
-      expect(project.name).toBe("Backyard remodel — Fictional job homeowner");
+      expect(job?.propertyId).toBe(propertyId);
+      expect(job?.customerId).toBe(customerId);
+      expect(project.name).toBe(
+        "Modern pool and spa — Fictional job homeowner",
+      );
       expect(project.status).toBe("active");
       expect(project.customerId).toBe(customerId);
       expect(project.address).toBe("1 Fictional Way, Lubbock, TX 79401");
@@ -289,8 +405,89 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(view.contract.currency).toBe("USD");
       expect(view.project).toEqual({
         id: result.projectId,
-        name: "Backyard remodel — Fictional job homeowner",
+        name: "Modern pool and spa — Fictional job homeowner",
       });
+      expect(view.propertyId).toBe(propertyId);
+    });
+
+    it("names the project from the site label, then the customer, never a bare id", async () => {
+      const noDesign = await ensure(
+        (await seedContract({ designTitle: null })).contractId,
+      );
+      const [labelled] = await db
+        .select()
+        .from(s.projects)
+        .where(eq(s.projects.id, noDesign.projectId));
+      expect(labelled?.name).toBe("Backyard remodel — Fictional job homeowner");
+
+      const noSite = await ensure(
+        (await seedContract({ designTitle: null, site: null })).contractId,
+      );
+      const [customerOnly] = await db
+        .select()
+        .from(s.projects)
+        .where(eq(s.projects.id, noSite.projectId));
+      expect(customerOnly?.name).toBe(
+        "Fictional job opportunity — Fictional job homeowner",
+      );
+      expect(customerOnly?.address).toBe("");
+
+      const long = await ensure(
+        (await seedContract({ designTitle: "Long design ".repeat(40) }))
+          .contractId,
+      );
+      const [clipped] = await db
+        .select()
+        .from(s.projects)
+        .where(eq(s.projects.id, long.projectId));
+      expect((clipped?.name ?? "").length).toBeLessThanOrEqual(200);
+      expect(clipped?.name).toMatch(/^Long design /);
+    });
+
+    it("refuses a job whose frozen customer or property disagrees with the contract", async () => {
+      const otherCustomerRef = crypto.randomUUID();
+      const wrongCustomer = await seedContract({
+        customerRef: otherCustomerRef,
+      });
+      const customerError = await rejection(ensure(wrongCustomer.contractId));
+      expect(customerError).toBeInstanceOf(JobError);
+      expect(jobErrorResponse(customerError).status).toBe(422);
+
+      const foreignProperty = await seedContract({
+        site: {
+          propertyId: otherProperty,
+          label: "Somebody else's yard",
+          address: "9 Other Way, Lubbock, TX 79401",
+        },
+      });
+      const propertyError = await rejection(ensure(foreignProperty.contractId));
+      expect(propertyError).toBeInstanceOf(JobError);
+      expect(jobErrorResponse(propertyError).status).toBe(422);
+      expect(
+        await db
+          .select()
+          .from(c.jobs)
+          .where(eq(c.jobs.contractId, foreignProperty.contractId)),
+      ).toHaveLength(0);
+
+      const missingProperty = await seedContract({
+        site: {
+          propertyId: crypto.randomUUID(),
+          label: "Gone",
+          address: "2 Gone Way",
+        },
+      });
+      expect(
+        await rejection(ensure(missingProperty.contractId)),
+      ).toBeInstanceOf(JobError);
+    });
+
+    it("refuses a version that has no frozen source document", async () => {
+      const seed = await seedContract({
+        rawSnapshot: { schemaVersion: 1, site: null },
+      });
+      const error = await rejection(ensure(seed.contractId));
+      expect(error).toBeInstanceOf(JobError);
     });
 
     it("returns the same job when called twice and never creates a second project", async () => {

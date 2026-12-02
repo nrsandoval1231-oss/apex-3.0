@@ -19,6 +19,7 @@ import {
   ESTIMATE_CONFIRMATIONS,
   estimateConfirmationCoverage,
   estimateDraftTotals,
+  estimateToProposalInputs,
   EstimateDraftError,
   formatEstimateMoneyText,
   formatEstimatePercentText,
@@ -31,6 +32,12 @@ import {
   type EstimateLineKind,
 } from "../../../packages/domain/src/estimate-draft";
 import { readJsonBody } from "../lib/read-json";
+import {
+  investmentRows,
+  PRELIMINARY_ESTIMATE_NOTE,
+  PROPOSAL_TOTAL_LABEL,
+  taxNotes,
+} from "../lib/proposal-investment";
 import {
   confirmToSend,
   dropSent,
@@ -422,6 +429,27 @@ export function EstimateBuilder({
   }, [loaded, designRevisionId, designs, opportunityId]);
 
   const totals = useMemo(() => estimateDraftTotals(draft), [draft]);
+  // Whether the proposal would call its estimate preliminary: the same evidence rules the
+  // server applies (every price, the quantities and the terms confirmed), fed by the ticks.
+  const previewPreliminary = useMemo(() => {
+    try {
+      const evidence = Object.fromEntries(
+        ESTIMATE_CONFIRMATIONS.filter((key) => draft.confirmations[key]).map(
+          (key) => [key, { by: "you", at: "now" }],
+        ),
+      );
+      const inputs = estimateToProposalInputs(draft, {
+        estimateId: "preview",
+        version: 1,
+        evidence,
+      });
+      return (
+        inputs.financial.status === "available" && !inputs.financial.verified
+      );
+    } catch {
+      return false;
+    }
+  }, [draft]);
   const issues = useMemo(
     () => assessEstimateCompleteness(draft, { asOf: new Date().toISOString() }),
     [draft],
@@ -755,6 +783,37 @@ export function EstimateBuilder({
   const money = (minor: number | null | undefined) =>
     formatMinor(minor ?? 0, draft.currency);
   const breakdown = totals.breakdown;
+  // The same rows and tax note the generated proposal prints for this disclosure.
+  const previewRows = breakdown
+    ? investmentRows({
+        disclosure: draft.terms.disclosure,
+        feeKind: draft.fee.kind,
+        totalMinor: breakdown.estimatedCustomerTotal.amountMinor,
+        customerReimbursablesMinor: breakdown.customerReimbursables.amountMinor,
+        builderFeeMinor: breakdown.builderFee.amountMinor,
+        taxesMinor: breakdown.taxes.amountMinor,
+      })
+    : [];
+  const previewNotes = breakdown
+    ? [
+        ...taxNotes(
+          draft.lines.flatMap((line) => {
+            const amountMinor = totals.lineTotals[line.id];
+            return line.kind === "tax" && typeof amountMinor === "number"
+              ? [
+                  {
+                    kind: line.kind,
+                    reimbursable: line.reimbursable,
+                    amount: { amountMinor },
+                  },
+                ]
+              : [];
+          }),
+          true,
+        ),
+        ...(previewPreliminary ? [PRELIMINARY_ESTIMATE_NOTE] : []),
+      ]
+    : [];
   const priceError = (id: string) => `${fieldId(id)}-price-error`;
 
   return (
@@ -1661,20 +1720,14 @@ export function EstimateBuilder({
               What the customer is charged, as it will appear in the proposal.
             </p>
             <dl>
+              {previewRows.map((row) => (
+                <div key={row.label}>
+                  <dt>{row.label}</dt>
+                  <dd>{money(row.amountMinor)}</dd>
+                </div>
+              ))}
               <div>
-                <dt>Customer reimbursable cost</dt>
-                <dd>{money(breakdown.customerReimbursables.amountMinor)}</dd>
-              </div>
-              <div>
-                <dt>Builder fee</dt>
-                <dd>{money(breakdown.builderFee.amountMinor)}</dd>
-              </div>
-              <div>
-                <dt>Taxes</dt>
-                <dd>{money(breakdown.taxes.amountMinor)}</dd>
-              </div>
-              <div>
-                <dt>Customer total</dt>
+                <dt>{PROPOSAL_TOTAL_LABEL}</dt>
                 <dd>
                   <strong>
                     {money(breakdown.estimatedCustomerTotal.amountMinor)}
@@ -1682,6 +1735,11 @@ export function EstimateBuilder({
                 </dd>
               </div>
             </dl>
+            {previewNotes.map((note) => (
+              <p className="estimate-hint" key={note}>
+                {note}
+              </p>
+            ))}
             <dl>
               <div>
                 <dt>Priced but not counted (not charged)</dt>

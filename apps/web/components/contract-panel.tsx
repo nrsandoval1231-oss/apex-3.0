@@ -1,7 +1,13 @@
 "use client";
 // Presentational contract panel: no fetching, no clocks. Every fact comes from props
 // and every timestamp the caller supplies is an ISO-8601 UTC instant.
-import { useMemo, useState, type FormEvent } from "react";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import type {
   AcceptanceMethod,
   ContractState,
@@ -29,6 +35,53 @@ const MAX_SIGNER_NAME = 200;
 const MIN_VOID_REASON = 10;
 const MAX_VOID_REASON = 500;
 const SHA256_HEX = /^[a-f0-9]{64}$/;
+/** Largest signed document the browser will fingerprint (it is read into memory once). */
+export const MAX_EVIDENCE_BYTES = 25 * 1024 * 1024;
+
+/** Lowercase hex SHA-256 of a file's bytes, computed in the browser. */
+export async function sha256OfFile(file: Blob): Promise<string> {
+  if (typeof crypto === "undefined" || !crypto.subtle)
+    throw new ContractPanelError(
+      "This browser cannot fingerprint files here. Open the page over a secure connection.",
+    );
+  const bytes = await file.arrayBuffer();
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(hash), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+/** Plain-language file size for the chosen document. */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} bytes`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Null when the file can be fingerprinted, otherwise the message to show. */
+export function evidenceFileProblem(file: {
+  readonly size: number;
+}): string | null {
+  if (file.size === 0) return "That file is empty. Choose the signed document.";
+  if (file.size > MAX_EVIDENCE_BYTES)
+    return `That file is ${formatFileSize(file.size)}. Choose a PDF or scan under ${formatFileSize(MAX_EVIDENCE_BYTES)}.`;
+  return null;
+}
+
+type EvidenceState =
+  | { readonly status: "none" }
+  | { readonly status: "reading"; readonly name: string; readonly size: number }
+  | {
+      readonly status: "ready";
+      readonly name: string;
+      readonly size: number;
+      readonly digest: string;
+    }
+  | {
+      readonly status: "error";
+      readonly name: string;
+      readonly message: string;
+    };
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const LOCAL_INPUT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
 
@@ -212,7 +265,7 @@ export function acceptanceErrors(form: AcceptanceForm): AcceptanceFieldErrors {
   if (isEvidenceMethod(form.method)) {
     const digest = form.evidenceSha256.trim();
     if (!digest)
-      errors.evidenceSha256 = `Signature method ${form.method} requires a 64-character evidence digest.`;
+      errors.evidenceSha256 = `Choose the ${EVIDENCE_NOUN[form.method].toLowerCase()} so its fingerprint can be recorded.`;
     else if (!SHA256_HEX.test(digest))
       errors.evidenceSha256 =
         "Evidence digest must be 64 lowercase hexadecimal characters.";
@@ -245,6 +298,13 @@ export function voidReasonError(reason: string): string | null {
     return `Void reason must be at most ${MAX_VOID_REASON} characters.`;
   return null;
 }
+
+/** What the evidence file is called for each method that needs one. */
+const EVIDENCE_NOUN: Readonly<Record<AcceptanceMethod, string>> = {
+  "click-accept": "Acceptance record",
+  "e-sign": "Completed e-sign document",
+  "wet-ink-upload": "Signed original",
+};
 
 const METHOD_LABELS: Readonly<Record<AcceptanceMethod, string>> = {
   "click-accept": "Click to accept",
@@ -280,6 +340,9 @@ export function ContractPanel({
   const [attempted, setAttempted] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
+  const [evidence, setEvidence] = useState<EvidenceState>({ status: "none" });
+  // Each pick or method change bumps this so a slow read of an earlier file is ignored.
+  const readToken = useRef(0);
   const errors = useMemo(() => acceptanceErrors(form), [form]);
   const invalid = Object.keys(errors).length > 0;
   const voidError = voidReason.trim() ? voidReasonError(voidReason) : null;
@@ -289,6 +352,50 @@ export function ContractPanel({
     value: AcceptanceForm[K],
   ) {
     setForm((current) => ({ ...current, [field]: value }));
+  }
+
+  function changeMethod(method: AcceptanceMethod) {
+    // A fingerprint belongs to one document for one method; never carry it over.
+    readToken.current += 1;
+    setEvidence({ status: "none" });
+    setForm((current) => ({ ...current, method, evidenceSha256: "" }));
+  }
+
+  async function chooseEvidence(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    const token = (readToken.current += 1);
+    setForm((current) => ({ ...current, evidenceSha256: "" }));
+    if (!file) {
+      setEvidence({ status: "none" });
+      return;
+    }
+    const problem = evidenceFileProblem(file);
+    if (problem) {
+      setEvidence({ status: "error", name: file.name, message: problem });
+      return;
+    }
+    setEvidence({ status: "reading", name: file.name, size: file.size });
+    try {
+      const digest = await sha256OfFile(file);
+      if (token !== readToken.current) return;
+      setForm((current) => ({ ...current, evidenceSha256: digest }));
+      setEvidence({
+        status: "ready",
+        name: file.name,
+        size: file.size,
+        digest,
+      });
+    } catch (cause) {
+      if (token !== readToken.current) return;
+      setEvidence({
+        status: "error",
+        name: file.name,
+        message:
+          cause instanceof ContractPanelError
+            ? cause.message
+            : "That file could not be read. It may have changed or moved; choose it again.",
+      });
+    }
   }
 
   function submitAcceptance(event: FormEvent<HTMLFormElement>) {
@@ -441,10 +548,7 @@ export function ContractPanel({
                 name="method"
                 value={form.method}
                 onChange={(event) =>
-                  update(
-                    "method",
-                    event.currentTarget.value as AcceptanceMethod,
-                  )
+                  changeMethod(event.currentTarget.value as AcceptanceMethod)
                 }
               >
                 {ACCEPTANCE_METHODS.map((method) => (
@@ -480,40 +584,61 @@ export function ContractPanel({
               {isEvidenceMethod(form.method) && (
                 <>
                   <label htmlFor="contract-evidence">
-                    Evidence SHA-256 digest
+                    {EVIDENCE_NOUN[form.method]} (PDF or scan)
                   </label>
                   <input
+                    key={form.method}
                     id="contract-evidence"
-                    name="evidenceSha256"
-                    type="text"
-                    inputMode="text"
-                    spellCheck={false}
-                    value={form.evidenceSha256}
-                    aria-invalid={errors.evidenceSha256 ? true : undefined}
-                    aria-describedby={
-                      errors.evidenceSha256
-                        ? "contract-evidence-error"
-                        : "contract-evidence-hint"
+                    name="evidenceFile"
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,.heic,.tif,.tiff,application/pdf,image/*"
+                    aria-describedby="contract-evidence-hint contract-evidence-status"
+                    aria-invalid={
+                      evidence.status === "error" || evidence.status === "none"
+                        ? true
+                        : undefined
                     }
-                    onChange={(event) =>
-                      update("evidenceSha256", event.currentTarget.value)
-                    }
+                    onChange={(event) => void chooseEvidence(event)}
                   />
                   <p
                     className="contract-panel-hint"
                     id="contract-evidence-hint"
                   >
-                    Required for {METHOD_LABELS[form.method].toLowerCase()}: 64
-                    lowercase hexadecimal characters.
+                    Keep the signed original; only its fingerprint is recorded.
+                    The file is not uploaded or stored.
                   </p>
-                  {errors.evidenceSha256 && show("evidenceSha256") && (
-                    <p
-                      className="contract-panel-field-error"
-                      id="contract-evidence-error"
-                    >
-                      {errors.evidenceSha256}
-                    </p>
-                  )}
+                  <div id="contract-evidence-status">
+                    {/* Only progress and the result are announced; errors announce
+                        themselves as alerts and the standing instruction is static. */}
+                    <div aria-live="polite" aria-atomic="true">
+                      {evidence.status === "reading" && (
+                        <p className="contract-panel-hint">
+                          Reading {evidence.name} (
+                          {formatFileSize(evidence.size)}
+                          )…
+                        </p>
+                      )}
+                      {evidence.status === "ready" && (
+                        <p className="contract-panel-hint">
+                          <strong>{evidence.name}</strong> (
+                          {formatFileSize(evidence.size)}). Fingerprint{" "}
+                          <code title={evidence.digest}>
+                            {evidence.digest.slice(0, 12)}
+                          </code>
+                        </p>
+                      )}
+                    </div>
+                    {evidence.status === "error" && (
+                      <p className="contract-panel-field-error" role="alert">
+                        {evidence.name}: {evidence.message}
+                      </p>
+                    )}
+                    {evidence.status === "none" && errors.evidenceSha256 && (
+                      <p className="contract-panel-field-error">
+                        {errors.evidenceSha256}
+                      </p>
+                    )}
+                  </div>
                 </>
               )}
 
@@ -551,7 +676,7 @@ export function ContractPanel({
                     <dd>{formatContractInstant(contract.signer.acceptedAt)}</dd>
                   </div>
                   <div>
-                    <dt>Evidence digest</dt>
+                    <dt>Signed document fingerprint</dt>
                     <dd>
                       {contract.signer.evidenceSha256 ? (
                         <code title={contract.signer.evidenceSha256}>

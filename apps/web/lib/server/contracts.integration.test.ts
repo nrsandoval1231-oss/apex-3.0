@@ -14,6 +14,9 @@ import {
   getContract,
   listContracts,
 } from "./contracts";
+import { mutateLead } from "./crm";
+import { redactCrmPersonalData } from "./crm-redaction";
+import { JobError } from "../../../../packages/domain/src/job";
 import { OperationError, type Context } from "./operations";
 
 /**
@@ -253,11 +256,13 @@ describe.skipIf(!process.env.DATABASE_URL)(
       totalMinor: number,
       customerDocument: Record<string, unknown> = {},
       openAllowance = false,
+      forOpportunity = opportunityId,
+      forProperty = propertyId,
     ) {
       await db.insert(p.proposals).values({
         id: proposalId,
         tenantId,
-        opportunityId,
+        opportunityId: forOpportunity,
         customerId,
         currentVersion: 1,
         status: "accepted",
@@ -277,7 +282,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
                 totalMinor,
               ),
             )
-          : snapshotFixture(customerId, opportunityId, propertyId, totalMinor),
+          : snapshotFixture(
+              customerId,
+              forOpportunity,
+              forProperty,
+              totalMinor,
+            ),
         customerDocument,
         contentHash,
         readiness: "ready",
@@ -370,6 +380,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await db.transaction(async (tx) => {
         await tx.execute(sql`set local session_replication_role = replica`);
         for (const table of [
+          c.jobs,
+          s.projects,
+          s.leadActivities,
           c.contractAcceptances,
           c.contracts,
           p.proposalEvents,
@@ -537,11 +550,16 @@ describe.skipIf(!process.env.DATABASE_URL)(
         .where(sql`${c.jobs.contractId} = ${contract.id}`);
       expect(jobs).toHaveLength(1);
       expect(jobs[0].status).toBe("pending-schedule");
+      // The job carries the contract's frozen property and a readable project.
+      expect(jobs[0].propertyId).toBe(propertyId);
+      expect(jobs[0].customerId).toBe(customerId);
       const projects = await db
         .select()
         .from(s.projects)
         .where(sql`${s.projects.id} = ${jobs[0].projectId}`);
       expect(projects).toHaveLength(1);
+      expect(projects[0].address).toBe("1 Fictional Way, Lubbock, TX 79401");
+      expect(projects[0].name).toBe("Home — Fictional contract homeowner");
     });
 
     it("rejects a signature for a different content hash with 422", async () => {
@@ -636,6 +654,361 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(voided.state).toBe("voided");
       expect(voided.voidReason).toBe("Customer cancelled before mobilization");
       expect(voided.voidedAt).not.toBeNull();
+    });
+
+    describe("an executed contract wins its opportunity", () => {
+      const executeBody = (hash: string, key = crypto.randomUUID()) => ({
+        action: "execute",
+        idempotencyKey: key,
+        signerName: "Fictional Homeowner",
+        signerEmail: "homeowner@example.test",
+        method: "click-accept",
+        acceptedAt: ACCEPTED_AT,
+        contentHash: hash,
+        evidenceSha256: null,
+      });
+
+      /** A fresh opportunity at `stage` with a pending contract for its accepted proposal. */
+      async function seedPending(
+        stage: string,
+        redacted = false,
+        frozenProperty = propertyId,
+      ) {
+        const leadId = crypto.randomUUID();
+        await db.insert(s.leads).values({
+          id: leadId,
+          customerId,
+          propertyId,
+          tenantId,
+          name: "Fictional stage opportunity",
+          email: `${leadId}@example.test`,
+          division: "designer-pools",
+          details: "Stage fixture",
+          source: "test",
+          stage,
+        });
+        if (redacted)
+          await db.transaction(async (tx) => {
+            await tx.execute(sql`set local session_replication_role = replica`);
+            await tx
+              .update(s.leads)
+              .set({ redactedAt: new Date() })
+              .where(sql`${s.leads.id} = ${leadId}`);
+          });
+        const proposal = crypto.randomUUID();
+        const version = crypto.randomUUID();
+        const hash = crypto.randomUUID().replaceAll("-", "").repeat(2);
+        await seedAcceptedProposal(
+          proposal,
+          version,
+          hash,
+          200000,
+          {},
+          false,
+          leadId,
+          frozenProperty,
+        );
+        const contract = await createContract(db, manager, {
+          idempotencyKey: crypto.randomUUID(),
+          proposalId: proposal,
+          versionId: version,
+          termsRevision: "2026-01",
+        });
+        return { leadId, contractId: contract.id, hash };
+      }
+      const leadRow = async (leadId: string) =>
+        (
+          await db
+            .select()
+            .from(s.leads)
+            .where(sql`${s.leads.id} = ${leadId}`)
+        )[0];
+      const activities = (leadId: string) =>
+        db
+          .select()
+          .from(s.leadActivities)
+          .where(sql`${s.leadActivities.leadId} = ${leadId}`);
+
+      it("moves the opportunity to won once, as the acting user, and a retry changes nothing", async () => {
+        const seed = await seedPending("qualified");
+        const before = await leadRow(seed.leadId);
+        const key = crypto.randomUUID();
+        await contractAction(
+          db,
+          manager,
+          seed.contractId,
+          executeBody(seed.hash, key),
+          SIGNER_IP,
+        );
+        const won = await leadRow(seed.leadId);
+        expect(won.stage).toBe("won");
+        expect(won.version).toBe(before.version + 1);
+        const [entry, ...rest] = await activities(seed.leadId);
+        expect(rest).toHaveLength(0);
+        expect(entry).toMatchObject({
+          actorId: managerId,
+          eventType: "lead.updated",
+          summary: "Marked won: the customer's contract was executed",
+        });
+        expect(entry.before).toMatchObject({ stage: "qualified" });
+        expect(entry.after).toMatchObject({ stage: "won" });
+
+        // The same key replays the stored answer: no second stage change or activity.
+        await contractAction(
+          db,
+          manager,
+          seed.contractId,
+          executeBody(seed.hash, key),
+          SIGNER_IP,
+        );
+        expect((await leadRow(seed.leadId)).version).toBe(won.version);
+        expect(await activities(seed.leadId)).toHaveLength(1);
+      });
+
+      it("leaves an opportunity that is already won, lost or redacted exactly as it was", async () => {
+        for (const [stage, redacted] of [
+          ["won", false],
+          ["lost", false],
+          ["proposal", true],
+        ] as const) {
+          const seed = await seedPending(stage, redacted);
+          const before = await leadRow(seed.leadId);
+          const executed = await contractAction(
+            db,
+            manager,
+            seed.contractId,
+            executeBody(seed.hash),
+            SIGNER_IP,
+          );
+          expect(executed.state).toBe("executed");
+          const after = await leadRow(seed.leadId);
+          expect(after.stage).toBe(stage);
+          expect(after.version).toBe(before.version);
+          expect(await activities(seed.leadId)).toHaveLength(0);
+        }
+      });
+
+      it("never changes the stage when a contract is voided", async () => {
+        const pending = await seedPending("proposal");
+        await contractAction(
+          db,
+          manager,
+          pending.contractId,
+          {
+            action: "void",
+            idempotencyKey: crypto.randomUUID(),
+            reason: "Customer cancelled before signing",
+          },
+          null,
+        );
+        expect((await leadRow(pending.leadId)).stage).toBe("proposal");
+
+        const executed = await seedPending("proposal");
+        await contractAction(
+          db,
+          manager,
+          executed.contractId,
+          executeBody(executed.hash),
+          SIGNER_IP,
+        );
+        await contractAction(
+          db,
+          manager,
+          executed.contractId,
+          {
+            action: "void",
+            idempotencyKey: crypto.randomUUID(),
+            reason: "Customer cancelled after signing",
+          },
+          null,
+        );
+        expect((await leadRow(executed.leadId)).stage).toBe("won");
+        expect(await activities(executed.leadId)).toHaveLength(1);
+      });
+
+      it("executes once under a race, with or without the same key", async () => {
+        const seed = await seedPending("consultation");
+        const sameKey = crypto.randomUUID();
+        const settled = await Promise.allSettled([
+          contractAction(
+            db,
+            manager,
+            seed.contractId,
+            executeBody(seed.hash, sameKey),
+            SIGNER_IP,
+          ),
+          contractAction(
+            db,
+            manager,
+            seed.contractId,
+            executeBody(seed.hash, sameKey),
+            SIGNER_IP,
+          ),
+          contractAction(
+            db,
+            manager,
+            seed.contractId,
+            executeBody(seed.hash),
+            SIGNER_IP,
+          ),
+        ]);
+        // Whichever request gets there first executes; a replay of its key answers
+        // with the same contract, and the other key is refused as already executed.
+        expect(
+          settled.filter((r) => r.status === "fulfilled").length,
+        ).toBeGreaterThanOrEqual(1);
+        for (const result of settled)
+          if (result.status === "rejected")
+            expect(result.reason).toBeInstanceOf(ContractError);
+        expect(
+          await db
+            .select()
+            .from(p.proposalEvents)
+            .where(
+              sql`${p.proposalEvents.eventType} = 'contract-executed' and ${p.proposalEvents.payload}->>'contractId' = ${seed.contractId}`,
+            ),
+        ).toHaveLength(1);
+        const lead = await leadRow(seed.leadId);
+        expect(lead.stage).toBe("won");
+        expect(await activities(seed.leadId)).toHaveLength(1);
+        expect(
+          await db
+            .select()
+            .from(c.jobs)
+            .where(sql`${c.jobs.contractId} = ${seed.contractId}`),
+        ).toHaveLength(1);
+      }, 30_000);
+
+      it("refuses a frozen property of another customer: nothing executes, nothing is recorded", async () => {
+        const otherCustomer = crypto.randomUUID();
+        const otherProperty = crypto.randomUUID();
+        await db.insert(s.customers).values({
+          id: otherCustomer,
+          tenantId,
+          name: "Fictional neighbouring homeowner",
+        });
+        await db.insert(s.properties).values({
+          id: otherProperty,
+          tenantId,
+          customerId: otherCustomer,
+          street: "9 Other Way",
+          city: "Lubbock",
+          state: "TX",
+          postalCode: "79401",
+          normalizedKey: "9 other way|79401|mismatch",
+        });
+        const seed = await seedPending("qualified", false, otherProperty);
+        const before = await leadRow(seed.leadId);
+        const failure = await contractAction(
+          db,
+          manager,
+          seed.contractId,
+          executeBody(seed.hash),
+          SIGNER_IP,
+        ).catch((error: unknown) => error);
+        expect(failure).toBeInstanceOf(JobError);
+        expect(contractsErrorResponse(failure).status).toBe(422);
+        const [contract] = await db
+          .select()
+          .from(c.contracts)
+          .where(sql`${c.contracts.id} = ${seed.contractId}`);
+        expect(contract.state).toBe("pending-signature");
+        expect(
+          await db
+            .select()
+            .from(c.contractAcceptances)
+            .where(
+              sql`${c.contractAcceptances.contractId} = ${seed.contractId}`,
+            ),
+        ).toHaveLength(0);
+        expect(
+          await db
+            .select()
+            .from(p.proposalEvents)
+            .where(
+              sql`${p.proposalEvents.eventType} = 'contract-executed' and ${p.proposalEvents.payload}->>'contractId' = ${seed.contractId}`,
+            ),
+        ).toHaveLength(0);
+        expect(
+          await db
+            .select()
+            .from(c.jobs)
+            .where(sql`${c.jobs.contractId} = ${seed.contractId}`),
+        ).toHaveLength(0);
+        const after = await leadRow(seed.leadId);
+        expect(after.stage).toBe("qualified");
+        expect(after.version).toBe(before.version);
+        expect(await activities(seed.leadId)).toHaveLength(0);
+      });
+
+      it("does not deadlock with a redaction made at the same moment", async () => {
+        const seed = await seedPending("consultation");
+        const settled = await Promise.allSettled([
+          contractAction(
+            db,
+            manager,
+            seed.contractId,
+            executeBody(seed.hash),
+            SIGNER_IP,
+          ),
+          redactCrmPersonalData(
+            db,
+            { tenantId, leadId: seed.leadId, reference: "DSR-race" },
+            { apply: true },
+          ),
+        ]);
+        for (const result of settled)
+          if (result.status === "rejected")
+            expect(String(result.reason)).not.toMatch(/deadlock/i);
+        expect(settled.map((r) => r.status)).toEqual([
+          "fulfilled",
+          "fulfilled",
+        ]);
+        const lead = await leadRow(seed.leadId);
+        expect(lead.redactedAt).not.toBeNull();
+        // Whichever got there first, the win is recorded at most once and the contract executed.
+        const won = (await activities(seed.leadId)).filter(
+          (entry) =>
+            entry.summary ===
+            "Marked won: the customer's contract was executed",
+        );
+        expect(won.length).toBeLessThanOrEqual(1);
+        expect(lead.stage).toBe(won.length ? "won" : "consultation");
+      }, 30_000);
+
+      it("does not deadlock with a lead edit made at the same moment", async () => {
+        const seed = await seedPending("consultation");
+        const before = await leadRow(seed.leadId);
+        const settled = await Promise.allSettled([
+          contractAction(
+            db,
+            manager,
+            seed.contractId,
+            executeBody(seed.hash),
+            SIGNER_IP,
+          ),
+          mutateLead(
+            db,
+            manager,
+            { version: before.version, nextFollowUp: "2027-01-15" },
+            seed.leadId,
+          ),
+        ]);
+        // The execution always lands. The edit either lands first (and the win
+        // follows it) or loses on its stale version; neither waits forever.
+        expect(settled[0].status).toBe("fulfilled");
+        const lead = await leadRow(seed.leadId);
+        expect(lead.stage).toBe("won");
+        const won = (await activities(seed.leadId)).filter(
+          (entry) =>
+            entry.summary ===
+            "Marked won: the customer's contract was executed",
+        );
+        expect(won).toHaveLength(1);
+        if (settled[1].status === "rejected")
+          expect(lead.version).toBe(before.version + 1);
+        else expect(lead.version).toBe(before.version + 2);
+      }, 30_000);
     });
   },
 );

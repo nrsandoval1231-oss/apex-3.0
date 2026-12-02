@@ -543,6 +543,27 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(listed.changeOrders.map((entry) => entry.sequence)).toEqual([
         1, 2, 3,
       ]);
+
+      // Managers see who created and approved an order by name; a member gets
+      // no more than the ids they always had.
+      const named = listed.changeOrders.find(
+        (entry) => entry.id === memberChangeOrderId,
+      );
+      expect(named).toMatchObject({
+        createdBy: creatorId,
+        createdByName: "CO Creator",
+        approvedBy: approverId,
+        approvedByName: "CO Approver",
+      });
+      const asMember = await listChangeOrders(db, creator, executedContractId);
+      for (const entry of asMember.changeOrders) {
+        expect(entry.createdByName).toBeNull();
+        expect(entry.approvedByName).toBeNull();
+      }
+      expect(
+        asMember.changeOrders.find((entry) => entry.id === memberChangeOrderId)
+          ?.createdBy,
+      ).toBe(creatorId);
     });
 
     it("stops transitions on a voided contract except close-out states", async () => {

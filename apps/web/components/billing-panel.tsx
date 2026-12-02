@@ -8,6 +8,7 @@ import {
   Send,
   XCircle,
 } from "lucide-react";
+import { useEffect, useState } from "react";
 import type { ChangeOrderState } from "../../../packages/domain/src/change-order";
 import type { Currency } from "../../../packages/domain/src/proposal";
 import { Button } from "./ui";
@@ -63,6 +64,9 @@ export interface BillingPanelChangeOrder {
   readonly deltaMinor: number;
   readonly createdBy: string;
   readonly approvedBy: string | null;
+  /** Member names, resolved by the server for roles allowed to see them. */
+  readonly createdByName?: string | null;
+  readonly approvedByName?: string | null;
 }
 
 export interface BillingPanelProps {
@@ -74,6 +78,11 @@ export interface BillingPanelProps {
   readonly canManageChangeOrders: boolean;
   readonly busy: boolean;
   readonly error: string | null;
+  /** A failed change-order action, shown next to that change order. */
+  readonly changeOrderError?: {
+    readonly id: string;
+    readonly message: string;
+  } | null;
   readonly onRequestInvoice: (milestoneId: string) => void;
   readonly onRefreshStatus: (milestoneId: string) => void;
   readonly onOpenChangeOrder: () => void;
@@ -124,6 +133,46 @@ const STATE_LABELS: Readonly<Record<ChangeOrderState, string>> = {
   voided: "Voided",
 };
 
+/** What each change-order move does, as the button says it. */
+const TRANSITION_LABELS: Readonly<
+  Record<ChangeOrderState, Partial<Record<ChangeOrderState, string>>>
+> = {
+  draft: {
+    "internal-review": "Send for internal review",
+    voided: "Void change order",
+  },
+  "internal-review": {
+    approved: "Approve",
+    draft: "Send back to draft",
+    rejected: "Reject",
+  },
+  approved: {
+    "customer-accepted": "Record customer acceptance",
+    voided: "Void change order",
+  },
+  "customer-accepted": {},
+  rejected: {},
+  voided: {},
+};
+
+/** The button text for moving a change order from one state to another. */
+export function changeOrderActionLabel(
+  from: ChangeOrderState,
+  to: ChangeOrderState,
+): string {
+  const label = TRANSITION_LABELS[from]?.[to];
+  if (!label)
+    throw new BillingPanelInputError(
+      "That change-order move is not part of the workflow.",
+    );
+  return label;
+}
+
+/** Moves that end a change order and so ask for confirmation first. */
+export function changeOrderNeedsConfirmation(to: ChangeOrderState): boolean {
+  return to === "voided" || to === "rejected";
+}
+
 function requireCurrency(currency: Currency): void {
   if (!SUPPORTED_CURRENCIES.includes(currency))
     throw new BillingPanelInputError(
@@ -168,6 +217,14 @@ function renderMinor(amountMinor: number, currency: Currency): string {
     )
     .join("");
   return amountMinor < 0 ? `-${text}` : text;
+}
+
+/** Formats an absolute amount (no leading plus), e.g. a revised contract total. */
+export function formatMinorAmount(
+  amountMinor: number,
+  currency: Currency,
+): string {
+  return renderMinor(amountMinor, currency);
 }
 
 /** Formats integer minor units for display, always showing the sign of non-zero values. */
@@ -236,11 +293,35 @@ export function BillingPanel({
   canManageChangeOrders,
   busy,
   error,
+  changeOrderError = null,
   onRequestInvoice,
   onRefreshStatus,
   onOpenChangeOrder,
   onTransitionChangeOrder,
 }: BillingPanelProps) {
+  const [confirming, setConfirming] = useState<{
+    readonly id: string;
+    readonly to: ChangeOrderState;
+    readonly from: ChangeOrderState;
+  } | null>(null);
+  // After "Keep it" focus returns to the button that opened the prompt.
+  const [restore, setRestore] = useState<{
+    readonly id: string;
+    readonly to: ChangeOrderState;
+  } | null>(null);
+  useEffect(() => {
+    if (!restore) return;
+    document
+      .querySelector<HTMLElement>(
+        `[data-change-order-action="${restore.id}:${restore.to}"]`,
+      )
+      ?.focus();
+    setRestore(null);
+  }, [restore]);
+  // Any other action (invoice, refresh, another change order) ends an open prompt.
+  useEffect(() => {
+    if (busy) setConfirming(null);
+  }, [busy]);
   const stats: readonly { readonly label: string; readonly value: number }[] = [
     { label: "Contract value (scheduled)", value: summary.scheduledMinor },
     { label: "Verified invoiced", value: summary.verifiedInvoicedMinor },
@@ -466,26 +547,87 @@ export function BillingPanel({
                     <StateChip state={order.state} />
                   </div>
                   <p className="billing-change-order-meta">
-                    Created by {order.createdBy}
+                    Created by {order.createdByName ?? "a team member"}
                     {order.approvedBy
-                      ? ` · Approved by ${order.approvedBy}`
+                      ? ` · Approved by ${order.approvedByName ?? "a team member"}`
                       : ""}
                   </p>
+                  {changeOrderError?.id === order.id && (
+                    <p
+                      className="billing-error billing-change-order-error"
+                      role="alert"
+                    >
+                      {changeOrderError.message}
+                    </p>
+                  )}
                   {canManageChangeOrders && actions.length > 0 && (
                     <div className="billing-actions">
-                      {actions.map((to) => (
-                        <Button
-                          key={to}
-                          type="button"
-                          size="small"
-                          variant="outline"
-                          disabled={busy}
-                          aria-label={`Move change order ${order.sequence} to ${STATE_LABELS[to]}`}
-                          onClick={() => onTransitionChangeOrder(order.id, to)}
-                        >
-                          {STATE_LABELS[to]}
-                        </Button>
-                      ))}
+                      {actions.map((to) => {
+                        const label = changeOrderActionLabel(order.state, to);
+                        // The prompt belongs to the state it was opened from.
+                        const asking =
+                          confirming?.id === order.id &&
+                          confirming.to === to &&
+                          confirming.from === order.state;
+                        return asking ? (
+                          <span
+                            className="billing-confirm"
+                            role="group"
+                            aria-label={`Confirm: ${label}`}
+                            key={to}
+                          >
+                            <span>
+                              {to === "voided" ? "Void" : "Reject"} change order
+                              #{order.sequence}? This cannot be undone.
+                            </span>
+                            <Button
+                              type="button"
+                              size="small"
+                              variant="primary"
+                              disabled={busy}
+                              onClick={() => {
+                                setConfirming(null);
+                                onTransitionChangeOrder(order.id, to);
+                              }}
+                            >
+                              {`Yes, ${label.toLowerCase()}`}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="small"
+                              variant="ghost"
+                              autoFocus
+                              onClick={() => {
+                                setConfirming(null);
+                                setRestore({ id: order.id, to });
+                              }}
+                            >
+                              Keep it
+                            </Button>
+                          </span>
+                        ) : (
+                          <Button
+                            key={to}
+                            type="button"
+                            size="small"
+                            variant="outline"
+                            disabled={busy}
+                            data-change-order-action={`${order.id}:${to}`}
+                            aria-label={`${label}, change order ${order.sequence}`}
+                            onClick={() =>
+                              changeOrderNeedsConfirmation(to)
+                                ? setConfirming({
+                                    id: order.id,
+                                    to,
+                                    from: order.state,
+                                  })
+                                : onTransitionChangeOrder(order.id, to)
+                            }
+                          >
+                            {label}
+                          </Button>
+                        );
+                      })}
                     </div>
                   )}
                 </li>
