@@ -50,6 +50,13 @@
       "when": 1796140035418,
       "tag": "0006_estimates",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796251167347,
+      "tag": "0007_change_order_self_approval",
+      "breakpoints": true
     }
   ]
 }

@@ -49,6 +49,8 @@ export interface ChangeOrder {
   readonly lines: readonly ChangeOrderLine[];
   readonly createdBy: string;
   readonly approvedBy: string | null;
+  /** True when an administrator approved a change order they created. */
+  readonly selfApproved: boolean;
   readonly customerAcceptance: ChangeOrderCustomerAcceptance | null;
 }
 
@@ -354,7 +356,10 @@ const permitted: PermittedEdges = {
 
 /**
  * Applies an approved change-order workflow transition and returns a new object.
- * Separation of duties: the creator can never approve their own change order.
+ * Separation of duties: the creator cannot approve their own change order,
+ * except a workspace administrator (domain role "owner"), whose self-approval
+ * is allowed and recorded with `selfApproved: true`. A manager (domain role
+ * "admin") can never approve their own change order.
  *
  * Callers accepting a change order MUST pass
  * `computedContentHash = await changeOrderContentHash(co)` for the exact draft
@@ -395,6 +400,7 @@ export function transitionChangeOrder(
     );
   const ownerOrAdmin = ctx.actorRole === "owner" || ctx.actorRole === "admin";
   let customerAcceptance = co.customerAcceptance;
+  let selfApproved = false;
   if (from === "draft" && to === "internal-review") {
     if (actorId !== createdBy && !ownerOrAdmin && ctx.actorRole !== "estimator")
       throw new ChangeOrderError(
@@ -405,10 +411,13 @@ export function transitionChangeOrder(
       throw new ChangeOrderError(
         "A manager or administrator must approve a change order.",
       );
-    if (actorId === createdBy)
-      throw new ChangeOrderError(
-        "Separation of duties: the change-order creator cannot approve it.",
-      );
+    if (actorId === createdBy) {
+      if (ctx.actorRole !== "owner")
+        throw new ChangeOrderError(
+          "Separation of duties: the change-order creator cannot approve it.",
+        );
+      selfApproved = true;
+    }
   } else if (
     from === "internal-review" &&
     (to === "draft" || to === "rejected")
@@ -461,6 +470,7 @@ export function transitionChangeOrder(
     ...co,
     state: to,
     approvedBy: to === "approved" ? actorId : co.approvedBy,
+    selfApproved: to === "approved" ? selfApproved : co.selfApproved,
     customerAcceptance,
   };
 }

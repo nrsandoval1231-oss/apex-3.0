@@ -4,6 +4,7 @@ import {
   text,
   timestamp,
   integer,
+  boolean,
   jsonb,
   unique,
   uniqueIndex,
@@ -159,6 +160,7 @@ export const changeOrders = pgTable(
     requestHash: text("request_hash").notNull(),
     createdBy: text("created_by").notNull(),
     approvedBy: text("approved_by"),
+    selfApproved: boolean("self_approved").notNull().default(false),
     customerSignerName: text("customer_signer_name"),
     customerAcceptedAt: timestamp("customer_accepted_at", {
       withTimezone: true,
@@ -205,7 +207,11 @@ export const changeOrders = pgTable(
     ),
     check(
       "change_order_approver_distinct",
-      sql`${t.approvedBy} is null or ${t.approvedBy} <> ${t.createdBy}`,
+      sql`${t.approvedBy} is null or ${t.approvedBy} <> ${t.createdBy} or ${t.selfApproved}`,
+    ),
+    check(
+      "change_order_self_approved_own",
+      sql`not ${t.selfApproved} or ${t.approvedBy} = ${t.createdBy}`,
     ),
     check("change_order_lock_positive", sql`${t.lockVersion} > 0`),
   ],

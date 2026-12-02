@@ -64,6 +64,8 @@ export interface BillingPanelChangeOrder {
   readonly deltaMinor: number;
   readonly createdBy: string;
   readonly approvedBy: string | null;
+  /** An administrator approved a change order they created. */
+  readonly selfApproved?: boolean;
   /** Member names, resolved by the server for roles allowed to see them. */
   readonly createdByName?: string | null;
   readonly approvedByName?: string | null;
@@ -76,6 +78,11 @@ export interface BillingPanelProps {
   readonly changeOrders: readonly BillingPanelChangeOrder[];
   readonly canRequestInvoice: boolean;
   readonly canManageChangeOrders: boolean;
+  /**
+   * Set only for a workspace administrator: their change orders may be
+   * approved by them, and that is recorded as an administrator self-approval.
+   */
+  readonly adminUserId?: string;
   readonly busy: boolean;
   readonly error: string | null;
   /** A failed change-order action, shown next to that change order. */
@@ -291,6 +298,7 @@ export function BillingPanel({
   changeOrders,
   canRequestInvoice,
   canManageChangeOrders,
+  adminUserId,
   busy,
   error,
   changeOrderError = null,
@@ -549,7 +557,7 @@ export function BillingPanel({
                   <p className="billing-change-order-meta">
                     Created by {order.createdByName ?? "a team member"}
                     {order.approvedBy
-                      ? ` · Approved by ${order.approvedByName ?? "a team member"}`
+                      ? ` · Approved by ${order.approvedByName ?? "a team member"}${order.selfApproved ? " (administrator self-approval)" : ""}`
                       : ""}
                   </p>
                   {changeOrderError?.id === order.id && (
@@ -630,6 +638,15 @@ export function BillingPanel({
                       })}
                     </div>
                   )}
+                  {canManageChangeOrders &&
+                    adminUserId !== undefined &&
+                    order.state === "internal-review" &&
+                    order.createdBy === adminUserId && (
+                      <small className="billing-muted">
+                        This change order is yours; approving it is recorded as
+                        an administrator self-approval.
+                      </small>
+                    )}
                 </li>
               );
             })}

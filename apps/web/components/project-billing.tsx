@@ -115,6 +115,7 @@ export interface ChangeOrderResponse {
   readonly deltaMinor?: number;
   readonly createdBy: string;
   readonly approvedBy: string | null;
+  readonly selfApproved?: boolean;
   /** Present only for roles the server lets see member names. */
   readonly createdByName?: string | null;
   readonly approvedByName?: string | null;
@@ -410,6 +411,7 @@ export function mapChangeOrdersResponse(
           order.approvedByName ?? null,
           `${field}.approvedByName`,
         ),
+        selfApproved: order.selfApproved === true,
       };
     },
   );
@@ -496,9 +498,12 @@ function errorMessage(payload: unknown, fallback: string): string {
 export function ProjectBilling({
   projectId,
   canManage,
+  adminUserId,
 }: {
   readonly projectId: string;
   readonly canManage: boolean;
+  /** The viewer's user id when they are a workspace administrator. */
+  readonly adminUserId?: string;
 }) {
   const [state, setState] = useState<LoadState>("loading");
   const [job, setJob] = useState<ProjectJobResponse | null>(null);
@@ -809,6 +814,7 @@ export function ProjectBilling({
         changeOrders={changeOrders.changeOrders}
         canRequestInvoice={canManage}
         canManageChangeOrders={canManage}
+        adminUserId={adminUserId}
         busy={busy}
         error={error}
         changeOrderError={orderError}

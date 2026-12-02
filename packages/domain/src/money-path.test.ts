@@ -127,6 +127,7 @@ function makeChangeOrder(
     lines,
     createdBy: "user-estimator",
     approvedBy: state === "customer-accepted" ? "user-manager" : null,
+    selfApproved: false,
     customerAcceptance:
       state === "customer-accepted"
         ? {

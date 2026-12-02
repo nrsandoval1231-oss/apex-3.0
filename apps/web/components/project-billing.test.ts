@@ -334,6 +334,7 @@ describe("mapChangeOrdersResponse", () => {
           approvedBy: "user-2",
           createdByName: null,
           approvedByName: null,
+          selfApproved: false,
         },
       ],
       controls: { "co-1": { lockVersion: 3, contentHash: "a".repeat(64) } },

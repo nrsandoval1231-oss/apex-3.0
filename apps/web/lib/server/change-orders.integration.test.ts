@@ -56,6 +56,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     const creatorId = crypto.randomUUID();
     const approverId = crypto.randomUUID();
     const otherManagerId = crypto.randomUUID();
+    const adminId = crypto.randomUUID();
     const executedContractId = crypto.randomUUID();
     const pendingContractId = crypto.randomUUID();
     const executedProposalId = crypto.randomUUID();
@@ -72,6 +73,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       userId: approverId,
       role: "manager",
     };
+    const admin: Context = { tenantId, userId: adminId, role: "admin" };
     const outsider: Context = {
       tenantId: otherTenant,
       userId: otherManagerId,
@@ -113,11 +115,17 @@ describe.skipIf(!process.env.DATABASE_URL)(
           name: "Other CO Manager",
           email: `${otherManagerId}@example.test`,
         },
+        {
+          id: adminId,
+          name: "CO Admin",
+          email: `${adminId}@example.test`,
+        },
       ]);
       await db.insert(s.memberships).values([
         { tenantId, userId: managerId, role: "manager" },
         { tenantId, userId: creatorId, role: "member" },
         { tenantId, userId: approverId, role: "manager" },
+        { tenantId, userId: adminId, role: "admin" },
         { tenantId: otherTenant, userId: otherManagerId, role: "manager" },
       ]);
       await db.insert(s.leads).values([
@@ -253,7 +261,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         await tx
           .delete(s.user)
           .where(
-            sql`${s.user.id} in (${managerId},${creatorId},${approverId},${otherManagerId})`,
+            sql`${s.user.id} in (${managerId},${creatorId},${approverId},${otherManagerId},${adminId})`,
           );
         await tx
           .delete(s.tenants)
@@ -566,6 +574,198 @@ describe.skipIf(!process.env.DATABASE_URL)(
       ).toBe(creatorId);
     });
 
+    /** A change order created by `creatorCtx` and sent to internal review. */
+    async function inReview(creatorCtx: Context, reason: string) {
+      const draft = await create(creatorCtx, executedContractId, {
+        idempotencyKey: crypto.randomUUID(),
+        reason,
+        lines: LINES,
+      });
+      return changeOrderAction(db, creatorCtx, draft.id, {
+        idempotencyKey: crypto.randomUUID(),
+        expectedLockVersion: draft.lockVersion,
+        action: "transition",
+        to: "internal-review",
+      });
+    }
+
+    const approve = (context: Context, id: string, lockVersion: number) =>
+      changeOrderAction(db, context, id, {
+        idempotencyKey: crypto.randomUUID(),
+        expectedLockVersion: lockVersion,
+        action: "transition",
+        to: "approved",
+      });
+
+    const storedFlag = async (id: string) => {
+      const [row] = await db
+        .select({
+          selfApproved: c.changeOrders.selfApproved,
+          approvedBy: c.changeOrders.approvedBy,
+        })
+        .from(c.changeOrders)
+        .where(eq(c.changeOrders.id, id));
+      return row;
+    };
+
+    it("lets an administrator approve their own change order and records it", async () => {
+      const review = await inReview(admin, "Admin-created change order");
+      const approved = await approve(admin, review.id, review.lockVersion);
+      expect(approved.state).toBe("approved");
+      expect(approved.approvedBy).toBe(adminId);
+      expect(approved.selfApproved).toBe(true);
+      expect(await storedFlag(review.id)).toEqual({
+        selfApproved: true,
+        approvedBy: adminId,
+      });
+      const listed = await listChangeOrders(db, admin, executedContractId);
+      expect(
+        listed.changeOrders.find((order) => order.id === review.id)
+          ?.selfApproved,
+      ).toBe(true);
+    });
+
+    it("refuses a manager approving their own change order", async () => {
+      const review = await inReview(approver, "Manager-created change order");
+      const error = await rejection(() =>
+        approve(approver, review.id, review.lockVersion),
+      );
+      expect(error).toBeInstanceOf(ChangeOrderError);
+      expect(status(error)).toBe(422);
+      expect((error as Error).message).toMatch(/Separation of duties/);
+      expect(await storedFlag(review.id)).toEqual({
+        selfApproved: false,
+        approvedBy: null,
+      });
+    });
+
+    it("does not flag an approval by someone other than the creator", async () => {
+      const review = await inReview(creator, "Member-created change order");
+      const approved = await approve(admin, review.id, review.lockVersion);
+      expect(approved.selfApproved).toBe(false);
+      expect((await storedFlag(review.id))?.selfApproved).toBe(false);
+    });
+
+    /** The database's own message for a rejected write. */
+    async function dbRefusal(run: PromiseLike<unknown>): Promise<string> {
+      try {
+        await run;
+      } catch (error) {
+        const cause = (error as { cause?: unknown }).cause;
+        return `${(error as Error).message} ${(cause as Error | undefined)?.message ?? ""}`;
+      }
+      throw new Error("Expected the database to refuse the write");
+    }
+
+    it("rejects a self-approval flag the database cannot justify", async () => {
+      const managerOwn = await inReview(approver, "Manager direct SQL");
+      const memberOwn = await inReview(creator, "Member direct SQL");
+      // A manager cannot be recorded as a self-approver, whatever the writer.
+      expect(
+        await dbRefusal(
+          db
+            .update(c.changeOrders)
+            .set({
+              state: "approved",
+              approvedBy: approverId,
+              selfApproved: true,
+            })
+            .where(eq(c.changeOrders.id, managerOwn.id)),
+        ),
+      ).toMatch(/administrator/);
+      // Nor can a plain member.
+      expect(
+        await dbRefusal(
+          db
+            .update(c.changeOrders)
+            .set({
+              state: "approved",
+              approvedBy: creatorId,
+              selfApproved: true,
+            })
+            .where(eq(c.changeOrders.id, memberOwn.id)),
+        ),
+      ).toMatch(/administrator/);
+      // The flag cannot sit on an approval by a different person.
+      expect(
+        await dbRefusal(
+          db
+            .update(c.changeOrders)
+            .set({ state: "approved", approvedBy: adminId, selfApproved: true })
+            .where(eq(c.changeOrders.id, memberOwn.id)),
+        ),
+      ).toMatch(/change_order_self_approved_own/);
+      // Without the flag, approving one's own change order is still refused.
+      expect(
+        await dbRefusal(
+          db
+            .update(c.changeOrders)
+            .set({ state: "approved", approvedBy: approverId })
+            .where(eq(c.changeOrders.id, managerOwn.id)),
+        ),
+      ).toMatch(/change_order_approver_distinct/);
+      for (const row of [managerOwn, memberOwn])
+        expect(await storedFlag(row.id)).toEqual({
+          selfApproved: false,
+          approvedBy: null,
+        });
+    });
+
+    it("keeps a self-approval valid after the administrator is demoted", async () => {
+      const review = await inReview(admin, "Admin self-approval then demotion");
+      const approved = await approve(admin, review.id, review.lockVersion);
+      expect(approved.selfApproved).toBe(true);
+      // Replaying the same approve request answers with the recorded flag.
+      const replay = await approve(admin, review.id, review.lockVersion);
+      expect(replay.selfApproved).toBe(true);
+      expect(replay.lockVersion).toBe(approved.lockVersion);
+
+      const setRole = (role: string) =>
+        db
+          .update(s.memberships)
+          .set({ role })
+          .where(
+            sql`${s.memberships.tenantId} = ${tenantId} and ${s.memberships.userId} = ${adminId}`,
+          );
+      await setRole("manager");
+      try {
+        const accepted = await changeOrderAction(
+          db,
+          { tenantId, userId: adminId, role: "manager" },
+          review.id,
+          {
+            idempotencyKey: crypto.randomUUID(),
+            expectedLockVersion: approved.lockVersion,
+            action: "transition",
+            to: "customer-accepted",
+            customerAcceptance: {
+              signerName: "Fictional Homeowner",
+              acceptedAt: "2020-01-01T00:00:00Z",
+              contentHash: approved.contentHash as string,
+            },
+          },
+        );
+        expect(accepted.state).toBe("customer-accepted");
+        expect(accepted.selfApproved).toBe(true);
+        expect(await storedFlag(review.id)).toEqual({
+          selfApproved: true,
+          approvedBy: adminId,
+        });
+        const milestones = await db
+          .select({ sequence: c.billingMilestones.sequence })
+          .from(c.billingMilestones)
+          .where(eq(c.billingMilestones.changeOrderId, review.id));
+        expect(milestones).toEqual([{ sequence: 1000 + approved.sequence }]);
+        const listed = await listChangeOrders(db, manager, executedContractId);
+        expect(listed.revisedTotal).toEqual({
+          currency: "USD",
+          amountMinor: 700_000,
+        });
+      } finally {
+        await setRole("admin");
+      }
+    });
+
     it("stops transitions on a voided contract except close-out states", async () => {
       const draftA = await create(creator, executedContractId, {
         idempotencyKey: crypto.randomUUID(),
@@ -577,7 +777,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         reason: "Voided contract draft B",
         lines: LINES,
       });
-      expect([draftA.sequence, draftB.sequence]).toEqual([4, 5]);
+      expect(draftB.sequence).toBe(draftA.sequence + 1);
       const reviewB = await changeOrderAction(db, creator, draftB.id, {
         idempotencyKey: crypto.randomUUID(),
         expectedLockVersion: draftB.lockVersion,

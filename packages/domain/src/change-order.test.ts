@@ -41,6 +41,7 @@ function makeChangeOrder(overrides: Partial<ChangeOrder> = {}): ChangeOrder {
     lines: [line("l1", "add", 250000)],
     createdBy: "creator-1",
     approvedBy: null,
+    selfApproved: false,
     customerAcceptance: null,
     ...overrides,
   };
@@ -379,14 +380,46 @@ describe("transitionChangeOrder", () => {
     expect(approved.approvedBy).toBe("approver-1");
   });
 
-  it("enforces separation of duties for self-approval", () => {
-    expect(() =>
-      transitionChangeOrder(inState("internal-review"), "approved", {
+  it("lets a workspace administrator self-approve and records it", () => {
+    const approved = transitionChangeOrder(
+      inState("internal-review"),
+      "approved",
+      {
         actorId: "creator-1",
         actorRole: "owner",
         now: "2026-11-28T12:00:00Z",
+      },
+    );
+    expect(approved.state).toBe("approved");
+    expect(approved.approvedBy).toBe("creator-1");
+    expect(approved.selfApproved).toBe(true);
+  });
+
+  it("never lets a manager approve their own change order", () => {
+    expect(() =>
+      transitionChangeOrder(inState("internal-review"), "approved", {
+        actorId: "creator-1",
+        actorRole: "admin",
+        now: "2026-11-28T12:00:00Z",
       }),
-    ).toThrow(ChangeOrderError);
+    ).toThrow(
+      "Separation of duties: the change-order creator cannot approve it.",
+    );
+  });
+
+  it("does not flag an approval by someone other than the creator", () => {
+    for (const actorRole of ["owner", "admin"] as const) {
+      const approved = transitionChangeOrder(
+        inState("internal-review"),
+        "approved",
+        {
+          actorId: "approver-1",
+          actorRole,
+          now: "2026-11-28T12:00:00Z",
+        },
+      );
+      expect(approved.selfApproved).toBe(false);
+    }
   });
 
   it("compares trimmed identities so padding cannot bypass separation of duties", () => {
@@ -396,7 +429,7 @@ describe("transitionChangeOrder", () => {
         "approved",
         {
           actorId: "alice ",
-          actorRole: "owner",
+          actorRole: "admin",
           now: "2026-11-28T12:00:00Z",
         },
       ),
