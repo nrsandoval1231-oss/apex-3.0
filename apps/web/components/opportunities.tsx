@@ -25,6 +25,11 @@ import {
 import { useTodayKey } from "./use-local-today";
 import { readJsonBody } from "../lib/read-json";
 import {
+  activityFieldLabel,
+  activityReference,
+  type ActivityNames,
+} from "../lib/crm-history";
+import {
   CRM_SNAPSHOT_LEAD_LIMIT,
   SEARCH_QUERY_MAX,
   type CrmSnapshot,
@@ -831,6 +836,7 @@ export function OpportunityDetail({ id }: { id: string }) {
         key: string;
         lead: Lead;
         properties: DetailProperty[];
+        references: Pick<ActivityNames, "customers" | "properties">;
       })
     | { key: string; status: number }
     | null
@@ -875,6 +881,14 @@ export function OpportunityDetail({ id }: { id: string }) {
             activities: body.activities,
             inquiries: body.inquiries,
             properties: Array.isArray(body.properties) ? body.properties : [],
+            references: {
+              customers: Array.isArray(body.references?.customers)
+                ? body.references.customers
+                : [],
+              properties: Array.isArray(body.references?.properties)
+                ? body.references.properties
+                : [],
+            },
           });
         else setHistory({ key: historyKey, status: response.status });
       })
@@ -1031,6 +1045,12 @@ export function OpportunityDetail({ id }: { id: string }) {
                       <ActivityRecord
                         value={activity as unknown as Record<string, unknown>}
                         users={data.users}
+                        references={
+                          loaded?.references ?? {
+                            customers: [],
+                            properties: [],
+                          }
+                        }
                       />
                     </article>
                   ))
@@ -1261,9 +1281,11 @@ function Evidence({ value }: { value: Record<string, unknown> }) {
 function ActivityRecord({
   value,
   users,
+  references,
 }: {
   value: Record<string, unknown>;
   users: { id: string; name: string }[];
+  references: Pick<ActivityNames, "customers" | "properties">;
 }) {
   const before = value.before as Record<string, unknown> | null;
   const after = value.after as Record<string, unknown> | null;
@@ -1273,12 +1295,12 @@ function ActivityRecord({
       JSON.stringify(before?.[key]) !== JSON.stringify(after?.[key]),
   );
   const fieldValue = (key: string, entry: unknown) =>
-    key === "ownerId"
-      ? users.find((u) => u.id === entry)?.name ||
-        (entry ? "Former workspace user" : "Unassigned")
-      : key === "division" && typeof entry === "string"
-        ? divisions[entry as keyof typeof divisions] || entry
-        : readable(entry);
+    activityReference(key, entry, { users, ...references }) ??
+    (key === "division" && typeof entry === "string"
+      ? divisions[entry as keyof typeof divisions] || entry
+      : key === "stage" && typeof entry === "string"
+        ? label(entry)
+        : readable(entry));
   return (
     <>
       <small>
@@ -1293,7 +1315,7 @@ function ActivityRecord({
         <dl className="crm-facts">
           {changed.map((key) => (
             <div key={key}>
-              <dt>{label(key.replace(/([A-Z])/g, " $1"))}</dt>
+              <dt>{activityFieldLabel(key)}</dt>
               <dd>
                 {before && (
                   <>

@@ -1,5 +1,6 @@
 import { formatProposalMoney } from "./proposal-money";
 import {
+  materialsArePreliminary,
   proposalDateLabel,
   proposalExpiryLabel,
   PROPOSAL_NO_SUBSTITUTES,
@@ -7,6 +8,7 @@ import {
   proposalReferenceLabel,
   PROPOSAL_TO_BE_CONFIRMED,
 } from "./proposal-labels";
+import { PROPOSAL_TOTAL_LABEL } from "./proposal-investment";
 export { proposalDateLabel, proposalReferenceLabel };
 export { formatProposalMoney } from "./proposal-money";
 import { z } from "zod";
@@ -75,6 +77,9 @@ const schema = z
     // Optional so documents stored before properties existed still parse.
     siteAddress: text().nullable().optional(),
     readiness: z.enum(["ready", "preliminary"]),
+    // The materials source was verified, so these selections are not preliminary even when
+    // something else is. Optional so documents stored before it existed render as before.
+    materialsVerified: z.boolean().optional(),
     disclosures: list(text()),
     vision: text(),
     design: z
@@ -212,8 +217,7 @@ const depthWords = (geometry: ProposalGeometry) => {
   }
   return `Depth, from one end to the other: ${parts.join(", then ")}.`;
 };
-/** Label of the computed total row in the browser and PDF investment tables. */
-export const PROPOSAL_TOTAL_LABEL = "Estimated total";
+export { PROPOSAL_TOTAL_LABEL };
 /** One shared editorial content model drives browser and PDF; no re-computed financial values. */
 export function proposalSections(value: ProposalDocument): ProposalSection[] {
   const d = validateProposalDocument(value),
@@ -282,7 +286,7 @@ export function proposalSections(value: ProposalDocument): ProposalSection[] {
         ? [PROPOSAL_TO_BE_CONFIRMED, PROPOSAL_NO_SUBSTITUTES]
         : noneApply
           ? []
-          : preliminary
+          : materialsArePreliminary(d)
             ? [PROPOSAL_PRELIMINARY_MATERIALS, PROPOSAL_NO_SUBSTITUTES]
             : ["Materials for your project."],
       d.materials.map((m) => ({

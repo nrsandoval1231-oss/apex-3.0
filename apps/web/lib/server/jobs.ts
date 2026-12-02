@@ -26,6 +26,7 @@ import {
   OperationError,
   type Context,
 } from "./operations";
+import { frozenPropertyId, frozenSource } from "./proposal-frozen";
 import { readJsonBody } from "./http";
 import { reportServerError } from "./observability";
 import { withDatabase, type Database } from "./db";
@@ -94,59 +95,126 @@ function requestBody(request: Request) {
   });
 }
 
-interface SnapshotSite {
+/** Longest project name and address a job writes (the operations project schema's limits). */
+const PROJECT_NAME_MAX = 200;
+const PROJECT_ADDRESS_MAX = 500;
+
+function plain(value: unknown): string {
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+}
+
+/** Clips to at most `max` UTF-16 code units (the schema's unit) without splitting a surrogate pair. */
+function clip(value: string, max: number): string {
+  if (value.length <= max) return value;
+  let end = max - 1;
+  const last = value.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+  return `${value.slice(0, end).trimEnd()}…`;
+}
+
+export interface FrozenJobSite {
   readonly propertyId: string | null;
   readonly label: string;
   readonly address: string;
   readonly customerId: string | null;
   readonly customerName: string;
+  readonly designTitle: string;
+  readonly opportunityTitle: string;
 }
 
-/** Reads the frozen snapshot defensively: old versions predate properties. */
-function snapshotSite(snapshot: Record<string, unknown>): SnapshotSite {
-  const customer = snapshot.customer;
-  const customerRecord =
-    customer && typeof customer === "object" && !Array.isArray(customer)
-      ? (customer as { id?: unknown; name?: unknown })
-      : undefined;
-  const customerName =
-    typeof customerRecord?.name === "string" ? customerRecord.name.trim() : "";
-  const customerId =
-    typeof customerRecord?.id === "string" && customerRecord.id.trim()
-      ? customerRecord.id
-      : null;
-  const site = snapshot.site;
-  if (!site || typeof site !== "object" || Array.isArray(site))
-    return {
-      propertyId: null,
-      label: "",
-      address: "",
-      customerId,
-      customerName,
-    };
-  const value = site as {
-    propertyId?: unknown;
-    label?: unknown;
-    address?: unknown;
-  };
+/**
+ * Reads the frozen proposal version a contract was made from. The stored shape
+ * is `{ source, validationReceipt }`; a version with no source document cannot
+ * have been contracted, so it is refused rather than guessed at.
+ */
+export function readFrozenSite(snapshot: unknown): FrozenJobSite {
+  const source = frozenSource(snapshot);
+  if (!source)
+    throw new JobError(
+      "The contract's proposal version has no frozen source document to create a job from.",
+    );
+  const customerId = plain(source.customer?.id);
+  const design = source.design;
   return {
-    propertyId:
-      typeof value.propertyId === "string" && value.propertyId.trim()
-        ? value.propertyId
-        : null,
-    label: typeof value.label === "string" ? value.label.trim() : "",
-    address: typeof value.address === "string" ? value.address.trim() : "",
-    customerId,
-    customerName,
+    propertyId: frozenPropertyId(snapshot),
+    label: plain(source.site?.label),
+    address: clip(plain(source.site?.address), PROJECT_ADDRESS_MAX),
+    customerId: customerId || null,
+    customerName: plain(source.customer?.name),
+    designTitle:
+      design && design.status === "available" ? plain(design.value?.title) : "",
+    opportunityTitle: plain(source.opportunity?.title),
   };
 }
-/** Stable, human-readable project name from the frozen customer / site label. */
-function projectName(site: SnapshotSite, contractId: string): string {
-  if (site.label && site.customerName)
-    return `${site.label} — ${site.customerName}`;
-  if (site.label) return site.label;
-  if (site.customerName) return `${site.customerName} pool project`;
-  return `Contract ${contractId}`;
+
+/**
+ * Readable project name for a homeowner's job: the frozen design title (or the
+ * site label, or the opportunity title) with the customer's name, never a bare
+ * id while any name exists.
+ */
+export function jobProjectName(
+  site: FrozenJobSite,
+  contractId: string,
+): string {
+  const base = site.designTitle || site.label || site.opportunityTitle;
+  if (base && site.customerName) {
+    // The customer's name is kept whole; the (long) base is what gets clipped.
+    const suffix = ` — ${site.customerName}`;
+    const room = PROJECT_NAME_MAX - suffix.length;
+    return room >= 10
+      ? `${clip(base, room)}${suffix}`
+      : clip(`${base}${suffix}`, PROJECT_NAME_MAX);
+  }
+  return clip(
+    base ||
+      (site.customerName
+        ? `${site.customerName} pool project`
+        : `Contract ${contractId.slice(0, 8)}`),
+    PROJECT_NAME_MAX,
+  );
+}
+
+/**
+ * The job's customer and property must be the ones the contract froze. A
+ * disagreement is an integrity error and is refused, never silently resolved.
+ */
+async function assertFrozenSiteAgrees(
+  tx: JobTransaction,
+  tenantId: string,
+  proposalCustomerId: string | null,
+  site: FrozenJobSite,
+): Promise<string> {
+  if (
+    proposalCustomerId &&
+    site.customerId &&
+    proposalCustomerId !== site.customerId
+  )
+    throw new JobError(
+      "The proposal's customer does not match the customer frozen into the contracted version.",
+    );
+  const customerId = proposalCustomerId ?? site.customerId;
+  if (!customerId)
+    throw new JobError("The contracted version has no customer for the job.");
+  if (site.propertyId) {
+    const [property] = await tx
+      .select({ customerId: s.properties.customerId })
+      .from(s.properties)
+      .where(
+        and(
+          eq(s.properties.tenantId, tenantId),
+          eq(s.properties.id, site.propertyId),
+        ),
+      );
+    if (!property)
+      throw new JobError(
+        "The property frozen into the contract is not on file for this tenant.",
+      );
+    if (property.customerId !== customerId)
+      throw new JobError(
+        "The property frozen into the contract belongs to a different customer than the job.",
+      );
+  }
+  return customerId;
 }
 
 const JOB_UNIQUE_CONSTRAINTS = new Set([
@@ -334,23 +402,7 @@ export async function ensureJobForContract(
     );
   if (!proposal) throw new OperationError(404, "Contract not found");
 
-  const site = snapshotSite(proposal.snapshot);
-  const customerId = proposal.customerId ?? site.customerId ?? null;
-
-  const contractForJob: ContractForJob = {
-    id: contract.id,
-    tenantId: contract.tenantId,
-    state: contract.state as ContractForJob["state"],
-    proposalId: contract.proposalId,
-    versionId: contract.versionId,
-    contentHash: contract.contentHash,
-    customerId,
-    propertyId: site.propertyId,
-    total: {
-      currency: contract.currency as Currency,
-      amountMinor: contract.totalMinor,
-    },
-  };
+  const site = readFrozenSite(proposal.snapshot);
 
   const [existing] = await tx
     .select({
@@ -366,6 +418,32 @@ export async function ensureJobForContract(
       ),
     )
     .for("update");
+
+  // A retry resolves to the committed job; only a new job needs the frozen
+  // customer and property to agree with the contract.
+  const customerId = existing
+    ? (proposal.customerId ?? site.customerId)
+    : await assertFrozenSiteAgrees(
+        tx,
+        context.tenantId,
+        proposal.customerId,
+        site,
+      );
+
+  const contractForJob: ContractForJob = {
+    id: contract.id,
+    tenantId: contract.tenantId,
+    state: contract.state as ContractForJob["state"],
+    proposalId: contract.proposalId,
+    versionId: contract.versionId,
+    contentHash: contract.contentHash,
+    customerId,
+    propertyId: site.propertyId,
+    total: {
+      currency: contract.currency as Currency,
+      amountMinor: contract.totalMinor,
+    },
+  };
 
   const createdAt = new Date();
   const jobId = crypto.randomUUID();
@@ -392,7 +470,7 @@ export async function ensureJobForContract(
       await sp.insert(s.projects).values({
         id: projectId,
         tenantId: context.tenantId,
-        name: projectName(site, contractId),
+        name: jobProjectName(site, contractId),
         customerId: plan.job.customerId,
         address: site.address,
         status: "active",

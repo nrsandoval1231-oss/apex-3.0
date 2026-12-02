@@ -2,6 +2,15 @@ import { randomUUID } from "node:crypto";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
 
+/** The row labels of the estimate totals preview, top to bottom. */
+export function previewLabels(page: Page) {
+  return page
+    .locator(".estimate-summary dl")
+    .first()
+    .locator("dt")
+    .allTextContents();
+}
+
 /**
  * Builds the same priced estimate as verifiedManual() through the Proposal Studio form,
  * the way staff do: no JSON. Totals: direct 1000.00 + allowance 200.00, 15% fee on both
@@ -118,8 +127,17 @@ export async function fillEstimateForm(page: Page) {
     await page.getByLabel(label, exact).check();
 
   await expect(
-    page.getByText("Customer total", exact).locator("xpath=.."),
+    page.getByText("Estimated total", exact).locator("xpath=.."),
   ).toContainText("$1,430.00");
+  // The preview rows are the ones the generated proposal prints (summary disclosure).
+  await expect
+    .poll(() => previewLabels(page))
+    .toEqual([
+      "Estimated cost of the work",
+      "Estimated APEX fee",
+      "Taxes",
+      "Estimated total",
+    ]);
   await expect(
     page.getByRole("heading", {
       name: "Ready for a contract-ready proposal",
@@ -229,18 +247,41 @@ export async function shareCurrentVersion(
   } finally {
     await reviewer.close();
   }
-  expect(
-    (
-      await act(page, {
-        action: "share",
-        expiresAt: new Date(Date.now() + 86400000).toISOString(),
-      })
-    ).ok(),
-  ).toBe(true);
+  const shareResponse = await act(page, {
+    action: "share",
+    expiresAt: new Date(Date.now() + 86400000).toISOString(),
+  });
+  expect(shareResponse.ok()).toBe(true);
+  const { reviewUrl } = (await shareResponse.json()) as { reviewUrl: string };
   const shared = await (
     await page.request.get(`/api/proposals/${proposalId}`)
   ).json();
   expect(shared.shareActive).toBe(true);
   expect(shared.validation.state).toBe("Ready");
-  return shared;
+  return { ...shared, reviewUrl };
+}
+
+/** The homeowner acknowledges the shared version, which accepts it (a private session). */
+export async function acknowledgeSharedVersion(
+  browser: Browser,
+  origin: string,
+  reviewUrl: string,
+  version: number,
+) {
+  const context = await browser.newContext();
+  try {
+    const customerPage = await context.newPage();
+    await customerPage.goto(new URL(reviewUrl, origin).href);
+    await customerPage
+      .getByLabel(new RegExp(`I have reviewed proposal version ${version}`))
+      .check();
+    await customerPage
+      .getByRole("button", { name: "Acknowledge this proposal", exact: true })
+      .click();
+    await expect(customerPage.getByRole("status")).toContainText(
+      "Acknowledgment recorded for this proposal version.",
+    );
+  } finally {
+    await context.close();
+  }
 }

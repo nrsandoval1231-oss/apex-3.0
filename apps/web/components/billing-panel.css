@@ -52,7 +52,7 @@
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--ink-muted, #5d6b76);
+  color: var(--ink-2);
 }
 
 .billing-stat dd {
@@ -65,13 +65,13 @@
   margin: 0 0 18px;
   font-size: 13px;
   line-height: 1.6;
-  color: var(--ink-muted, #5d6b76);
+  color: var(--ink-2);
 }
 
 .billing-error {
   min-height: 1.25rem;
   margin: 0 0 12px;
-  color: #b3261e;
+  color: #ff9d9d;
   font-weight: 600;
 }
 
@@ -132,7 +132,7 @@
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--ink-muted, #5d6b76);
+  color: var(--ink-2);
   white-space: nowrap;
 }
 
@@ -147,11 +147,11 @@
 
 .billing-empty {
   padding: 20px 12px;
-  color: var(--ink-muted, #5d6b76);
+  color: var(--ink-2);
 }
 
 .billing-muted {
-  color: var(--ink-muted, #5d6b76);
+  color: var(--ink-2);
   font-size: 13px;
 }
 
@@ -175,7 +175,7 @@
 
 .billing-eligibility[data-eligibility="not-eligible"] {
   border-style: dashed;
-  color: var(--ink-muted, #5d6b76);
+  color: var(--ink-2);
 }
 
 .billing-chip[data-status="verified-paid"] {
@@ -193,7 +193,7 @@
 .billing-state-chip[data-state="rejected"],
 .billing-state-chip[data-state="voided"] {
   border-style: dashed;
-  color: var(--ink-muted, #5d6b76);
+  color: var(--ink-2);
 }
 
 .billing-state-chip[data-state="customer-accepted"] {
@@ -204,7 +204,7 @@
   display: inline-flex;
   align-items: flex-start;
   gap: 6px;
-  color: #8a4b00;
+  color: #f0b86e;
   font-weight: 600;
   white-space: normal;
 }
@@ -257,13 +257,28 @@
   font-weight: 600;
 }
 
+.billing-change-order-error {
+  min-height: 0;
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+
+.billing-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .billing-change-order-meta {
   margin: 8px 0 10px;
   font-size: 13px;
-  color: var(--ink-muted, #5d6b76);
+  color: var(--ink-2);
 }
 
-@media (max-width: 639px) {
+@media (max-width: 899px) {
   .billing-panel {
     padding: 20px 14px 48px;
   }
@@ -320,7 +335,7 @@
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--ink-muted, #5d6b76);
+    color: var(--ink-2);
   }
 
   .billing-table td.billing-empty {

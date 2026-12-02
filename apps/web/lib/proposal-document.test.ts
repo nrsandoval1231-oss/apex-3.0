@@ -497,6 +497,34 @@ describe("customer-safe architectural proposal document", () => {
     ]);
   });
 
+  it("does not call confirmed materials preliminary because something else is", () => {
+    const confirmed = { ...documentFixture(), materialsVerified: true };
+    expect(confirmed.readiness).toBe("preliminary");
+    // Section text, HTML and (via the shared sections) the PDF all agree.
+    expect(proposalSections(confirmed)[3].paragraphs).toEqual([
+      "Materials for your project.",
+    ]);
+    const html = visibleHtmlText(renderProposalHtml(confirmed));
+    expect(html).not.toContain("Preliminary selections");
+    // The rest of the proposal still says it is preliminary.
+    expect(html).toContain("Preliminary, nonbinding proposal");
+    // Materials that are not verified, or a stored document with no flag, read as before.
+    for (const flag of [false, undefined]) {
+      const doc = { ...documentFixture(), materialsVerified: flag };
+      expect(proposalSections(doc)[3].paragraphs).toEqual([
+        "Preliminary selections. Final materials will be confirmed with your APEX team.",
+        "No substitute products have been assumed.",
+      ]);
+    }
+    expect(
+      createProposalDocument(
+        JSON.parse(
+          JSON.stringify({ ...documentFixture(), materialsVerified: true }),
+        ),
+      ).materialsVerified,
+    ).toBe(true);
+  });
+
   it("uses the agreed wording for the preliminary notice and the agreement qualifier", () => {
     expect(proposalCustomerDisclosures("preliminary")[0]).toBe(
       "This is a preliminary, nonbinding proposal. Some information may be missing, and details and assumptions are still being confirmed with your APEX team.",

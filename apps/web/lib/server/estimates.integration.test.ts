@@ -1035,6 +1035,21 @@ describe.skipIf(!process.env.DATABASE_URL)(
         );
         expect(text).toContain("This is a preliminary estimate.");
       }
+      expect(unconfirmed.staff.document.materialsVerified).toBe(false);
+      // S4b: confirmed materials are not called preliminary because the prices are not
+      // confirmed: the stored document says so and the HTML and PDF agree.
+      const materialsOnly = await homeowner(
+        () => undefined,
+        ALL_CONFIRMATIONS.filter((key) => key !== "prices"),
+      );
+      expect(materialsOnly.staff.document.readiness).toBe("preliminary");
+      expect(materialsOnly.staff.document.materialsVerified).toBe(true);
+      expect(materialsOnly.markup).not.toContain("Preliminary selections");
+      for (const text of [materialsOnly.html, materialsOnly.pdf]) {
+        expect(text).not.toContain("Preliminary selections");
+        expect(text).toContain("Materials for your project.");
+        expect(text).toContain("This is a preliminary estimate.");
+      }
       // S5: unverified dimensions are labelled, and so is the plan figure (text and aria).
       const unmeasured = await homeowner(
         () => undefined,

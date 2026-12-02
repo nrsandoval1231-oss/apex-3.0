@@ -17,6 +17,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import * as c from "../../../../packages/database/src/schema-contracts";
+import * as s from "../../../../packages/database/src/schema";
 import {
   ChangeOrderError,
   calculateChangeOrderDelta,
@@ -304,6 +305,10 @@ function sameLines(lines: readonly LineRow[], input: CreateInput) {
   });
 }
 
+function isString(value: string | null): value is string {
+  return typeof value === "string";
+}
+
 export async function listChangeOrders(
   db: Database,
   context: Context,
@@ -328,9 +333,35 @@ export async function listChangeOrders(
       rows.map((row) => row.id),
     ),
   );
-  const changeOrders = rows.map((row) =>
-    serialized(row, grouped.get(row.id) ?? []),
-  );
+  // Names are shown only to the roles that manage change orders, and only for
+  // members of this tenant; ids are all any other role gets (as before).
+  const memberIds = [
+    ...new Set(
+      rows.flatMap((row) => [row.createdBy, row.approvedBy]).filter(isString),
+    ),
+  ];
+  const names = new Map<string, string>();
+  if (
+    memberIds.length > 0 &&
+    (context.role === "manager" || context.role === "admin")
+  ) {
+    const members = await db
+      .select({ id: s.user.id, name: s.user.name })
+      .from(s.memberships)
+      .innerJoin(s.user, eq(s.user.id, s.memberships.userId))
+      .where(
+        and(
+          eq(s.memberships.tenantId, context.tenantId),
+          inArray(s.memberships.userId, memberIds),
+        ),
+      );
+    for (const member of members) names.set(member.id, member.name);
+  }
+  const changeOrders = rows.map((row) => ({
+    ...serialized(row, grouped.get(row.id) ?? []),
+    createdByName: names.get(row.createdBy) ?? null,
+    approvedByName: row.approvedBy ? (names.get(row.approvedBy) ?? null) : null,
+  }));
   const revised = revisedContractTotal(
     {
       currency: contract.currency as Currency,

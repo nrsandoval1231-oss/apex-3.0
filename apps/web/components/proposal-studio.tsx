@@ -12,6 +12,7 @@ import {
 } from "./estimate-builder";
 import "./proposal-studio.css";
 import { readJsonBody } from "../lib/read-json";
+import { issueText, readinessText } from "../lib/proposal-staff-text";
 
 type Summary = {
   id: string;
@@ -45,7 +46,7 @@ type Detail = {
   };
   validation: {
     state: string;
-    issues: { message: string; critical: boolean }[];
+    issues: { code?: string; message: string; critical: boolean }[];
   };
   versions: {
     id: string;
@@ -253,7 +254,7 @@ export function ProposalStudio({
       setSelected(result.id);
       await Promise.all([loadSources(), loadDetail(result.id)]);
       setNotice(
-        `Created immutable proposal version ${result.version}. Nothing has been sent.`,
+        `Version ${result.version} is ready for review. Nothing has been sent to the homeowner.`,
       );
       window.history.replaceState(
         null,
@@ -306,8 +307,10 @@ export function ProposalStudio({
       await Promise.all([loadSources(), loadDetail(detail.id)]);
       setNotice(
         action === "share"
-          ? "Private review access created. Copy the link to share it through an authorized channel; no message was sent."
-          : "Exact-version action recorded.",
+          ? "Private review link created. Copy it and share it yourself; no message was sent."
+          : action === "handoff"
+            ? "Contract review packet prepared. No contract is signed and no project is created."
+            : "Done. This change applies to this version only.",
       );
     } catch (cause) {
       setError(
@@ -338,17 +341,17 @@ export function ProposalStudio({
       <PageHeader
         eyebrow="Commercial"
         title="Proposal Studio"
-        description="A considered invitation. Grounded in your project. Preserved with every decision."
+        description="Prepare a proposal for a homeowner, review it, and share it only when you choose."
       />
       <div className="proposal-studio-intro">
         <p className="proposal-eyebrow">
-          APEX Designer Pools · Architectural proposals
+          APEX Designer Pools · Homeowner proposals
         </p>
-        <h2>Beautiful decisions begin with a clear proposal.</h2>
+        <h2>Prepare a proposal from your project records.</h2>
         <p>
-          Generate a private draft from authorized project records. Review the
-          sources, approve an exact version, then explicitly create homeowner
-          access.
+          Generate a draft from the opportunity and its estimate, check what is
+          still missing, and approve the version you want. Nothing reaches the
+          homeowner until you create a private review link.
         </p>
       </div>
       {error && (
@@ -364,7 +367,7 @@ export function ProposalStudio({
       <fieldset disabled={busy} className="proposal-edit-lock">
         <section className="proposal-controls">
           <div>
-            <h2>Create an invitation</h2>
+            <h2>Create a proposal</h2>
             <label>
               Proposal opportunity
               <select
@@ -384,12 +387,12 @@ export function ProposalStudio({
               </select>
             </label>
             <label>
-              Design source revision
+              Design (optional)
               <select
                 value={designRevisionId}
                 onChange={(event) => setDesignRevisionId(event.target.value)}
               >
-                <option value="">No design selected · preliminary</option>
+                <option value="">No design selected (preliminary)</option>
                 {sources.designs
                   .filter(
                     (entry) => entry.opportunityId === effectiveOpportunityId,
@@ -416,12 +419,14 @@ export function ProposalStudio({
               disabled={waitingForEstimate}
               onClick={() => void generate("contract-ready")}
             >
-              Validate contract-ready proposal
+              Generate contract-ready proposal
             </Button>
             <p>
-              Missing upstream records are disclosed. Contract-ready generation
-              is blocked until required sources and financial terms are
-              verified.
+              Generate Proposal makes a preliminary draft; anything missing is
+              marked “to be confirmed”. A contract-ready proposal can be
+              generated only once everything on the estimate checklist is
+              complete and confirmed; otherwise you are told what is missing.
+              Nothing is sent to the homeowner either way.
             </p>
           </div>
         </section>
@@ -463,7 +468,8 @@ export function ProposalStudio({
                   <strong>{proposal.title}</strong>
                   <span>
                     Version {proposal.currentVersion} ·{" "}
-                    {readable(proposal.status)} · {proposal.readiness}
+                    {readable(proposal.status)} ·{" "}
+                    {readinessText(proposal.readiness)}
                   </span>
                 </button>
               ))}
@@ -484,7 +490,7 @@ export function ProposalStudio({
                   )}
                 <p>
                   Version {detail.version} · {readable(detail.status)} ·{" "}
-                  {detail.validation.state}
+                  {readinessText(detail.validation.state)}
                 </p>
               </div>
               <label>
@@ -499,7 +505,8 @@ export function ProposalStudio({
                 >
                   {detail.versions.map((version) => (
                     <option key={version.id} value={version.id}>
-                      Version {version.version} · {version.readiness}
+                      Version {version.version} ·{" "}
+                      {readinessText(version.readiness)}
                     </option>
                   ))}
                 </select>
@@ -507,16 +514,18 @@ export function ProposalStudio({
             </div>
             {!current && (
               <p className="proposal-notice">
-                Historical snapshot. Approval and sharing actions apply only to
-                the current version.
+                You are viewing an older version. Approving and sharing apply
+                only to the current version.
               </p>
             )}
             {detail.validation.issues.length > 0 && (
               <details className="proposal-readiness" open>
-                <summary>Source readiness and qualifications</summary>
+                <summary>What is still missing or unconfirmed</summary>
                 <ul>
                   {detail.validation.issues.map((issue, index) => (
-                    <li key={`${index}-${issue.message}`}>{issue.message}</li>
+                    <li key={`${index}-${issue.message}`}>
+                      {issueText(issue)}
+                    </li>
                   ))}
                 </ul>
               </details>
@@ -554,8 +563,12 @@ export function ProposalStudio({
                         : undefined
                     }
                   >
-                    Approve exact version
+                    Approve this version
                   </Button>
+                  <small>
+                    Approval covers exactly this version. A revised proposal
+                    needs its own approval.
+                  </small>
                   {sameReviewer && (
                     <small id={`own-approval-${detail.versionId}`}>
                       You created or submitted this version, so another manager
@@ -687,7 +700,7 @@ export function ProposalStudio({
               />
             )}
             <details className="proposal-audit">
-              <summary>Version and action receipt</summary>
+              <summary>History of this version</summary>
               <p className="proposal-hash">
                 Content SHA-256: {detail.document.contentHash}
               </p>
