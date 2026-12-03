@@ -413,7 +413,21 @@ export function ContractPanel({
   function submitAcceptance(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setAttempted(true);
-    if (busy || invalid) return;
+    if (busy) return;
+    if (invalid) {
+      // Move focus to the first field that needs attention so the message is read out.
+      const first = (
+        [
+          ["signerName", "contract-signer-name"],
+          ["signerEmail", "contract-signer-email"],
+          ["method", "contract-method"],
+          ["acceptedAt", "contract-accepted-at"],
+          ["evidenceSha256", "contract-evidence"],
+        ] as const
+      ).find(([field]) => errors[field]);
+      if (first) document.getElementById(first[1])?.focus();
+      return;
+    }
     const input = toAcceptanceInput(form);
     if (input) onRecordAcceptance(input);
   }

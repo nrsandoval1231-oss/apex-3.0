@@ -614,6 +614,9 @@ test("demo fixes: wet-ink acceptance by choosing the file, a readable project, a
     // Escape cancels the form and returns to the button.
     await acceptedAs.press("Escape");
     await expect(acceptedAs).toHaveCount(0);
+    await expect(
+      own.getByRole("button", { name: /^Record customer acceptance/ }),
+    ).toBeFocused();
     await own
       .getByRole("button", { name: /^Record customer acceptance/ })
       .click();

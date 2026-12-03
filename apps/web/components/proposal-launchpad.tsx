@@ -85,7 +85,7 @@ export function GenerateProposalAction({
     return (
       <p className="proposal-launch-action">
         {stage === "won"
-          ? "This opportunity is won; its proposal and contract are in "
+          ? "This opportunity is won; no new proposal can be generated. Its proposals are in "
           : "This opportunity is lost; no new proposal can be generated. Past proposals are in "}
         <Link href="/proposal-studio">Proposal Studio</Link>.
       </p>

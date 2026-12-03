@@ -354,9 +354,10 @@ export function BillingPanel({
   useEffect(() => {
     if (!accepting) return;
     const order = changeOrders.find((entry) => entry.id === accepting.id);
-    if (order?.state === "approved") return;
+    // Leave the form open while the order is absent from a refreshing list.
+    if (!order || order.state === "approved") return;
     setAccepting(null);
-    if (order) setFocusOrder(order.id);
+    setFocusOrder(order.id);
   }, [changeOrders, accepting]);
   const stats: readonly { readonly label: string; readonly value: number }[] = [
     { label: "Contract value (scheduled)", value: summary.scheduledMinor },
