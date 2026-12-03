@@ -1,14 +1,14 @@
 ALTER TABLE "change_orders" DROP CONSTRAINT "change_order_approver_distinct";--> statement-breakpoint
 ALTER TABLE "change_orders" ADD COLUMN "self_approved" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "change_orders" ADD CONSTRAINT "change_order_self_approved_own" CHECK (not "change_orders"."self_approved" or ("change_orders"."approved_by" = "change_orders"."created_by" and "change_orders"."state" in ('approved','customer-accepted','voided')));--> statement-breakpoint
+ALTER TABLE "change_orders" ADD CONSTRAINT "change_order_self_approved_own" CHECK (not "change_orders"."self_approved" or ("change_orders"."approved_by" is not null and "change_orders"."approved_by" = "change_orders"."created_by" and "change_orders"."state" in ('approved','customer-accepted','voided')));--> statement-breakpoint
 ALTER TABLE "change_orders" ADD CONSTRAINT "change_order_approver_distinct" CHECK ("change_orders"."approved_by" is null or "change_orders"."approved_by" <> "change_orders"."created_by" or "change_orders"."self_approved");
 --> statement-breakpoint
 -- Only a workspace administrator may approve a change order they created, and the
 -- row must say so. The application enforces the same rule; this trigger keeps it
 -- true for every writer. The flag may only sit on a row whose approval has happened
--- (approved, then accepted or voided). The role is checked when the flag is
--- established; a later move of an already approved, self-approved row (accept, void)
--- survives a demotion. The membership table is named with its schema so nothing
+-- (approved, then accepted or voided), and it is only established by approving. The
+-- role is checked when the flag is established; a later move of an already approved,
+-- self-approved row (accept, void) survives a demotion. The membership table is named with its schema so nothing
 -- earlier on the search path (a temporary table) can stand in for it.
 -- Earlier rows all have self_approved = false and a distinct
 -- approver, so they stay valid.
@@ -19,6 +19,9 @@ BEGIN
     AND OLD.tenant_id = NEW.tenant_id
     AND OLD.state IN ('approved', 'customer-accepted', 'voided') THEN
     RETURN NEW;
+  END IF;
+  IF NEW.self_approved AND NEW.state <> 'approved' THEN
+    RAISE EXCEPTION 'A change order is self-approved only by approving it' USING ERRCODE = 'check_violation';
   END IF;
   IF NEW.self_approved AND NOT EXISTS (
     SELECT 1 FROM public.memberships m

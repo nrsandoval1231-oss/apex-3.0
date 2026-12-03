@@ -211,7 +211,7 @@ export const changeOrders = pgTable(
     ),
     check(
       "change_order_self_approved_own",
-      sql`not ${t.selfApproved} or (${t.approvedBy} = ${t.createdBy} and ${t.state} in ('approved','customer-accepted','voided'))`,
+      sql`not ${t.selfApproved} or (${t.approvedBy} is not null and ${t.approvedBy} = ${t.createdBy} and ${t.state} in ('approved','customer-accepted','voided'))`,
     ),
     check("change_order_lock_positive", sql`${t.lockVersion} > 0`),
   ],

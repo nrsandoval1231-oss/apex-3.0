@@ -745,6 +745,15 @@ describe.skipIf(!process.env.DATABASE_URL)(
             .where(eq(c.changeOrders.id, review.id)),
         ),
       ).toMatch(/change_order_self_approved_own/);
+      // Nor can the flag be established by any move other than approving.
+      expect(
+        await dbRefusal(
+          db
+            .update(c.changeOrders)
+            .set({ state: "voided", approvedBy: adminId, selfApproved: true })
+            .where(eq(c.changeOrders.id, review.id)),
+        ),
+      ).toMatch(/only by approving/);
       expect(await storedFlag(review.id)).toEqual({
         selfApproved: false,
         approvedBy: null,
