@@ -546,6 +546,46 @@ test("demo fixes: wet-ink acceptance by choosing the file, a readable project, a
   await order.getByRole("button", { name: "Yes, reject", ...exact }).click();
   await expect(order.getByText("Rejected", exact)).toBeVisible();
   await expect(order.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
+  // An administrator may approve their own change order; the page says so and records it.
+  const adminPage = await browser.newPage();
+  try {
+    await signIn(adminPage, "admin@apex.local");
+    const adminName = (
+      await (await adminPage.request.get("/api/operations")).json()
+    ).currentUser.name as string;
+    await adminPage.goto(`/projects/${jobs[0].project.id}`);
+    await adminPage
+      .getByRole("button", { name: "New change order", ...exact })
+      .click();
+    await adminPage
+      .getByLabel("Reason", exact)
+      .fill("Add a fictional fire bowl");
+    await adminPage.getByLabel("Description", exact).fill("Fire bowl");
+    await adminPage.getByLabel(/^Amount/).fill("250.00");
+    await adminPage
+      .getByRole("button", { name: "Create change order", ...exact })
+      .click();
+    const own = adminPage
+      .locator(".billing-change-order")
+      .filter({ hasText: "Add a fictional fire bowl" });
+    await expect(own).toContainText(`Created by ${adminName}`);
+    await own
+      .getByRole("button", { name: /^Send for internal review/ })
+      .click();
+    await expect(own.getByText("Internal review", exact)).toBeVisible();
+    await expect(
+      own.getByText(
+        "This change order is yours; approving it is recorded as an administrator self-approval.",
+      ),
+    ).toBeVisible();
+    await own.getByRole("button", { name: /^Approve/ }).click();
+    await expect(own.getByText("Approved", exact)).toBeVisible();
+    await expect(own).toContainText(
+      `Approved by ${adminName} (administrator self-approval)`,
+    );
+  } finally {
+    await adminPage.close();
+  }
   const revised = page.getByText(/Revised contract total:/);
   await expect(revised).toContainText("$");
   await expect(revised).not.toContainText("+");

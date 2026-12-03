@@ -375,7 +375,11 @@ export function ProjectView({ id }: { id: string }) {
         <h2>Project activity</h2>
         <ActivityList projectId={id} />
       </section>
-      <ProjectBilling projectId={id} canManage={data.role !== "member"} />
+      <ProjectBilling
+        projectId={id}
+        canManage={data.role !== "member"}
+        adminUserId={data.role === "admin" ? data.currentUser.id : undefined}
+      />
     </>
   );
 }

@@ -225,6 +225,7 @@ function domainChangeOrder(
     lines: linesToDomain(row, lines),
     createdBy: row.createdBy,
     approvedBy: row.approvedBy ?? null,
+    selfApproved: row.selfApproved,
     customerAcceptance: customerAcceptance(row),
   };
 }
@@ -240,6 +241,7 @@ function serialized(row: Row, lines: readonly LineRow[]) {
     contentHash: row.contentHash,
     createdBy: row.createdBy,
     approvedBy: row.approvedBy,
+    selfApproved: row.selfApproved,
     customerAcceptance: customerAcceptance(row),
     lockVersion: row.lockVersion,
     lines: linesToDomain(row, lines),
@@ -633,6 +635,7 @@ async function transition(
   };
   if (input.to === "approved") {
     patch.approvedBy = next.approvedBy;
+    patch.selfApproved = next.selfApproved === true;
     patch.contentHash = computed;
   }
   if (input.to === "customer-accepted") {
