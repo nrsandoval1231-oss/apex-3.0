@@ -744,7 +744,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
             .set({ approvedBy: adminId, selfApproved: true })
             .where(eq(c.changeOrders.id, review.id)),
         ),
-      ).toMatch(/change_order_self_approved_own/);
+      ).toMatch(/only by approving/);
       // Nor can the flag be established by any move other than approving.
       expect(
         await dbRefusal(
