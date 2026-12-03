@@ -1976,7 +1976,7 @@
         },
         "change_order_self_approved_own": {
           "name": "change_order_self_approved_own",
-          "value": "not \"change_orders\".\"self_approved\" or \"change_orders\".\"approved_by\" = \"change_orders\".\"created_by\""
+          "value": "not \"change_orders\".\"self_approved\" or (\"change_orders\".\"approved_by\" = \"change_orders\".\"created_by\" and \"change_orders\".\"state\" in ('approved','customer-accepted','voided'))"
         },
         "change_order_lock_positive": {
           "name": "change_order_lock_positive",

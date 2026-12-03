@@ -704,11 +704,51 @@ describe.skipIf(!process.env.DATABASE_URL)(
             .where(eq(c.changeOrders.id, managerOwn.id)),
         ),
       ).toMatch(/change_order_approver_distinct/);
+      // A temporary table named like the membership table cannot vouch for a
+      // manager: the guard reads public.memberships.
+      expect(
+        await dbRefusal(
+          db.transaction(async (tx) => {
+            await tx.execute(
+              sql`create temp table memberships (tenant_id uuid, user_id text, role text) on commit drop`,
+            );
+            await tx.execute(
+              sql`insert into pg_temp.memberships values (${tenantId}, ${approverId}, 'admin')`,
+            );
+            await tx
+              .update(c.changeOrders)
+              .set({
+                state: "approved",
+                approvedBy: approverId,
+                selfApproved: true,
+              })
+              .where(eq(c.changeOrders.id, managerOwn.id));
+          }),
+        ),
+      ).toMatch(/administrator/);
       for (const row of [managerOwn, memberOwn])
         expect(await storedFlag(row.id)).toEqual({
           selfApproved: false,
           approvedBy: null,
         });
+    });
+
+    it("refuses a self-approval flag on a change order that is not approved", async () => {
+      const review = await inReview(admin, "Admin flag before approval");
+      // An administrator's own row still in review cannot carry the flag, so a
+      // later demotion cannot ride on an approval that never happened.
+      expect(
+        await dbRefusal(
+          db
+            .update(c.changeOrders)
+            .set({ approvedBy: adminId, selfApproved: true })
+            .where(eq(c.changeOrders.id, review.id)),
+        ),
+      ).toMatch(/change_order_self_approved_own/);
+      expect(await storedFlag(review.id)).toEqual({
+        selfApproved: false,
+        approvedBy: null,
+      });
     });
 
     it("keeps a self-approval valid after the administrator is demoted", async () => {
