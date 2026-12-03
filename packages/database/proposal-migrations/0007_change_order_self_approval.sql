@@ -6,10 +6,11 @@ ALTER TABLE "change_orders" ADD CONSTRAINT "change_order_approver_distinct" CHEC
 -- Only a workspace administrator may approve a change order they created, and the
 -- row must say so. The application enforces the same rule; this trigger keeps it
 -- true for every writer. The flag may only sit on a row whose approval has happened
--- (approved, then accepted or voided), and it is only established by approving. The
--- role is checked when the flag is established; a later move of an already approved,
--- self-approved row (accept, void) survives a demotion. The membership table is named with its schema so nothing
--- earlier on the search path (a temporary table) can stand in for it.
+-- (approved, then accepted or voided), and it is only established by an update from
+-- internal review to approved, never by an insert. The role is checked when the flag
+-- is established; a later move of an already approved, self-approved row (accept,
+-- void) survives a demotion. The membership table is named with its schema so
+-- nothing earlier on the search path (a temporary table) can stand in for it.
 -- Earlier rows all have self_approved = false and a distinct
 -- approver, so they stay valid.
 CREATE FUNCTION apex_guard_change_order_self_approval() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
@@ -20,8 +21,13 @@ BEGIN
     AND OLD.state IN ('approved', 'customer-accepted', 'voided') THEN
     RETURN NEW;
   END IF;
-  IF NEW.self_approved AND NEW.state <> 'approved' THEN
-    RAISE EXCEPTION 'A change order is self-approved only by approving it' USING ERRCODE = 'check_violation';
+  IF NEW.self_approved THEN
+    IF TG_OP = 'INSERT' THEN
+      RAISE EXCEPTION 'A change order is self-approved only by approving it from internal review' USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.state <> 'approved' OR OLD.state <> 'internal-review' THEN
+      RAISE EXCEPTION 'A change order is self-approved only by approving it from internal review' USING ERRCODE = 'check_violation';
+    END IF;
   END IF;
   IF NEW.self_approved AND NOT EXISTS (
     SELECT 1 FROM public.memberships m

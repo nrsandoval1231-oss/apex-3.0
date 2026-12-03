@@ -754,6 +754,25 @@ describe.skipIf(!process.env.DATABASE_URL)(
             .where(eq(c.changeOrders.id, review.id)),
         ),
       ).toMatch(/only by approving/);
+      // A draft that never went through internal review cannot become a
+      // self-approved change order either.
+      const draft = await create(admin, executedContractId, {
+        idempotencyKey: crypto.randomUUID(),
+        reason: "Admin draft skipping review",
+        lines: LINES,
+      });
+      expect(
+        await dbRefusal(
+          db
+            .update(c.changeOrders)
+            .set({ state: "approved", approvedBy: adminId, selfApproved: true })
+            .where(eq(c.changeOrders.id, draft.id)),
+        ),
+      ).toMatch(/only by approving/);
+      expect(await storedFlag(draft.id)).toEqual({
+        selfApproved: false,
+        approvedBy: null,
+      });
       expect(await storedFlag(review.id)).toEqual({
         selfApproved: false,
         approvedBy: null,
@@ -776,6 +795,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
           .where(
             sql`${s.memberships.tenantId} = ${tenantId} and ${s.memberships.userId} = ${adminId}`,
           );
+      const totalBefore = (
+        await listChangeOrders(db, manager, executedContractId)
+      ).revisedTotal.amountMinor;
       await setRole("manager");
       try {
         const accepted = await changeOrderAction(
@@ -808,7 +830,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         const listed = await listChangeOrders(db, manager, executedContractId);
         expect(listed.revisedTotal).toEqual({
           currency: "USD",
-          amountMinor: 700_000,
+          amountMinor: totalBefore + approved.delta.amountMinor,
         });
       } finally {
         await setRole("admin");
