@@ -8,11 +8,13 @@ Project rules for contributors and agents are in [AGENTS.md](AGENTS.md). Archite
 
 Between 5 and 25 November 2026 the build drifted. The agreed order was the app shell, then sign-in, then customer and property records, then lead intake. Instead, Marketing Studio, Design Studio, calendar, tasks, projects, n8n automation and repeated hardening passes all landed before any of it ran in production. The code is well tested, but none of it has reached a real customer.
 
-**Scope is frozen** (owner decision, 26 November 2026) until the core path runs on Cloudflare staging and one real Apex customer has used it: public inquiry → lead/customer/property → opportunity → proposal → customer review. Until then, only fixes on that path and staging readiness are in scope (live Hyperdrive and R2, secure production cookies, Sentry, deploy and rollback).
+**Scope is frozen** (owner decision, 26 November 2026) until the core path runs on Cloudflare staging and one real Apex customer has used it: public inquiry → lead/customer/property → opportunity → proposal → customer review. Until then, only fixes on that path and staging readiness are in scope (live Hyperdrive and R2, secure production cookies, Sentry, deploy and rollback). The full rule is in [AGENTS.md](AGENTS.md).
 
 Guard rails:
 
 - **Scope guard in CI.** `scripts/check-scope.mjs` runs in `scripts/ci.sh` and fails the run when a branch adds a page, layout or API route under `apps/web/app`, a workspace app or package, a dependency in any `package.json`, a file under `automation/`, or any added or changed file under `.github/`. Fixes, tests, version bumps and deletions pass. An owner-approved exception is `APEX_SCOPE_APPROVED="<reason>" bash scripts/ci.sh`; the reason is printed in the CI output so it can be quoted in the PR.
+- **The rule itself.** AGENTS.md forbids agents from setting `APEX_SCOPE_APPROVED` or weakening the scope or documentation guards without the owner's explicit approval.
+- **The PR rule.** Under AGENTS.md, every PR description must state which core-path step it advances. If the answer is "none", it doesn't merge during the freeze.
 
 ## Status
 
