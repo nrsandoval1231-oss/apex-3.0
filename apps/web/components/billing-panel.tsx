@@ -93,7 +93,12 @@ export interface BillingPanelProps {
   readonly onRequestInvoice: (milestoneId: string) => void;
   readonly onRefreshStatus: (milestoneId: string) => void;
   readonly onOpenChangeOrder: () => void;
-  readonly onTransitionChangeOrder: (id: string, to: ChangeOrderState) => void;
+  /** `signerName` accompanies a customer acceptance, typed into the inline form. */
+  readonly onTransitionChangeOrder: (
+    id: string,
+    to: ChangeOrderState,
+    signerName?: string,
+  ) => void;
 }
 
 const SUPPORTED_CURRENCIES: readonly Currency[] = ["USD", "CAD", "EUR", "GBP"];
@@ -330,6 +335,29 @@ export function BillingPanel({
   useEffect(() => {
     if (busy) setConfirming(null);
   }, [busy]);
+  // Recording a customer acceptance asks for the signer's name inline, one order at a time.
+  // It stays open, with the typed name, until the order leaves the approved state.
+  const [accepting, setAccepting] = useState<{
+    readonly id: string;
+    readonly name: string;
+    readonly error: string;
+  } | null>(null);
+  // After a confirmed move the focused button disappears; keep focus on that change order.
+  const [focusOrder, setFocusOrder] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusOrder) return;
+    document
+      .querySelector<HTMLElement>(`[data-change-order="${focusOrder}"]`)
+      ?.focus();
+    setFocusOrder(null);
+  }, [focusOrder]);
+  useEffect(() => {
+    if (!accepting) return;
+    const order = changeOrders.find((entry) => entry.id === accepting.id);
+    if (order?.state === "approved") return;
+    setAccepting(null);
+    if (order) setFocusOrder(order.id);
+  }, [changeOrders, accepting]);
   const stats: readonly { readonly label: string; readonly value: number }[] = [
     { label: "Contract value (scheduled)", value: summary.scheduledMinor },
     { label: "Verified invoiced", value: summary.verifiedInvoicedMinor },
@@ -541,7 +569,12 @@ export function BillingPanel({
             {orderedChangeOrders.map((order) => {
               const actions = allowedChangeOrderActions(order.state);
               return (
-                <li className="billing-change-order" key={order.id}>
+                <li
+                  className="billing-change-order"
+                  key={order.id}
+                  tabIndex={-1}
+                  data-change-order={order.id}
+                >
                   <div className="billing-change-order-main">
                     <span className="billing-change-order-seq">
                       #{order.sequence}
@@ -577,6 +610,90 @@ export function BillingPanel({
                           confirming?.id === order.id &&
                           confirming.to === to &&
                           confirming.from === order.state;
+                        if (
+                          to === "customer-accepted" &&
+                          accepting?.id === order.id
+                        )
+                          return (
+                            <form
+                              className="billing-confirm"
+                              aria-label={`Record customer acceptance, change order ${order.sequence}`}
+                              key={to}
+                              onKeyDown={(event) => {
+                                if (event.key !== "Escape") return;
+                                event.preventDefault();
+                                setAccepting(null);
+                                setRestore({ id: order.id, to });
+                              }}
+                              onSubmit={(event) => {
+                                event.preventDefault();
+                                if (!accepting.name.trim()) {
+                                  setAccepting({
+                                    ...accepting,
+                                    error:
+                                      "Enter the customer name as accepted.",
+                                  });
+                                  return;
+                                }
+                                onTransitionChangeOrder(
+                                  order.id,
+                                  to,
+                                  accepting.name,
+                                );
+                              }}
+                            >
+                              <label>
+                                Customer name as accepted
+                                <input
+                                  value={accepting.name}
+                                  autoFocus
+                                  aria-invalid={
+                                    accepting.error ? true : undefined
+                                  }
+                                  aria-describedby={
+                                    accepting.error
+                                      ? `accept-error-${order.id}`
+                                      : undefined
+                                  }
+                                  onChange={(event) =>
+                                    setAccepting({
+                                      id: order.id,
+                                      name: event.target.value,
+                                      error: "",
+                                    })
+                                  }
+                                />
+                              </label>
+                              {accepting.error && (
+                                <p
+                                  className="billing-error billing-change-order-error"
+                                  id={`accept-error-${order.id}`}
+                                  role="alert"
+                                >
+                                  {accepting.error}
+                                </p>
+                              )}
+                              <Button
+                                type="submit"
+                                size="small"
+                                variant="primary"
+                                disabled={busy}
+                              >
+                                Confirm
+                              </Button>
+                              <Button
+                                type="button"
+                                size="small"
+                                variant="ghost"
+                                onClick={() => {
+                                  setAccepting(null);
+                                  setRestore({ id: order.id, to });
+                                }}
+                              >
+                                Cancel
+                              </Button>
+                            </form>
+                          );
                         return asking ? (
                           <span
                             className="billing-confirm"
@@ -595,6 +712,7 @@ export function BillingPanel({
                               disabled={busy}
                               onClick={() => {
                                 setConfirming(null);
+                                setFocusOrder(order.id);
                                 onTransitionChangeOrder(order.id, to);
                               }}
                             >
@@ -622,15 +740,23 @@ export function BillingPanel({
                             disabled={busy}
                             data-change-order-action={`${order.id}:${to}`}
                             aria-label={`${label}, change order ${order.sequence}`}
-                            onClick={() =>
-                              changeOrderNeedsConfirmation(to)
-                                ? setConfirming({
-                                    id: order.id,
-                                    to,
-                                    from: order.state,
-                                  })
-                                : onTransitionChangeOrder(order.id, to)
-                            }
+                            onClick={() => {
+                              if (to === "customer-accepted") {
+                                setConfirming(null);
+                                setAccepting({
+                                  id: order.id,
+                                  name: "",
+                                  error: "",
+                                });
+                              } else if (changeOrderNeedsConfirmation(to)) {
+                                setAccepting(null);
+                                setConfirming({
+                                  id: order.id,
+                                  to,
+                                  from: order.state,
+                                });
+                              } else onTransitionChangeOrder(order.id, to);
+                            }}
                           >
                             {label}
                           </Button>

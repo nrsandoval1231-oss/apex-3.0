@@ -4,6 +4,7 @@ import {
   acceptanceErrors,
   evidenceFileProblem,
   formatFileSize,
+  showEvidenceError,
   sha256OfFile,
   toAcceptanceInput,
   type AcceptanceForm,
@@ -48,6 +49,12 @@ describe("signed-document fingerprint", () => {
     );
     expect(evidenceFileProblem({ size: MAX_EVIDENCE_BYTES })).toBeNull();
     expect(evidenceFileProblem({ size: 1 })).toBeNull();
+  });
+
+  it("keeps the missing-file message hidden until the input is used or submit is attempted", () => {
+    expect(showEvidenceError(false, false)).toBe(false);
+    expect(showEvidenceError(false, true)).toBe(true);
+    expect(showEvidenceError(true, false)).toBe(true);
   });
 
   it("formats sizes for people", () => {

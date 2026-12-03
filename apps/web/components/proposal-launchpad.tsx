@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOperations } from "./operations-provider";
 import { Button } from "./ui";
@@ -17,9 +18,12 @@ export type ProposalDesignOption = {
 export function GenerateProposalAction({
   opportunityId,
   designRevisionId,
+  stage,
 }: {
   opportunityId: string;
   designRevisionId?: string;
+  /** The opportunity's stage; a won or lost opportunity offers no new proposal. */
+  stage?: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -77,6 +81,15 @@ export function GenerateProposalAction({
       setBusy(false);
     }
   }
+  if (stage === "won" || stage === "lost")
+    return (
+      <p className="proposal-launch-action">
+        {stage === "won"
+          ? "This opportunity is won; its proposal and contract are in "
+          : "This opportunity is lost; no new proposal can be generated. Past proposals are in "}
+        <Link href="/proposal-studio">Proposal Studio</Link>.
+      </p>
+    );
   return (
     <div className="proposal-launch-action">
       <Button

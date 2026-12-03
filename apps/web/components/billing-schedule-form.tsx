@@ -237,6 +237,13 @@ const KIND_LABELS: Readonly<Record<BillingTermKind, string>> = {
   final: "Final",
 };
 
+/** "Label · Kind", without repeating the kind when the label already says it. */
+export function milestoneHeading(label: string, kindLabel: string): string {
+  return label.trim().toLowerCase() === kindLabel.trim().toLowerCase()
+    ? label
+    : `${label} · ${kindLabel}`;
+}
+
 const TRIGGER_LABELS: Readonly<Record<BillingTermTriggerType, string>> = {
   "contract-executed": "Contract executed",
   "substantial-completion": "Substantial completion",
@@ -392,9 +399,11 @@ export function BillingScheduleForm({
           {milestones.map((milestone) => (
             <div key={milestone.id}>
               <dt>
-                {milestone.label} ·{" "}
-                {KIND_LABELS[milestone.kind as BillingTermKind] ??
-                  milestone.kind}
+                {milestoneHeading(
+                  milestone.label,
+                  KIND_LABELS[milestone.kind as BillingTermKind] ??
+                    milestone.kind,
+                )}
               </dt>
               <dd>
                 {formatMinor(

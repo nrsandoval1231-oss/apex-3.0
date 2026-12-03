@@ -655,7 +655,11 @@ export function ProjectBilling({
     );
   };
 
-  const onTransitionChangeOrder = (id: string, to: ChangeOrderState) => {
+  const onTransitionChangeOrder = (
+    id: string,
+    to: ChangeOrderState,
+    customerName?: string,
+  ) => {
     const control = changeOrders?.controls[id];
     setOrderError(null);
     if (!control) {
@@ -673,8 +677,14 @@ export function ProjectBilling({
     };
     if (to === "customer-accepted") {
       // The customer accepts the exact approved change order (its content hash).
-      const signerName = window.prompt("Customer name as accepted")?.trim();
-      if (!signerName) return;
+      const signerName = customerName?.trim();
+      if (!signerName) {
+        setOrderError({
+          id,
+          message: "Enter the customer name as accepted.",
+        });
+        return;
+      }
       if (!control.contentHash) {
         setOrderError({
           id,

@@ -237,6 +237,14 @@ function isEvidenceMethod(method: AcceptanceMethod): boolean {
   return method === "e-sign" || method === "wet-ink-upload";
 }
 
+/** The missing-file message shows only after a submit attempt or once the file input was used. */
+export function showEvidenceError(
+  attempted: boolean,
+  touched: boolean,
+): boolean {
+  return attempted || touched;
+}
+
 /** Every acceptance-field rule; an empty object means the form is submittable. */
 export function acceptanceErrors(form: AcceptanceForm): AcceptanceFieldErrors {
   const errors: AcceptanceFieldErrors = {};
@@ -338,6 +346,8 @@ export function ContractPanel({
 }: ContractPanelProps) {
   const [form, setForm] = useState<AcceptanceForm>(EMPTY_FORM);
   const [attempted, setAttempted] = useState(false);
+  // The missing-file message waits until the file input has been used or left.
+  const [evidenceTouched, setEvidenceTouched] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
   const [evidence, setEvidence] = useState<EvidenceState>({ status: "none" });
@@ -358,11 +368,13 @@ export function ContractPanel({
     // A fingerprint belongs to one document for one method; never carry it over.
     readToken.current += 1;
     setEvidence({ status: "none" });
+    setEvidenceTouched(false);
     setForm((current) => ({ ...current, method, evidenceSha256: "" }));
   }
 
   async function chooseEvidence(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
+    setEvidenceTouched(true);
     const token = (readToken.current += 1);
     setForm((current) => ({ ...current, evidenceSha256: "" }));
     if (!file) {
@@ -401,7 +413,7 @@ export function ContractPanel({
   function submitAcceptance(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setAttempted(true);
-    if (busy) return;
+    if (busy || invalid) return;
     const input = toAcceptanceInput(form);
     if (input) onRecordAcceptance(input);
   }
@@ -594,10 +606,13 @@ export function ContractPanel({
                     accept=".pdf,.png,.jpg,.jpeg,.heic,.tif,.tiff,application/pdf,image/*"
                     aria-describedby="contract-evidence-hint contract-evidence-status"
                     aria-invalid={
-                      evidence.status === "error" || evidence.status === "none"
+                      evidence.status === "error" ||
+                      (evidence.status === "none" &&
+                        showEvidenceError(attempted, evidenceTouched))
                         ? true
                         : undefined
                     }
+                    onBlur={() => setEvidenceTouched(true)}
                     onChange={(event) => void chooseEvidence(event)}
                   />
                   <p
@@ -633,21 +648,19 @@ export function ContractPanel({
                         {evidence.name}: {evidence.message}
                       </p>
                     )}
-                    {evidence.status === "none" && errors.evidenceSha256 && (
-                      <p className="contract-panel-field-error">
-                        {errors.evidenceSha256}
-                      </p>
-                    )}
+                    {evidence.status === "none" &&
+                      errors.evidenceSha256 &&
+                      showEvidenceError(attempted, evidenceTouched) && (
+                        <p className="contract-panel-field-error">
+                          {errors.evidenceSha256}
+                        </p>
+                      )}
                   </div>
                 </>
               )}
 
               <div className="contract-panel-actions">
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={busy || invalid}
-                >
+                <Button type="submit" variant="primary" disabled={busy}>
                   Record acceptance
                 </Button>
               </div>
