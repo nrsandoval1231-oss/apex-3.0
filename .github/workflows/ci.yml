@@ -2,12 +2,23 @@ name: ci
 
 # Owner-approved exception to the "no GitHub Actions" rule (2026-11-26): a hosted
 # run of scripts/ci.sh with browsers. It uses no secrets and cannot deploy.
+# 2026-12-05: also runs on pushes to main and writes a CI receipt, which
+# deploy-staging.yml requires for the exact commit it deploys. Merging never
+# deploys; that workflow is manual dispatch only.
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# Superseded pull-request and branch runs are cancelled; runs on main never are,
+# so every merged commit keeps its own CI result.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   ci:
@@ -32,7 +43,30 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the checkout is the exact event commit
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [[ "$actual" != "$EXPECTED_SHA" ]]; then
+            echo "Checked out $actual, expected $EXPECTED_SHA" >&2
+            exit 1
+          fi
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            # github.sha is the synthetic merge commit: its parents must be the PR base and head.
+            parents="$(git rev-list --parents -n 1 HEAD)"
+            if [[ "$parents" != "$EXPECTED_SHA $PR_BASE_SHA $PR_HEAD_SHA" ]]; then
+              echo "Merge commit parents do not match the pull request base and head: $parents" >&2
+              exit 1
+            fi
+          fi
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
@@ -40,3 +74,48 @@ jobs:
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm --filter @apex/web exec playwright install --with-deps chromium firefox
       - run: bash scripts/ci.sh
+      - name: Write CI receipt
+        env:
+          RECEIPT_REPOSITORY: ${{ github.repository }}
+          RECEIPT_EVENT: ${{ github.event_name }}
+          RECEIPT_SHA: ${{ github.sha }}
+          RECEIPT_PR_BASE: ${{ github.event.pull_request.base.sha }}
+          RECEIPT_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          RECEIPT_RUN_ID: ${{ github.run_id }}
+          RECEIPT_RUN_ATTEMPT: ${{ github.run_attempt }}
+          RECEIPT_RUNNER_OS: ${{ runner.os }}
+          RECEIPT_RUNNER_ARCH: ${{ runner.arch }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ci-receipt"
+          # This step only runs after scripts/ci.sh exited 0, so the conclusion is success.
+          jq -n \
+            --arg repository "$RECEIPT_REPOSITORY" \
+            --arg event "$RECEIPT_EVENT" \
+            --arg sha "$RECEIPT_SHA" \
+            --arg prBase "$RECEIPT_PR_BASE" \
+            --arg prHead "$RECEIPT_PR_HEAD" \
+            --arg runId "$RECEIPT_RUN_ID" \
+            --arg runAttempt "$RECEIPT_RUN_ATTEMPT" \
+            --arg runnerOs "$RECEIPT_RUNNER_OS" \
+            --arg runnerArch "$RECEIPT_RUNNER_ARCH" \
+            --arg timestamp "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{
+              repository: $repository,
+              event: $event,
+              sha: $sha,
+              pullRequest: (if $prBase == "" then null else {base: $prBase, head: $prHead} end),
+              runId: $runId,
+              runAttempt: $runAttempt,
+              runner: {os: $runnerOs, arch: $runnerArch},
+              ciShConclusion: "success",
+              timestamp: $timestamp
+            }' > "$RUNNER_TEMP/ci-receipt/ci-receipt.json"
+          cat "$RUNNER_TEMP/ci-receipt/ci-receipt.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ci-receipt-${{ github.sha }}
+          path: ${{ runner.temp }}/ci-receipt/ci-receipt.json
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true

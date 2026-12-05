@@ -1,0 +1,299 @@
+name: deploy-staging
+
+# Owner-approved (2026-12-05): the only path that deploys the staging Worker, so no
+# deployment depends on a workstation. Merging never deploys. Manual dispatch only,
+# from main, for one exact commit that already passed ci.yml on main; the `staging`
+# environment requires a reviewer before the deploy job can read any variable or
+# secret. Database migrations are not run here (see README, staging deployment).
+run-name: staging ${{ inputs.operation }} ${{ inputs.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Exact 40-character commit on main (for rollback, the commit being rolled back to)
+        required: true
+        type: string
+      operation:
+        description: deploy builds and deploys the commit; rollback restores a recorded Worker version
+        required: true
+        type: choice
+        options:
+          - deploy
+          - rollback
+        default: deploy
+      rollback_version:
+        description: Cloudflare Worker version id to restore (required for rollback, empty for deploy)
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  # Gates only: no environment, no secrets, no Cloudflare access.
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.gate.outputs.sha }}
+    steps:
+      - name: Require a manual dispatch from main
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          set -euo pipefail
+          echo "Dispatched by $ACTOR (triggering actor $TRIGGERING_ACTOR) on $REF"
+          [[ "$EVENT_NAME" == "workflow_dispatch" ]] || { echo "Only manual dispatch may deploy" >&2; exit 1; }
+          [[ "$REF" == "refs/heads/main" ]] || { echo "Deploys run only from refs/heads/main, got $REF" >&2; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate the request and require passing CI for the exact commit
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_SHA: ${{ github.sha }}
+          INPUT_SHA: ${{ inputs.sha }}
+          OPERATION: ${{ inputs.operation }}
+          ROLLBACK_VERSION: ${{ inputs.rollback_version }}
+        run: |
+          set -euo pipefail
+          [[ "$INPUT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "sha must be 40 lowercase hex characters" >&2; exit 1; }
+          case "$OPERATION" in
+            deploy)
+              [[ -z "$ROLLBACK_VERSION" ]] || { echo "rollback_version must be empty for deploy" >&2; exit 1; }
+              ;;
+            rollback)
+              [[ "$ROLLBACK_VERSION" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] \
+                || { echo "rollback_version must be a Worker version id (UUID)" >&2; exit 1; }
+              ;;
+            *) echo "operation must be deploy or rollback" >&2; exit 1 ;;
+          esac
+
+          [[ "$(git rev-parse HEAD)" == "$RUN_SHA" ]] || { echo "Checkout is not the dispatched main commit" >&2; exit 1; }
+          git cat-file -e "$INPUT_SHA^{commit}" 2>/dev/null || { echo "$INPUT_SHA is not a commit in this repository" >&2; exit 1; }
+          git merge-base --is-ancestor "$INPUT_SHA" origin/main \
+            || { echo "$INPUT_SHA is not on main" >&2; exit 1; }
+
+          # A successful ci.yml run on a push to main for exactly this commit, with its receipt.
+          run_id="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=push&head_sha=$INPUT_SHA&status=success&per_page=30" \
+            | jq -r --arg sha "$INPUT_SHA" --arg repo "$REPO" '
+                [.workflow_runs[]
+                  | select(.head_sha == $sha and .event == "push" and .head_branch == "main"
+                           and .conclusion == "success" and .repository.full_name == $repo
+                           and ((.path // "") | startswith(".github/workflows/ci.yml")))
+                ] | sort_by(.run_started_at) | last | .id // empty')"
+          [[ -n "$run_id" ]] || { echo "No successful ci.yml push run on main for $INPUT_SHA; wait for CI on main to pass" >&2; exit 1; }
+          has_receipt="$(gh api "repos/$REPO/actions/runs/$run_id/artifacts?per_page=100" \
+            | jq -r --arg name "ci-receipt-$INPUT_SHA" 'any(.artifacts[]; .name == $name and (.expired | not))')"
+          [[ "$has_receipt" == "true" ]] || { echo "CI run $run_id has no unexpired ci-receipt-$INPUT_SHA artifact" >&2; exit 1; }
+
+          echo "sha=$INPUT_SHA" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Staging $OPERATION plan"
+            echo "- Commit: \`$INPUT_SHA\`"
+            echo "- CI run: $run_id (push to main, success, receipt present)"
+            [[ "$OPERATION" != "rollback" ]] || echo "- Restore version: \`$ROLLBACK_VERSION\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: staging
+    permissions:
+      contents: read
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      APEX_WORKER_NAME: ${{ vars.APEX_WORKER_NAME }}
+      APEX_HYPERDRIVE_ID: ${{ vars.APEX_HYPERDRIVE_ID }}
+      APEX_R2_BUCKET: ${{ vars.APEX_R2_BUCKET }}
+      APEX_BASE_URL: ${{ vars.APEX_BASE_URL }}
+      APEX_INQUIRY_TENANT_ID: ${{ vars.APEX_INQUIRY_TENANT_ID }}
+      APEX_TURNSTILE_SITE_KEY: ${{ vars.APEX_TURNSTILE_SITE_KEY }}
+      APEX_SENTRY_ENVIRONMENT: ${{ vars.APEX_SENTRY_ENVIRONMENT }}
+      SHA: ${{ needs.plan.outputs.sha }}
+      OPERATION: ${{ inputs.operation }}
+      ROLLBACK_VERSION: ${{ inputs.rollback_version }}
+      RUN_ID: ${{ github.run_id }}
+      RELEASE_DIR: ${{ runner.temp }}/release
+      WRANGLER_SEND_METRICS: "false"
+      CI: "true"
+    steps:
+      - name: Require the staging configuration
+        id: config
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RELEASE_DIR"
+          date -u +%Y-%m-%dT%H:%M:%SZ > "$RELEASE_DIR/started-at.txt"
+          missing=()
+          for name in CLOUDFLARE_ACCOUNT_ID APEX_WORKER_NAME APEX_HYPERDRIVE_ID APEX_R2_BUCKET APEX_BASE_URL \
+                      APEX_INQUIRY_TENANT_ID APEX_TURNSTILE_SITE_KEY APEX_SENTRY_ENVIRONMENT CLOUDFLARE_API_TOKEN; do
+            [[ -n "${!name:-}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            echo "The staging environment is missing: ${missing[*]}" >&2
+            echo "Add them as environment variables (the token as a secret) under Settings > Environments > staging." >&2
+            exit 1
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: checkout
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - name: Verify the checkout is the exact commit
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$SHA" ]] || { echo "Checked out $(git rev-parse HEAD), expected $SHA" >&2; exit 1; }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: corepack pnpm install --frozen-lockfile
+      - name: Render the staging Worker config (never committed)
+        run: |
+          set -euo pipefail
+          git check-ignore -q apps/web/wrangler.staging.jsonc || { echo "wrangler.staging.jsonc is not gitignored" >&2; exit 1; }
+          node scripts/render-staging-config.mjs
+          [[ -z "$(git status --porcelain)" ]] || { echo "Rendering dirtied the tree" >&2; exit 1; }
+      - name: Build the Worker
+        if: inputs.operation == 'deploy'
+        run: |
+          set -euo pipefail
+          env -u DATABASE_URL NEXT_PUBLIC_TURNSTILE_SITE_KEY="$APEX_TURNSTILE_SITE_KEY" \
+            corepack pnpm --filter @apex/web build:worker
+      - name: Verify and hash the build
+        if: inputs.operation == 'deploy'
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$SHA" ]] || { echo "HEAD changed during the build" >&2; exit 1; }
+          [[ -z "$(git status --porcelain)" ]] || { echo "The build changed tracked or untracked source files" >&2; git status --short >&2; exit 1; }
+          grep -rqF -e "$APEX_TURNSTILE_SITE_KEY" apps/web/.open-next \
+            || { echo "The Turnstile site key is not embedded in the build" >&2; exit 1; }
+          node scripts/staging-release.mjs manifest --dir apps/web/.open-next --out "$RELEASE_DIR"
+      - name: Record the live version
+        id: prev
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          corepack pnpm exec wrangler deployments list --config wrangler.staging.jsonc --json \
+            > "$RELEASE_DIR/deployments-before.json"
+          node ../../scripts/staging-release.mjs current-version --file "$RELEASE_DIR/deployments-before.json" \
+            > "$RELEASE_DIR/previous-version.txt"
+          echo "Live version before: $(cat "$RELEASE_DIR/previous-version.txt")"
+          if [[ "$OPERATION" == "rollback" && "$ROLLBACK_VERSION" == "$(cat "$RELEASE_DIR/previous-version.txt")" ]]; then
+            echo "Version $ROLLBACK_VERSION is already live" >&2
+            exit 1
+          fi
+      - name: Apply the operation
+        id: apply
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "$OPERATION" == "deploy" ]]; then
+            export WRANGLER_OUTPUT_FILE_PATH="$RELEASE_DIR/wrangler-output.ndjson"
+            corepack pnpm exec wrangler deploy --config wrangler.staging.jsonc \
+              --message "apex $SHA run $RUN_ID"
+            node ../../scripts/staging-release.mjs deployed-version --file "$WRANGLER_OUTPUT_FILE_PATH" \
+              > "$RELEASE_DIR/new-version.txt"
+          else
+            corepack pnpm exec wrangler rollback "$ROLLBACK_VERSION" --config wrangler.staging.jsonc -y \
+              --message "apex rollback to $ROLLBACK_VERSION for $SHA run $RUN_ID"
+            printf '%s\n' "$ROLLBACK_VERSION" > "$RELEASE_DIR/new-version.txt"
+          fi
+          echo "Version now intended live: $(cat "$RELEASE_DIR/new-version.txt")"
+      - name: Verify the live deployment is the new version
+        id: verify
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          expected="$(cat "$RELEASE_DIR/new-version.txt")"
+          for attempt in 1 2 3 4 5; do
+            corepack pnpm exec wrangler deployments list --config wrangler.staging.jsonc --json \
+              > "$RELEASE_DIR/deployments-after.json"
+            live="$(node ../../scripts/staging-release.mjs current-version --file "$RELEASE_DIR/deployments-after.json" || true)"
+            [[ "$live" == "$expected" ]] && { echo "Live version is $live"; exit 0; }
+            sleep 5
+          done
+          echo "Live version is '$live', expected $expected" >&2
+          exit 1
+      - name: Smoke test staging over HTTPS
+        id: smoke
+        run: |
+          set -euo pipefail
+          args=(--base-url "$APEX_BASE_URL" --out "$RELEASE_DIR/smoke.json" --timeout 90)
+          [[ "$OPERATION" != "deploy" ]] || args+=(--web apps/web)
+          node scripts/staging-release.mjs smoke "${args[@]}"
+      - name: Roll back to the previous version after a failure
+        if: failure() && steps.prev.outcome == 'success' && steps.apply.outcome != 'skipped'
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          previous="$(cat "$RELEASE_DIR/previous-version.txt")"
+          corepack pnpm exec wrangler deployments list --config wrangler.staging.jsonc --json \
+            > "$RELEASE_DIR/deployments-failure.json"
+          live="$(node ../../scripts/staging-release.mjs current-version --file "$RELEASE_DIR/deployments-failure.json" || true)"
+          if [[ "$live" == "$previous" ]]; then
+            echo "The previous version $previous is still live; nothing to roll back."
+            exit 0
+          fi
+          corepack pnpm exec wrangler rollback "$previous" --config wrangler.staging.jsonc -y \
+            --message "auto-rollback after failed release of $SHA run $RUN_ID"
+          echo done > "$RELEASE_DIR/auto-rollback.txt"
+          node ../../scripts/staging-release.mjs smoke --base-url "$APEX_BASE_URL" \
+            --out "$RELEASE_DIR/smoke-after-rollback.json" --timeout 90
+      - name: Write the release receipt
+        if: always() && steps.checkout.outcome == 'success'
+        env:
+          JOB_STATUS: ${{ job.status }}
+          RECEIPT_OPERATION: ${{ inputs.operation }}
+          RECEIPT_SHA: ${{ needs.plan.outputs.sha }}
+          RECEIPT_REPOSITORY: ${{ github.repository }}
+          RECEIPT_RUN_ID: ${{ github.run_id }}
+          RECEIPT_RUN_ATTEMPT: ${{ github.run_attempt }}
+          RECEIPT_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RECEIPT_ACTOR: ${{ github.actor }}
+          RECEIPT_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          RECEIPT_WORKER: ${{ vars.APEX_WORKER_NAME }}
+          RECEIPT_BASE_URL: ${{ vars.APEX_BASE_URL }}
+          RECEIPT_ROLLBACK_VERSION: ${{ inputs.rollback_version }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RELEASE_DIR"
+          node scripts/staging-release.mjs receipt --dir "$RELEASE_DIR" --out "$RELEASE_DIR/release-receipt.json"
+          {
+            echo "### Staging release receipt"
+            echo '```json'
+            cat "$RELEASE_DIR/release-receipt.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && steps.checkout.outcome == 'success'
+        with:
+          name: release-receipt-${{ needs.plan.outputs.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release/release-receipt.json
+          if-no-files-found: error
+          retention-days: 90
