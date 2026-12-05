@@ -248,6 +248,7 @@ function receipt(opts) {
           ? "failed-and-rolled-back"
           : "failed",
     sha: env.RECEIPT_SHA,
+    ciReceiptExistedForSha: env.RECEIPT_CI_RECEIPT === "true",
     repository: env.RECEIPT_REPOSITORY,
     run: {
       id: env.RECEIPT_RUN_ID,
