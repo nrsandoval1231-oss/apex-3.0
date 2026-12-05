@@ -122,7 +122,8 @@ jobs:
   deploy:
     needs: plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Build and deploy (about 15 minutes) plus room for the 10-minute automatic rollback step.
+    timeout-minutes: 45
     environment: staging
     permissions:
       contents: read
@@ -135,11 +136,17 @@ jobs:
       APEX_INQUIRY_TENANT_ID: ${{ vars.APEX_INQUIRY_TENANT_ID }}
       APEX_TURNSTILE_SITE_KEY: ${{ vars.APEX_TURNSTILE_SITE_KEY }}
       APEX_SENTRY_ENVIRONMENT: ${{ vars.APEX_SENTRY_ENVIRONMENT }}
+      # SHA is the commit being deployed (or restored, for provenance). APP_SHA is the commit
+      # the app directory holds: the target for a deploy, the dispatched main tip for a
+      # rollback, which builds nothing. The release tooling always comes from the dispatched
+      # main tip (tools/), so rollback works to commits that predate these scripts.
       SHA: ${{ needs.plan.outputs.sha }}
+      APP_SHA: ${{ inputs.operation == 'deploy' && needs.plan.outputs.sha || github.sha }}
+      TOOLS_SHA: ${{ github.sha }}
       OPERATION: ${{ inputs.operation }}
       ROLLBACK_VERSION: ${{ inputs.rollback_version }}
       RUN_ID: ${{ github.run_id }}
-      RELEASE_DIR: ${{ runner.temp }}/release
+      TOOLS: ${{ github.workspace }}/tools
       WRANGLER_SEND_METRICS: "false"
       CI: "true"
     steps:
@@ -149,8 +156,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
-          mkdir -p "$RELEASE_DIR"
-          date -u +%Y-%m-%dT%H:%M:%SZ > "$RELEASE_DIR/started-at.txt"
+          # runner.temp is not available in job-level env, so the directory is exported here.
+          echo "RELEASE_DIR=$RUNNER_TEMP/release" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/release"
+          date -u +%Y-%m-%dT%H:%M:%SZ > "$RUNNER_TEMP/release/started-at.txt"
           missing=()
           for name in CLOUDFLARE_ACCOUNT_ID APEX_WORKER_NAME APEX_HYPERDRIVE_ID APEX_R2_BUCKET APEX_BASE_URL \
                       APEX_INQUIRY_TENANT_ID APEX_TURNSTILE_SITE_KEY APEX_SENTRY_ENVIRONMENT CLOUDFLARE_API_TOKEN; do
@@ -161,51 +170,66 @@ jobs:
             echo "Add them as environment variables (the token as a secret) under Settings > Environments > staging." >&2
             exit 1
           fi
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        id: checkout
+      - name: Check out the release tooling (dispatched main commit)
+        id: tools
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ needs.plan.outputs.sha }}
+          ref: ${{ github.sha }}
+          path: tools
           persist-credentials: false
-      - name: Verify the checkout is the exact commit
+      - name: Check out the app
+        id: app
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.operation == 'deploy' && needs.plan.outputs.sha || github.sha }}
+          path: app
+          persist-credentials: false
+      - name: Verify both checkouts are the exact commits
         run: |
           set -euo pipefail
-          [[ "$(git rev-parse HEAD)" == "$SHA" ]] || { echo "Checked out $(git rev-parse HEAD), expected $SHA" >&2; exit 1; }
+          [[ "$(git -C tools rev-parse HEAD)" == "$TOOLS_SHA" ]] || { echo "tools is not $TOOLS_SHA" >&2; exit 1; }
+          [[ "$(git -C app rev-parse HEAD)" == "$APP_SHA" ]] || { echo "app is not $APP_SHA" >&2; exit 1; }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       - run: corepack enable
-      - run: corepack pnpm install --frozen-lockfile
+      - name: Install dependencies
+        working-directory: app
+        run: corepack pnpm install --frozen-lockfile
       - name: Render the staging Worker config (never committed)
+        working-directory: app
         run: |
           set -euo pipefail
           git check-ignore -q apps/web/wrangler.staging.jsonc || { echo "wrangler.staging.jsonc is not gitignored" >&2; exit 1; }
-          node scripts/render-staging-config.mjs
+          node "$TOOLS/scripts/render-staging-config.mjs" --web apps/web
           [[ -z "$(git status --porcelain)" ]] || { echo "Rendering dirtied the tree" >&2; exit 1; }
       - name: Build the Worker
         if: inputs.operation == 'deploy'
+        working-directory: app
         run: |
           set -euo pipefail
           env -u DATABASE_URL NEXT_PUBLIC_TURNSTILE_SITE_KEY="$APEX_TURNSTILE_SITE_KEY" \
             corepack pnpm --filter @apex/web build:worker
       - name: Verify and hash the build
         if: inputs.operation == 'deploy'
+        working-directory: app
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$SHA" ]] || { echo "HEAD changed during the build" >&2; exit 1; }
           [[ -z "$(git status --porcelain)" ]] || { echo "The build changed tracked or untracked source files" >&2; git status --short >&2; exit 1; }
           grep -rqF -e "$APEX_TURNSTILE_SITE_KEY" apps/web/.open-next \
             || { echo "The Turnstile site key is not embedded in the build" >&2; exit 1; }
-          node scripts/staging-release.mjs manifest --dir apps/web/.open-next --out "$RELEASE_DIR"
+          node "$TOOLS/scripts/staging-release.mjs" manifest --dir apps/web/.open-next --out "$RELEASE_DIR"
       - name: Record the live version
         id: prev
-        working-directory: apps/web
+        working-directory: app/apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
           corepack pnpm exec wrangler deployments list --config wrangler.staging.jsonc --json \
             > "$RELEASE_DIR/deployments-before.json"
-          node ../../scripts/staging-release.mjs current-version --file "$RELEASE_DIR/deployments-before.json" \
+          node "$TOOLS/scripts/staging-release.mjs" current-version --file "$RELEASE_DIR/deployments-before.json" \
             > "$RELEASE_DIR/previous-version.txt"
           echo "Live version before: $(cat "$RELEASE_DIR/previous-version.txt")"
           if [[ "$OPERATION" == "rollback" && "$ROLLBACK_VERSION" == "$(cat "$RELEASE_DIR/previous-version.txt")" ]]; then
@@ -214,7 +238,7 @@ jobs:
           fi
       - name: Require the rollback version to exist
         if: inputs.operation == 'rollback'
-        working-directory: apps/web
+        working-directory: app/apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
@@ -223,11 +247,12 @@ jobs:
           corepack pnpm exec wrangler versions view "$ROLLBACK_VERSION" --config wrangler.staging.jsonc --json \
             > "$RELEASE_DIR/rollback-version.json" \
             || { echo "Worker version $ROLLBACK_VERSION was not found" >&2; exit 1; }
-          jq -e --arg id "$ROLLBACK_VERSION" '.id == $id' "$RELEASE_DIR/rollback-version.json" > /dev/null \
+          found="$(node "$TOOLS/scripts/staging-release.mjs" view-version --file "$RELEASE_DIR/rollback-version.json" || true)"
+          [[ "$found" == "$ROLLBACK_VERSION" ]] \
             || { echo "Worker version $ROLLBACK_VERSION was not found" >&2; exit 1; }
       - name: Apply the operation
         id: apply
-        working-directory: apps/web
+        working-directory: app/apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
@@ -236,7 +261,7 @@ jobs:
             export WRANGLER_OUTPUT_FILE_PATH="$RELEASE_DIR/wrangler-output.ndjson"
             corepack pnpm exec wrangler deploy --config wrangler.staging.jsonc \
               --message "apex $SHA run $RUN_ID"
-            node ../../scripts/staging-release.mjs deployed-version --file "$WRANGLER_OUTPUT_FILE_PATH" \
+            node "$TOOLS/scripts/staging-release.mjs" deployed-version --file "$WRANGLER_OUTPUT_FILE_PATH" \
               > "$RELEASE_DIR/new-version.txt"
           else
             corepack pnpm exec wrangler rollback "$ROLLBACK_VERSION" --config wrangler.staging.jsonc -y \
@@ -246,16 +271,17 @@ jobs:
           echo "Version now intended live: $(cat "$RELEASE_DIR/new-version.txt")"
       - name: Verify the live deployment is the new version
         id: verify
-        working-directory: apps/web
+        working-directory: app/apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
           expected="$(cat "$RELEASE_DIR/new-version.txt")"
+          live=""
           for attempt in 1 2 3 4 5; do
             corepack pnpm exec wrangler deployments list --config wrangler.staging.jsonc --json \
               > "$RELEASE_DIR/deployments-after.json"
-            live="$(node ../../scripts/staging-release.mjs current-version --file "$RELEASE_DIR/deployments-after.json" || true)"
+            live="$(node "$TOOLS/scripts/staging-release.mjs" current-version --file "$RELEASE_DIR/deployments-after.json" || true)"
             [[ "$live" == "$expected" ]] && { echo "Live version is $live"; exit 0; }
             sleep 5
           done
@@ -265,12 +291,15 @@ jobs:
         id: smoke
         run: |
           set -euo pipefail
-          args=(--base-url "$APEX_BASE_URL" --out "$RELEASE_DIR/smoke.json" --timeout 90)
-          [[ "$OPERATION" != "deploy" ]] || args+=(--web apps/web)
-          node scripts/staging-release.mjs smoke "${args[@]}"
-      - name: Roll back to the previous version after a failure
-        if: failure() && steps.prev.outcome == 'success' && steps.apply.outcome != 'skipped'
-        working-directory: apps/web
+          args=(--base-url "$APEX_BASE_URL" --out "$RELEASE_DIR/smoke.json" --timeout 120)
+          [[ "$OPERATION" != "deploy" ]] || args+=(--web app/apps/web)
+          node "$TOOLS/scripts/staging-release.mjs" smoke "${args[@]}"
+      # A failed deploy restores the previous version. A failed rollback does not: the operator
+      # chose that version on purpose, so the run fails loudly and the operator picks another.
+      - name: Roll back to the previous version after a failed deploy
+        if: (failure() || cancelled()) && inputs.operation == 'deploy' && steps.prev.outcome == 'success' && steps.apply.outcome != 'skipped'
+        timeout-minutes: 10
+        working-directory: app/apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
@@ -278,7 +307,7 @@ jobs:
           previous="$(cat "$RELEASE_DIR/previous-version.txt")"
           corepack pnpm exec wrangler deployments list --config wrangler.staging.jsonc --json \
             > "$RELEASE_DIR/deployments-failure.json"
-          live="$(node ../../scripts/staging-release.mjs current-version --file "$RELEASE_DIR/deployments-failure.json" || true)"
+          live="$(node "$TOOLS/scripts/staging-release.mjs" current-version --file "$RELEASE_DIR/deployments-failure.json" || true)"
           if [[ "$live" == "$previous" ]]; then
             echo "The previous version $previous is still live; nothing to roll back."
             exit 0
@@ -286,10 +315,28 @@ jobs:
           corepack pnpm exec wrangler rollback "$previous" --config wrangler.staging.jsonc -y \
             --message "auto-rollback after failed release of $SHA run $RUN_ID"
           echo done > "$RELEASE_DIR/auto-rollback.txt"
-          node ../../scripts/staging-release.mjs smoke --base-url "$APEX_BASE_URL" \
-            --out "$RELEASE_DIR/smoke-after-rollback.json" --timeout 90
+          live=""
+          for attempt in 1 2 3 4 5; do
+            corepack pnpm exec wrangler deployments list --config wrangler.staging.jsonc --json \
+              > "$RELEASE_DIR/deployments-restored.json"
+            live="$(node "$TOOLS/scripts/staging-release.mjs" current-version --file "$RELEASE_DIR/deployments-restored.json" || true)"
+            [[ "$live" == "$previous" ]] && break
+            sleep 5
+          done
+          [[ "$live" == "$previous" ]] || { echo "After the rollback the live version is '$live', expected $previous" >&2; exit 1; }
+          node "$TOOLS/scripts/staging-release.mjs" smoke --base-url "$APEX_BASE_URL" \
+            --out "$RELEASE_DIR/smoke-after-rollback.json" --timeout 120
+      - name: Report a failed rollback
+        if: failure() && inputs.operation == 'rollback'
+        run: |
+          {
+            echo "### Staging rollback FAILED"
+            echo "Rollback is never undone automatically. Staging may be on an unexpected version."
+            echo "The operator must choose a version and dispatch another rollback. The previous version was recorded in the receipt."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Rollback failed; choose a version and dispatch another rollback." >&2
       - name: Write the release receipt
-        if: always() && steps.checkout.outcome == 'success'
+        if: always() && steps.tools.outcome == 'success'
         env:
           JOB_STATUS: ${{ job.status }}
           RECEIPT_OPERATION: ${{ inputs.operation }}
@@ -306,16 +353,17 @@ jobs:
           RECEIPT_CI_RECEIPT: ${{ needs.plan.outputs.ci_receipt }}
         run: |
           set -euo pipefail
-          mkdir -p "$RELEASE_DIR"
-          node scripts/staging-release.mjs receipt --dir "$RELEASE_DIR" --out "$RELEASE_DIR/release-receipt.json"
+          release_dir="$RUNNER_TEMP/release"
+          mkdir -p "$release_dir"
+          node "$TOOLS/scripts/staging-release.mjs" receipt --dir "$release_dir" --out "$release_dir/release-receipt.json"
           {
             echo "### Staging release receipt"
             echo '```json'
-            cat "$RELEASE_DIR/release-receipt.json"
+            cat "$release_dir/release-receipt.json"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always() && steps.checkout.outcome == 'success'
+        if: always() && steps.tools.outcome == 'success'
         with:
           name: release-receipt-${{ needs.plan.outputs.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release/release-receipt.json

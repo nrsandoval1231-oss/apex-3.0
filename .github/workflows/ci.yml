@@ -14,10 +14,11 @@ on:
 permissions:
   contents: read
 
-# Superseded pull-request and branch runs are cancelled; runs on main never are,
-# so every merged commit keeps its own CI result.
+# Superseded pull-request and branch runs are cancelled. Runs on main are keyed by
+# commit and never cancelled, so a newer queued run cannot replace a pending one and
+# every merged commit keeps its own CI result.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -50,8 +51,8 @@ jobs:
         env:
           EXPECTED_SHA: ${{ github.sha }}
           EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
           actual="$(git rev-parse HEAD)"
@@ -60,12 +61,14 @@ jobs:
             exit 1
           fi
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
-            # github.sha is the synthetic merge commit: its parents must be the PR base and head.
-            parents="$(git rev-list --parents -n 1 HEAD)"
-            if [[ "$parents" != "$EXPECTED_SHA $PR_BASE_SHA $PR_HEAD_SHA" ]]; then
-              echo "Merge commit parents do not match the pull request base and head: $parents" >&2
-              exit 1
-            fi
+            # github.sha is the synthetic merge commit: its second parent must be the PR head
+            # and its first parent must already be part of the base branch.
+            [[ "$(git rev-parse HEAD^2)" == "$PR_HEAD_SHA" ]] \
+              || { echo "Second parent of the merge commit is not the pull request head" >&2; exit 1; }
+            git rev-parse --verify --quiet "origin/$BASE_REF^{commit}" > /dev/null \
+              || { echo "Base branch origin/$BASE_REF was not fetched" >&2; exit 1; }
+            git merge-base --is-ancestor HEAD^1 "origin/$BASE_REF" \
+              || { echo "First parent of the merge commit is not on origin/$BASE_REF" >&2; exit 1; }
           fi
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:

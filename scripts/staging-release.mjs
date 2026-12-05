@@ -4,6 +4,7 @@
 //
 //   manifest --dir <.open-next> --out <dir>      hash the build output
 //   current-version --file <deployments.json>    print the one live version id
+//   view-version --file <versions-view.json>     print the id of a viewed version
 //   deployed-version --file <wrangler-output>    print the version id just deployed
 //   smoke --base-url <url> --out <file> [--web <apps/web>] [--timeout <s>]
 //   receipt --dir <dir> --out <file>             compose release-receipt.json
@@ -109,6 +110,14 @@ function currentVersion(opts) {
       "The live deployment is not a single version at 100%; resolve it manually first",
     );
   console.log(versions[0].version_id);
+}
+
+/** `wrangler versions view --json` prints one version object with an `id`. */
+function viewVersion(opts) {
+  need(opts, "file");
+  const version = parseLoose(readFileSync(opts.file, "utf8"), "{", "}");
+  if (!UUID.test(version?.id ?? "")) throw new Error("No version id in output");
+  console.log(version.id);
 }
 
 /** WRANGLER_OUTPUT_FILE_PATH is newline-delimited JSON; the deploy entry has version_id. */
@@ -277,6 +286,7 @@ function receipt(opts) {
 const commands = {
   manifest,
   "current-version": currentVersion,
+  "view-version": viewVersion,
   "deployed-version": deployedVersion,
   smoke,
   receipt,

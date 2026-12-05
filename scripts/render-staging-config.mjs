@@ -131,12 +131,13 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  const web = join(
-    dirname(fileURLToPath(import.meta.url)),
-    "..",
-    "apps",
-    "web",
-  );
+  // --web <dir> renders into another checkout's apps/web (the release tooling comes from
+  // the dispatched main commit while the app may be an older reviewed commit).
+  const flag = process.argv.indexOf("--web");
+  const web =
+    flag === -1
+      ? join(dirname(fileURLToPath(import.meta.url)), "..", "apps", "web")
+      : resolve(process.argv[flag + 1] ?? "");
   try {
     const base = parseJsonc(readFileSync(join(web, "wrangler.jsonc"), "utf8"));
     const config = renderStagingConfig(base, process.env);
