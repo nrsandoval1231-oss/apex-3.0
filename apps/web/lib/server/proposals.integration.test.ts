@@ -407,6 +407,76 @@ describe.skipIf(!process.env.DATABASE_URL)(
         }),
       ).rejects.toMatchObject({ status: 404 });
     });
+    it("refuses a new proposal on a won or lost opportunity but allows revising its existing one", async () => {
+      const closedLead = async (stage: "won" | "lost" | "qualified") => {
+        const id = crypto.randomUUID();
+        await db.insert(s.leads).values({
+          id,
+          customerId,
+          propertyId,
+          tenantId,
+          name: `Closed ${stage} fictional opportunity`,
+          email: "closed-proposal@example.test",
+          division: "designer-pools",
+          details: "Closed-opportunity fixture",
+          source: "test",
+          stage,
+        });
+        return id;
+      };
+      const setStage = (id: string, stage: "won" | "lost") =>
+        db.update(s.leads).set({ stage }).where(eq(s.leads.id, id));
+      for (const stage of ["won", "lost"] as const) {
+        const closed = await closedLead(stage);
+        for (const requestedType of ["preliminary", "contract-ready"] as const)
+          await expect(
+            generateProposal(db, manager, {
+              opportunityId: closed,
+              requestedType,
+              idempotencyKey: crypto.randomUUID(),
+              ...(requestedType === "contract-ready"
+                ? { manual: verifiedManual() }
+                : {}),
+            }),
+          ).rejects.toMatchObject({ status: 409 });
+        const stored = await db
+          .select()
+          .from(p.proposals)
+          .where(eq(p.proposals.opportunityId, closed));
+        expect(stored).toHaveLength(0);
+      }
+      // A proposal made while the opportunity was open can still be revised once it is won.
+      const opened = await closedLead("qualified");
+      const original = await generateProposal(db, manager, {
+        opportunityId: opened,
+        requestedType: "preliminary",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      await setStage(opened, "won");
+      const revision = await generateProposal(db, manager, {
+        opportunityId: opened,
+        proposalId: original.id,
+        requestedType: "preliminary",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      expect(revision.id).toBe(original.id);
+      expect(revision.version).toBe(original.version + 1);
+      // Replaying a request that succeeded before the stage moved still returns the original.
+      const replayLead = await closedLead("qualified");
+      const replayInput = {
+        opportunityId: replayLead,
+        requestedType: "preliminary" as const,
+        idempotencyKey: crypto.randomUUID(),
+      };
+      const first = await generateProposal(db, manager, replayInput);
+      await setStage(replayLead, "won");
+      const replayed = await generateProposal(db, manager, replayInput);
+      expect(replayed).toMatchObject({
+        id: first.id,
+        versionId: first.versionId,
+        contentHash: first.contentHash,
+      });
+    });
     it("rejects missing or inconsistent contract-ready finances without creating a proposal", async () => {
       const before = await db
         .select()

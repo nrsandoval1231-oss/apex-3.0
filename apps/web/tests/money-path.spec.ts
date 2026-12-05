@@ -366,7 +366,19 @@ test("demo fixes: wet-ink acceptance by choosing the file, a readable project, a
     ...exact,
   });
   await expect(page.getByLabel(/Evidence SHA-256/)).toHaveCount(0);
-  await expect(record).toBeDisabled();
+  // Nothing is said about the missing file until the form is submitted or the input used.
+  await expect(
+    page.getByText(
+      "Choose the signed original so its fingerprint can be recorded.",
+    ),
+  ).toHaveCount(0);
+  await expect(record).toBeEnabled();
+  await record.click();
+  await expect(
+    page.getByText(
+      "Choose the signed original so its fingerprint can be recorded.",
+    ),
+  ).toBeVisible();
   await expect(
     page.getByText(
       "Keep the signed original; only its fingerprint is recorded. The file is not uploaded or stored.",
@@ -390,7 +402,6 @@ test("demo fixes: wet-ink acceptance by choosing the file, a readable project, a
   await expect(
     page.getByRole("alert").filter({ hasText: "under 25.0 MB" }),
   ).toBeVisible();
-  await expect(record).toBeDisabled();
   // A real file shows its name and a short fingerprint; a changed file replaces it.
   const first = Buffer.from(`fictional signed original A ${randomUUID()}`);
   const second = Buffer.from(`fictional signed original B ${randomUUID()}`);
@@ -423,7 +434,11 @@ test("demo fixes: wet-ink acceptance by choosing the file, a readable project, a
   await expect(page.locator(`code[title="${digestOf(second)}"]`)).toHaveCount(
     0,
   );
-  await expect(record).toBeDisabled();
+  await expect(
+    page.getByText(
+      "Choose the signed original so its fingerprint can be recorded.",
+    ),
+  ).toBeVisible();
   await page.getByLabel(/Signed original/).setInputFiles({
     name: "signed-final.pdf",
     mimeType: "application/pdf",
@@ -545,6 +560,8 @@ test("demo fixes: wet-ink acceptance by choosing the file, a readable project, a
   await order.getByRole("button", { name: /^Reject/ }).click();
   await order.getByRole("button", { name: "Yes, reject", ...exact }).click();
   await expect(order.getByText("Rejected", exact)).toBeVisible();
+  // Focus stays on the order instead of falling back to the top of the page.
+  await expect(order).toBeFocused();
   await expect(order.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
   // An administrator may approve their own change order; the page says so and records it.
   const adminPage = await browser.newPage();
@@ -583,6 +600,32 @@ test("demo fixes: wet-ink acceptance by choosing the file, a readable project, a
     await expect(own).toContainText(
       `Approved by ${adminName} (administrator self-approval)`,
     );
+    // The customer's acceptance is typed in the page, not a browser prompt.
+    await own
+      .getByRole("button", { name: /^Record customer acceptance/ })
+      .click();
+    const acceptedAs = own.getByLabel("Customer name as accepted", exact);
+    await expect(acceptedAs).toBeFocused();
+    await own.getByRole("button", { name: "Confirm", ...exact }).click();
+    await expect(acceptedAs).toHaveAttribute("aria-invalid", "true");
+    await expect(
+      own.getByText("Enter the customer name as accepted."),
+    ).toBeVisible();
+    // Escape cancels the form and returns to the button.
+    await acceptedAs.press("Escape");
+    await expect(acceptedAs).toHaveCount(0);
+    await expect(
+      own.getByRole("button", { name: /^Record customer acceptance/ }),
+    ).toBeFocused();
+    await own
+      .getByRole("button", { name: /^Record customer acceptance/ })
+      .click();
+    await own
+      .getByLabel("Customer name as accepted", exact)
+      .fill("Pat Customer");
+    await own.getByRole("button", { name: "Confirm", ...exact }).click();
+    await expect(own.getByText("Customer accepted", exact)).toBeVisible();
+    await expect(own).toBeFocused();
   } finally {
     await adminPage.close();
   }

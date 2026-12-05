@@ -93,6 +93,12 @@ export async function resolveProposalSources(
       ),
     );
   if (!lead) throw new OperationError(404, "Opportunity not found");
+  // A closed opportunity keeps its proposal; only that proposal may be revised.
+  if (!input.proposalId && (lead.stage === "won" || lead.stage === "lost"))
+    throw new OperationError(
+      409,
+      "This opportunity is closed. Revise its existing proposal instead of creating a new one.",
+    );
   const [customer] = lead.customerId
     ? await db
         .select()

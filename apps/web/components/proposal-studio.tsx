@@ -213,7 +213,9 @@ export function ProposalStudio({
       let estimate: { id: string; version: number } | undefined;
       if (waitingForEstimate)
         throw new Error(
-          "The estimate has not loaded yet, so nothing was generated. Wait for it, or retry loading it.",
+          estimateState.failed
+            ? "The estimate could not be loaded. Reload and try again."
+            : "The estimate is still loading, so nothing was generated. Wait for it, or retry loading it.",
         );
       if (effectiveOpportunityId) {
         if (!estimateController.current)
