@@ -138,9 +138,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
           .delete(p.proposalVersions)
           .where(eq(p.proposalVersions.id, versionId)),
       ).rejects.toThrow();
-      await expect(
+      await guardRejects(
         db.execute(sql`truncate proposal_versions cascade`),
-      ).rejects.toThrow();
+        "truncate",
+      );
       const [retained] = await db
         .select()
         .from(p.proposalVersions)

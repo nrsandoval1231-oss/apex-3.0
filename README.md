@@ -140,7 +140,7 @@ Individual commands (from the repo root unless noted):
 
 | Command | What it runs |
 |---|---|
-| `corepack pnpm -r test` | Vitest unit and integration tests. **Fails** if integration files are collected without `DATABASE_URL`; `APEX_SKIP_DB_TESTS=1` runs unit tests only and prints that it is not a full pass. |
+| `corepack pnpm -r test` | Vitest unit and integration tests. Vitest migrates a template database and clones one per worker (up to 4) on the DATABASE_URL server, so the role needs superuser or CREATEDB. **Fails** if integration files are collected without `DATABASE_URL`; `APEX_SKIP_DB_TESTS=1` runs unit tests only and prints that it is not a full pass. |
 | `corepack pnpm --filter @apex/web test:e2e` | Playwright application suite at 375, 390, 768 and 1440 px (seed fixtures first). |
 | `corepack pnpm --filter @apex/web test:marketing` | Public website suite on Chromium and Firefox (`PLAYWRIGHT_WEBKIT=1` adds WebKit). |
 | `corepack pnpm --filter @apex/web test:proposals` | Proposal Studio browser suite. |

@@ -22,6 +22,7 @@ import {
   type Lead,
   type Property,
 } from "../lib/crm";
+import { rebaseAfterOwnChange, type OwnChange } from "../lib/lead-baseline";
 import { useTodayKey } from "./use-local-today";
 import { readJsonBody } from "../lib/read-json";
 import {
@@ -452,7 +453,10 @@ export function OpportunitiesView() {
               </div>
               <div>
                 <StatusBadge>{label(lead.stage)}</StatusBadge>
-                <GenerateProposalAction opportunityId={lead.id} />
+                <GenerateProposalAction
+                  opportunityId={lead.id}
+                  stage={lead.stage}
+                />
                 <small>
                   {data.users.find((u) => u.id === lead.ownerId)?.name ||
                     "Unassigned"}
@@ -572,10 +576,13 @@ function leadDefaults(lead?: Lead): LeadFormValues {
 }
 function LeadForm({
   lead,
+  ownChange = null,
   onClose,
   onSaved,
 }: {
   lead?: Lead;
+  /** The user's own change elsewhere on the page (a property), by version. */
+  ownChange?: OwnChange | null;
   onClose?: () => void;
   onSaved?: () => void;
 }) {
@@ -584,7 +591,15 @@ function LeadForm({
   const [message, setMessage] = useState("");
   const [baseline, setBaseline] = useState(lead);
   const [saveFailed, setSaveFailed] = useState(false);
-  const stale = Boolean(lead && baseline && lead.version !== baseline.version);
+  const rebased =
+    lead && baseline ? rebaseAfterOwnChange(baseline, lead, ownChange) : null;
+  // The user's own property change moves the version; it is not an outside change.
+  useEffect(() => {
+    if (rebased) setBaseline(rebased);
+  }, [rebased]);
+  const stale = Boolean(
+    lead && baseline && !rebased && lead.version !== baseline.version,
+  );
   const {
     register,
     handleSubmit,
@@ -901,6 +916,7 @@ export function OpportunityDetail({ id }: { id: string }) {
     };
   }, [id, historyKey]);
   const refreshDetail = () => setChanges((n) => n + 1);
+  const [ownChange, setOwnChange] = useState<OwnChange | null>(null);
   if (!data) return null;
   if (data.role === "member") return <AccessDenied />;
   if (!data.crm)
@@ -972,7 +988,7 @@ export function OpportunityDetail({ id }: { id: string }) {
         description={`${divisions[lead.division]} · ${lead.serviceInterest || "Service interest not provided"}`}
       >
         <StatusBadge>{label(lead.stage)}</StatusBadge>
-        <GenerateProposalAction opportunityId={lead.id} />
+        <GenerateProposalAction opportunityId={lead.id} stage={lead.stage} />
       </PageHeader>
       <div className="crm-contact-strip">
         {lead.email && (
@@ -997,7 +1013,12 @@ export function OpportunityDetail({ id }: { id: string }) {
           <section className="panel crm-section">
             <h2>Opportunity details</h2>
             <p>Keep contact information and the next step up to date.</p>
-            <LeadForm key={lead.id} lead={lead} onSaved={refreshDetail} />
+            <LeadForm
+              key={lead.id}
+              lead={lead}
+              ownChange={ownChange}
+              onSaved={refreshDetail}
+            />
           </section>
           <PropertySection
             lead={lead}
@@ -1009,7 +1030,10 @@ export function OpportunityDetail({ id }: { id: string }) {
                 .map((i) => i.payload.projectAddress)
                 .find((v): v is string => typeof v === "string" && !!v) ?? ""
             }
-            onSaved={refreshDetail}
+            onSaved={(change) => {
+              if (change) setOwnChange(change);
+              refreshDetail();
+            }}
           />
         </div>
         <div>
@@ -1100,7 +1124,7 @@ function PropertySection({
   properties: DetailProperty[] | null;
   propertiesFailed: boolean;
   inquiryAddress: string;
-  onSaved: () => void;
+  onSaved: (change?: OwnChange) => void;
 }) {
   const { mutate } = useOperations();
   const [pending, setPending] = useState(false);
@@ -1111,13 +1135,17 @@ function PropertySection({
     setPending(true);
     setMessage("");
     try {
-      await mutate(`/api/opportunities/${lead.id}`, "PATCH", {
+      const saved = (await mutate(`/api/opportunities/${lead.id}`, "PATCH", {
         version: lead.version,
         ...change,
-      });
+      })) as { version?: number } | undefined;
       setMessage(done);
       setAdding(false);
-      onSaved();
+      onSaved(
+        saved?.version === undefined
+          ? undefined
+          : { from: lead.version, to: saved.version },
+      );
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "Unable to save the property.",

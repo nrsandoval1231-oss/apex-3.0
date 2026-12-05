@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Money } from "../../../packages/domain/src/proposal";
 import {
   BillingScheduleFormError,
+  milestoneHeading,
   DEFAULT_TERM_ROWS,
   parseDollarsToMinor,
   parsePercentToBps,
@@ -23,6 +24,16 @@ function row(overrides: Partial<BillingTermRow>): BillingTermRow {
     ...overrides,
   };
 }
+
+describe("milestoneHeading", () => {
+  it("shows the kind only when it adds something", () => {
+    expect(milestoneHeading("Deposit", "Deposit")).toBe("Deposit");
+    expect(milestoneHeading(" deposit ", "Deposit")).toBe(" deposit ");
+    expect(milestoneHeading("Start of work", "Deposit")).toBe(
+      "Start of work · Deposit",
+    );
+  });
+});
 
 describe("parseDollarsToMinor", () => {
   it.each([
