@@ -1,7 +1,13 @@
+import { availableParallelism } from "node:os";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
+    // One PostgreSQL database per worker (tests/vitest-global-setup.ts creates
+    // exactly maxWorkers of them, indexed by VITEST_POOL_ID), so both are
+    // explicit rather than derived.
+    pool: "forks",
+    maxWorkers: Math.max(1, Math.min(4, availableParallelism())),
     include: [
       "lib/**/*.test.ts",
       "components/**/*.test.ts",
