@@ -467,6 +467,80 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(await again.json()).toMatchObject({ twoFactorRedirect: true });
     });
 
+    it("issues no trust record or cookie and still demands the second factor after the clock steps back", async () => {
+      const user = await createUser("admin");
+      const { secret } = await enroll(user);
+      const ip = randomIp();
+      const jar: Jar = new Map();
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        const now = Date.now();
+        vi.setSystemTime(now);
+        await signIn(user.email, ip, jar);
+        const verified = await call("/two-factor/verify-totp", {
+          body: { code: totp(secret), trustDevice: true },
+          ip,
+          jar,
+          keepExpired: true,
+        });
+        expect(verified.status).toBe(200);
+        expect(
+          verified.headers
+            .getSetCookie()
+            .some((line) => line.includes("trust_device")),
+        ).toBe(false);
+        const records = await db
+          .select()
+          .from(s.verification)
+          .where(
+            and(
+              like(s.verification.identifier, "trust-device-%"),
+              eq(s.verification.value, user.id),
+            ),
+          );
+        expect(records).toHaveLength(0);
+        // A backward step: any record issued "now" with a zero lifetime would look valid again.
+        vi.setSystemTime(now - 60_000);
+        const again = await signIn(user.email, ip, jar);
+        expect(await again.json()).toMatchObject({ twoFactorRedirect: true });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("ignores a still-valid trust record and correctly signed trust cookie that already exist", async () => {
+      const user = await createUser("manager");
+      await enroll(user);
+      // Exactly what the plugin issues for trustDevice: true with a 30-day lifetime.
+      const secret = process.env.BETTER_AUTH_SECRET!;
+      const identifier = `trust-device-${crypto.randomUUID().replaceAll("-", "")}`;
+      await db.insert(s.verification).values({
+        id: crypto.randomUUID(),
+        identifier,
+        value: user.id,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      });
+      const token = createHmac("sha256", secret)
+        .update(`${user.id}!${identifier}`)
+        .digest("base64url");
+      const value = `${token}!${identifier}`;
+      const signature = createHmac("sha256", secret)
+        .update(value)
+        .digest("base64");
+      const jar: Jar = new Map([
+        [
+          "better-auth.trust_device",
+          encodeURIComponent(`${value}.${signature}`),
+        ],
+      ]);
+      const response = await signIn(user.email, randomIp(), jar);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ twoFactorRedirect: true });
+      expect(
+        [...jar.keys()].some((name) => name.includes("session_token")),
+      ).toBe(false);
+    });
+
     it("revokes password-only sessions created before enrollment while keeping the enrolling session", async () => {
       const user = await createUser("admin");
       const before: Jar = new Map();
