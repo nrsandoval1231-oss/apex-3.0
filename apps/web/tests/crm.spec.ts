@@ -755,16 +755,15 @@ test("the calendar shows an open opportunity's consultation and follow-up, linki
   expect(created.ok()).toBe(true);
   const { id } = await created.json();
   await page.goto(`/calendar?date=${today}`);
-  await page
-    .getByRole("button", { name: `All day, Consultation: ${name}` })
-    .click();
+  // A day grid shows only three events and other tests' leads share today, so use the
+  // selected day's agenda, which lists every event.
+  const agenda = page.locator(".agenda-event");
+  await agenda.filter({ hasText: `Consultation: ${name}` }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(`Consultation: ${name}`);
   await expect(
     dialog.getByRole("link", { name: /Open opportunity/ }),
   ).toHaveAttribute("href", `/opportunities/${id}`);
   await page.keyboard.press("Escape");
-  await expect(
-    page.getByRole("button", { name: `All day, Follow up: ${name}` }),
-  ).toBeVisible();
+  await expect(agenda.filter({ hasText: `Follow up: ${name}` })).toBeVisible();
 });
