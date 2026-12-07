@@ -5,12 +5,17 @@ import test from "node:test";
 import {
   buildCheckin,
   buildFailure,
+  checkinStatusFor,
   parseArgs,
   parseDsn,
+  pickStage,
+  planFinish,
   run,
+  shouldReportFailure,
 } from "./sentry-ci-report.mjs";
 
 const DSN = "https://abc123publickey@o1.ingest.sentry.io/4242";
+const ID = "11111111-2222-4333-8444-555555555555";
 const lines = (text) =>
   text
     .trimEnd()
@@ -25,7 +30,7 @@ const checkinArgs = [
   "--monitor",
   "apex-ci",
   "--id",
-  "11111111-2222-4333-8444-555555555555",
+  ID,
   "--status",
   "ok",
   "--duration",
@@ -52,6 +57,26 @@ const failureArgs = [
   "--environment",
   "main",
 ];
+const finishArgs = (jobStatus, extra = []) => [
+  "finish",
+  "--job-status",
+  jobStatus,
+  "--title",
+  "CI",
+  "--run-url",
+  "https://github.com/o/r/actions/runs/1",
+  "--sha",
+  "0123456789abcdef",
+  "--environment",
+  "main",
+  ...extra,
+];
+const cliEnv = (dsn) => ({ PATH: process.env.PATH, SENTRY_CI_DSN: dsn });
+const cli = (args, dsn) =>
+  spawnSync(process.execPath, ["scripts/sentry-ci-report.mjs", ...args], {
+    env: cliEnv(dsn),
+    encoding: "utf8",
+  });
 
 test("parses a DSN", () => {
   assert.deepEqual(parseDsn(DSN), {
@@ -66,8 +91,26 @@ test("parses a DSN", () => {
     "http://k@h/1",
     "https://h/1",
     "https://k@h/x",
+    "https://k@h/prefix/1",
   ])
     assert.throws(() => parseDsn(bad));
+});
+
+test("parseArgs errors and lists", () => {
+  assert.throws(() => parseArgs(["positional"]), /Unexpected argument/);
+  assert.throws(() => parseArgs(["--monitor"]), /Missing value/);
+  const opts = parseArgs([
+    "--tag",
+    "a=1",
+    "--tag",
+    "b=2",
+    "--outcome",
+    "x=y",
+    "--dry-run",
+  ]);
+  assert.deepEqual(opts.tags, ["a=1", "b=2"]);
+  assert.deepEqual(opts.outcomes, ["x=y"]);
+  assert.equal(opts.dryRun, true);
 });
 
 test("check-in envelope shape", () => {
@@ -82,15 +125,19 @@ test("check-in envelope shape", () => {
   assert.equal(payload.duration, 12.5);
   assert.equal(payload.environment, "main");
   assert.deepEqual(payload.monitor_config, {
-    schedule: { type: "interval", value: 1, unit: "week" },
-    checkin_margin: 10080,
+    schedule: { type: "interval", value: 1, unit: "month" },
+    checkin_margin: 40320,
     max_runtime: 45,
     failure_issue_threshold: 1,
     recovery_threshold: 1,
     timezone: "UTC",
   });
+  const bad = (extra) =>
+    buildCheckin(parseArgs(["--monitor", "m", "--status", "ok", ...extra]));
+  assert.throws(() => bad(["--id", "not-a-uuid"]), /UUID/);
+  assert.throws(() => bad(["--id", "zzzzzzzz-2222-4333-8444-555555555555"]));
   assert.throws(() =>
-    buildCheckin(parseArgs(["--monitor", "m", "--id", "i", "--status", "bad"])),
+    buildCheckin(parseArgs(["--monitor", "m", "--id", ID, "--status", "bad"])),
   );
 });
 
@@ -104,13 +151,84 @@ test("failure envelope shape", () => {
   assert.ok(payload.timestamp);
   assert.equal(payload.level, "error");
   assert.equal(payload.message, "CI failed at lint on 0123456");
-  assert.deepEqual(payload.fingerprint, ["apex-ci", "CI", "lint"]);
-  assert.equal(payload.release, "0123456789abcdef");
+  assert.deepEqual(payload.fingerprint, ["apex-ci", "CI", "lint", "main"]);
+  assert.equal("release" in payload, false);
   assert.equal(payload.environment, "main");
-  assert.deepEqual(payload.tags, { branch: "main", pr: "7", stage: "lint" });
+  assert.deepEqual(payload.tags, {
+    branch: "main",
+    pr: "7",
+    stage: "lint",
+    commit: "0123456789abcdef",
+  });
   assert.deepEqual(payload.extra, {
     run_url: "https://github.com/o/r/actions/runs/1",
   });
+});
+
+test("status mapping", () => {
+  assert.equal(checkinStatusFor("success"), "ok");
+  assert.equal(checkinStatusFor("cancelled"), "ok");
+  assert.equal(checkinStatusFor("failure"), "error");
+  assert.equal(shouldReportFailure("failure"), true);
+  assert.equal(shouldReportFailure("cancelled"), false);
+  assert.equal(shouldReportFailure("success"), false);
+});
+
+test("stage selection", () => {
+  const outcomes = [
+    { step: "install", outcome: "success" },
+    { step: "ci_sh", outcome: "failure" },
+    { step: "receipt", outcome: "skipped" },
+  ];
+  const base = { outcomes, stageFileStep: "ci_sh" };
+  assert.equal(pickStage({ ...base, stageFileText: "lint\n" }), "lint");
+  assert.equal(pickStage({ ...base, stageFileText: "" }), "ci_sh");
+  assert.equal(pickStage({ ...base, stageFileText: undefined }), "ci_sh");
+  // The stage file is ignored unless the ci.sh step itself failed.
+  const early = [
+    { step: "install", outcome: "failure" },
+    { step: "ci_sh", outcome: "skipped" },
+  ];
+  assert.equal(
+    pickStage({
+      outcomes: early,
+      stageFileText: "lint",
+      stageFileStep: "ci_sh",
+    }),
+    "install",
+  );
+  assert.equal(
+    pickStage({ outcomes: [], stageFileText: "x", stageFileStep: "ci_sh" }),
+    "unknown",
+  );
+});
+
+test("finish plans the closing reports", () => {
+  const plan = (status, extra) =>
+    planFinish(parseArgs(finishArgs(status, extra).slice(1)));
+  const ci = ["--checkin", "true", "--monitor", "apex-ci", "--id", ID];
+  assert.equal(plan("failure", []).length, 1); // PR or manual: event only
+  assert.equal(plan("cancelled", []).length, 0);
+  assert.equal(plan("success", []).length, 0);
+  assert.equal(plan("success", ci).length, 1);
+  assert.equal(plan("cancelled", ci).length, 1);
+  assert.equal(plan("failure", ci).length, 2);
+  const [, , closing] = lines(plan("cancelled", ci)[0]());
+  assert.equal(closing.status, "ok");
+  const [, , failed] = lines(
+    plan("failure", [
+      ...ci,
+      "--auto-rollback",
+      "failure",
+      "--outcome",
+      "smoke=failure",
+    ])[1](),
+  );
+  assert.equal(
+    failed.message,
+    "CI (rollback failed) failed at smoke on 0123456",
+  );
+  assert.equal(failed.tags.auto_rollback, "failure");
 });
 
 test("sends with the documented URL and headers", async () => {
@@ -139,6 +257,33 @@ test("sends with the documented URL and headers", async () => {
   assert.ok(!io.out.join("\n").includes("abc123publickey"));
 });
 
+test("finish sends the check-in and the event", async () => {
+  const bodies = [];
+  const code = await run(
+    finishArgs("failure", [
+      "--checkin",
+      "true",
+      "--monitor",
+      "apex-ci",
+      "--id",
+      ID,
+    ]),
+    { SENTRY_CI_DSN: DSN },
+    {
+      ...capture(),
+      fetchImpl: async (_u, init) => (
+        bodies.push(init.body),
+        { ok: true, status: 200 }
+      ),
+    },
+  );
+  assert.equal(code, 0);
+  assert.deepEqual(
+    bodies.map((b) => lines(b)[1].type),
+    ["check_in", "event"],
+  );
+});
+
 test("a missing DSN skips with exit 0", async () => {
   const io = capture();
   const code = await run(
@@ -148,23 +293,20 @@ test("a missing DSN skips with exit 0", async () => {
   );
   assert.equal(code, 0);
   assert.deepEqual(io.out, ["Sentry CI reporting skipped: no SENTRY_CI_DSN"]);
-  const result = spawnSync(
-    process.execPath,
-    ["scripts/sentry-ci-report.mjs", ...checkinArgs],
-    {
-      env: { PATH: process.env.PATH, SENTRY_CI_DSN: "" },
-      encoding: "utf8",
-    },
-  );
+  const result = cli(checkinArgs, "");
   assert.equal(result.status, 0);
   assert.match(result.stdout, /skipped: no SENTRY_CI_DSN/);
 });
 
-test("network failure, bad status and bad DSN all exit 0 without leaking the DSN", async () => {
+test("network error, timeout, 4xx and 5xx all exit 0 without leaking the DSN", async () => {
   for (const fetchImpl of [
     async () => {
       throw new Error(`connect failed to ${DSN}`);
     },
+    async () => {
+      throw new DOMException("The operation timed out", "TimeoutError");
+    },
+    async () => ({ ok: false, status: 429 }),
     async () => ({ ok: false, status: 500 }),
   ]) {
     const io = capture();
@@ -174,29 +316,52 @@ test("network failure, bad status and bad DSN all exit 0 without leaking the DSN
     );
     assert.match(io.out.join("\n"), /warning \(ignored\)/);
     assert.ok(!io.out.join("\n").includes("abc123publickey"));
+    assert.ok(!io.out.join("\n").includes("o1.ingest.sentry.io"));
   }
-  const io = capture();
-  assert.equal(
-    await run(checkinArgs, { SENTRY_CI_DSN: "garbage-secret" }, io),
-    0,
+  const timeout = capture();
+  await run(
+    failureArgs,
+    { SENTRY_CI_DSN: DSN },
+    {
+      ...timeout,
+      fetchImpl: async () => {
+        throw new DOMException("x", "TimeoutError");
+      },
+    },
   );
-  assert.ok(!io.out.join("\n").includes("garbage-secret"));
-  assert.equal(await run(["bogus"], { SENTRY_CI_DSN: DSN }, capture()), 0);
+  assert.match(timeout.out.join("\n"), /timed out/);
 });
 
-test("dry run prints the envelope with the key and host redacted", async () => {
-  const io = capture();
-  assert.equal(
-    await run(
-      [...failureArgs, "--dry-run"],
-      { SENTRY_CI_DSN: DSN },
-      { ...io, fetchImpl: async () => assert.fail("must not send") },
-    ),
-    0,
-  );
-  const text = io.out.join("\n");
-  assert.ok(!text.includes("abc123publickey"));
-  assert.ok(!text.includes("o1.ingest.sentry.io"));
-  assert.match(text, /sentry_key=<redacted>/);
-  assert.match(text, /"type":"event"/);
+test("the CLI exits 0 with a garbage DSN, an unknown command or bad arguments, printing no DSN", () => {
+  for (const [args, dsn] of [
+    [checkinArgs, "garbage-secret-dsn"],
+    [["bogus"], DSN],
+    [["checkin", "--monitor"], DSN],
+    [["checkin", "--monitor", "m", "--id", "nope", "--status", "ok"], DSN],
+  ]) {
+    const result = cli(args, dsn);
+    assert.equal(result.status, 0);
+    const text = result.stdout + result.stderr;
+    assert.match(text, /warning \(ignored\)/);
+    assert.ok(!text.includes(dsn));
+    assert.ok(!text.includes("abc123publickey"));
+  }
+});
+
+test("dry run needs no DSN and redacts the key and host", async () => {
+  for (const env of [{ SENTRY_CI_DSN: DSN }, {}]) {
+    const io = capture();
+    assert.equal(
+      await run([...failureArgs, "--dry-run"], env, {
+        ...io,
+        fetchImpl: async () => assert.fail("must not send"),
+      }),
+      0,
+    );
+    const text = io.out.join("\n");
+    assert.ok(!text.includes("abc123publickey"));
+    assert.ok(!text.includes("o1.ingest.sentry.io"));
+    assert.match(text, /sentry_key=<redacted>/);
+    assert.match(text, /"type":"event"/);
+  }
 });

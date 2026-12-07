@@ -81,10 +81,15 @@ CI_SKIPPED=()
 if ((SKIP_E2E)); then CI_SKIPPED+=("Playwright application and marketing suites and local app smokes (APEX_CI_SKIP_E2E=1)"); fi
 if ((SKIP_WORKER)); then CI_SKIPPED+=("Worker build and smokes (APEX_CI_SKIP_WORKER=1)"); fi
 
+# Lets the workflow report which stage a failed run was in (sentry-ci-report.mjs).
+# Best effort: the redirect order silences an unwritable file, and it never fails the run.
+ci_record_stage() {
+  if [[ -n "${CI_STAGE_FILE:-}" ]]; then printf '%s\n' "$1" 2>/dev/null >"$CI_STAGE_FILE" || true; fi
+}
+
 ci_stage() {
   CI_STAGE="$1"
-  # Lets the workflow report which stage a failed run was in (sentry-ci-report.mjs).
-  if [[ -n "${CI_STAGE_FILE:-}" ]]; then printf '%s\n' "$1" >"$CI_STAGE_FILE" 2>/dev/null || true; fi
+  ci_record_stage "$1"
   echo
   echo "==> CI stage: $1"
 }
@@ -239,6 +244,7 @@ ci_tool_preflight() {
 ci_finish() {
   local what="$1" ran_all="$2" ran_skipped="$3"
   CI_STAGE="finished"
+  ci_record_stage "finished"
   echo
   if ((${#CI_SKIPPED[@]} > 0)); then
     echo "$what PASSED WITH EXPLICIT SKIPS: $(ci_skipped_names) ($ran_skipped; this is NOT a full pass)"
