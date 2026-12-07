@@ -344,6 +344,28 @@ describe("deterministic proposal PDF", () => {
       "Prepared for FictionalHomeowner Test",
     );
   });
+  it("still renders text only the body font can draw, in the vision and in descriptions", async () => {
+    const doc = documentFixture();
+    doc.vision = "A quiet retreat \uFFFD with room to grow.";
+    doc.materials = [
+      { name: "Fictional plaster", description: "Soft \uFFFD finish" },
+    ];
+    const pages = await extractPdfPages((await renderProposalPdf(doc)).bytes);
+    expect(pages).toHaveLength(3);
+    expect(pages[0]).toContain("A quiet retreat");
+    expect(pages[1]).toContain("Soft");
+  });
+  it("keeps a normal-length customer name on one line in every page header", async () => {
+    for (const name of [
+      "Fictional estimate homeowner",
+      "Fictional Estimate Homeowner and Family Trust of Lubbock",
+    ]) {
+      const doc = { ...documentFixture(), customerName: name };
+      const pages = await extractPdfPages((await renderProposalPdf(doc)).bytes);
+      // Read the way the integration tests read it: no whitespace normalising.
+      for (const page of pages) expect(page).toContain(`Prepared for ${name}`);
+    }
+  });
   it("names the field when the heading font cannot draw a character", async () => {
     const doc = documentFixture();
     doc.title = "Fictional \u4e2d pool";

@@ -37,6 +37,56 @@ import {
 
 const bytes = (base64: string) =>
   Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+/**
+ * The pinned fonts never change, so decode each once and parse each WOFF once per isolate:
+ * inflating four fonts on every render was most of the render's CPU time. pdf-lib asks
+ * fontkit to parse the exact byte array it is given, so the array identity is the cache key.
+ */
+const decoded = new Map<string, Uint8Array>();
+const fontBytes = (base64: string) => {
+  let value = decoded.get(base64);
+  if (!value) decoded.set(base64, (value = bytes(base64)));
+  return value;
+};
+type TableStream = {
+  buffer: unknown;
+  constructor: new (buffer: unknown) => TableStream;
+};
+type ParsedFont = {
+  stream: unknown;
+  _getTableStream(tag: string): TableStream | null;
+};
+/**
+ * fontkit inflates a WOFF table again every time a glyph asks for it (the whole glyf table
+ * per glyph). Keep each inflated table so a render inflates it once, not once per glyph.
+ */
+const keepInflatedTables = (font: ParsedFont) => {
+  const original = font._getTableStream.bind(font),
+    inflated = new Map<string, TableStream>();
+  font._getTableStream = (tag) => {
+    const hit = inflated.get(tag);
+    if (hit) return new hit.constructor(hit.buffer);
+    const stream = original(tag);
+    if (stream && (stream as unknown) !== font.stream)
+      inflated.set(tag, stream);
+    return stream;
+  };
+  return font;
+};
+const parsedFonts = new WeakMap<Uint8Array, unknown>();
+const cachedFontkit = {
+  create: (data: Uint8Array, postscriptName?: string) => {
+    let font = parsedFonts.get(data);
+    if (!font)
+      parsedFonts.set(
+        data,
+        (font = keepInflatedTables(
+          fontkit.create(data, postscriptName) as unknown as ParsedFont,
+        )),
+      );
+    return font;
+  },
+} as unknown as typeof fontkit;
 const hexColor = (value: string) =>
   rgb(
     parseInt(value.slice(1, 3), 16) / 255,
@@ -95,21 +145,21 @@ export async function renderProposalPdf(
     pages = proposalPages(document, palette),
     status = proposalStatusLabel(document);
   const pdf = await PDFDocument.create({ updateMetadata: false });
-  pdf.registerFontkit(fontkit);
-  const heading = await pdf.embedFont(bytes(headingFont.base64), {
+  pdf.registerFontkit(cachedFontkit);
+  const heading = await pdf.embedFont(fontBytes(headingFont.base64), {
     subset: true,
     customName: "APEXMontserrat",
   });
-  const body = await pdf.embedFont(bytes(bodyFont.base64), {
+  const body = await pdf.embedFont(fontBytes(bodyFont.base64), {
     subset: true,
     customName: "APEXOpenSans",
   });
-  const serif = await pdf.embedFont(bytes(serifFont.base64), {
+  const serif = await pdf.embedFont(fontBytes(serifFont.base64), {
     subset: true,
     customName: "APEXCormorant",
     features: { lnum: true },
   });
-  const serifItalic = await pdf.embedFont(bytes(serifItalicFont.base64), {
+  const serifItalic = await pdf.embedFont(fontBytes(serifItalicFont.base64), {
     subset: true,
     customName: "APEXCormorantItalic",
     features: { lnum: true },
@@ -139,7 +189,11 @@ export async function renderProposalPdf(
   };
   /** The display serif for a string it can draw; otherwise the (fully checked) heading font. */
   const display = (text: string, preferred: PDFFont = serif) =>
-    covers(preferred, text) ? preferred : heading;
+    covers(preferred, text)
+      ? preferred
+      : covers(heading, text)
+        ? heading
+        : body;
   const bodyCharacters = characterSets.get(body)!,
     headingCharacters = characterSets.get(heading)!;
   for (const character of clean(JSON.stringify(document))) {
@@ -203,8 +257,10 @@ export async function renderProposalPdf(
     align: "left" | "center" | "right" = "left",
     spacing = 1.1,
     font: PDFFont = heading,
+    // The required plan caveat keeps its exact wording and case.
+    upper = true,
   ) => {
-    const label = clean(text),
+    const label = upper ? clean(text).toUpperCase() : clean(text),
       full = widthOf(label, size, font) + spacing * [...label].length,
       x =
         align === "left" ? at : align === "center" ? at - full / 2 : at - full;
@@ -291,21 +347,30 @@ export async function renderProposalPdf(
       height: logoH,
     });
     const middle = margin + 178,
-      middleWidth = pageWidth - margin - 128 - middle;
+      middleWidth = pageWidth - margin - middle;
     caps(
       "Custom pool design proposal",
       middle,
-      pageHeight - 56,
+      pageHeight - 74,
       7,
       navy,
       "left",
       1.2,
     );
+    // The status sits above, at the right, so the name has the whole width to the margin and
+    // stays on one line: it is shrunk a little before it is ever wrapped.
     const preparedFont = display(pages.vision.preparedFor, serifItalic);
+    let preparedSize = 13;
+    while (
+      preparedSize > 10.5 &&
+      widthOf(pages.vision.preparedFor, preparedSize, preparedFont) >
+        middleWidth
+    )
+      preparedSize -= 0.5;
     const prepared = wrap(
       pages.vision.preparedFor,
       preparedFont,
-      13,
+      preparedSize,
       middleWidth,
     );
     prepared.slice(0, 2).forEach((line, i) => {
@@ -313,30 +378,37 @@ export async function renderProposalPdf(
       if (i === 1 && prepared.length > 2) {
         while (
           text.length > 3 &&
-          widthOf(`${text}...`, 13, preparedFont) > middleWidth
+          widthOf(`${text}...`, preparedSize, preparedFont) > middleWidth
         )
           text = text.slice(0, -1);
         text = `${text}...`;
       }
-      drawText(text, middle, pageHeight - 74 - i * 14, 13, preparedFont, mute);
+      drawText(
+        text,
+        middle,
+        pageHeight - 89 - i * 11.5,
+        preparedSize,
+        preparedFont,
+        mute,
+      );
     });
     caps(
       status.line1,
       pageWidth - margin,
-      pageHeight - 56,
-      6.8,
+      pageHeight - 52,
+      8,
       mute,
       "right",
-      0.9,
+      0.6,
     );
     caps(
       status.line2,
       pageWidth - margin,
-      pageHeight - 70,
-      6.8,
+      pageHeight - 64,
+      8,
       mute,
       "right",
-      0.9,
+      0.6,
     );
     rule(margin, pageHeight - 108, contentWidth, gold, 0.7);
     y = pageHeight - 136;
@@ -405,7 +477,11 @@ export async function renderProposalPdf(
       );
   const icon = (title: string, x: number, top: number) => {
     const shape =
-      title === "Not included" ? "M5 19L19 5" : "M7.5 12.5L10.5 15.5L16.5 8.5";
+      title === "Not included"
+        ? "M5 19L19 5"
+        : title === "Included"
+          ? "M7.5 12.5L10.5 15.5L16.5 8.5"
+          : "M10.2 12A1.8 1.8 0 1 1 13.8 12A1.8 1.8 0 1 1 10.2 12Z";
     for (const d of ["M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z", shape])
       page.drawSvgPath(d, {
         x,
@@ -472,7 +548,7 @@ export async function renderProposalPdf(
       ? wrap(planCaveat(v.plan.geometry), body, 8.5, contentWidth)
       : [],
     captionHeight = v.plan
-      ? (v.plan.preliminary ? 13 : 0) + captionLines.length * 11 + 10
+      ? (v.plan.preliminary ? 14 : 0) + captionLines.length * 11 + 10
       : 0,
     textHeight =
       30 +
@@ -509,12 +585,14 @@ export async function renderProposalPdf(
         PROPOSAL_PRELIMINARY_PLAN_LABEL,
         pageWidth / 2,
         y,
-        7,
+        8.5,
         navy,
         "center",
-        1,
+        0.8,
+        heading,
+        false,
       );
-      y -= 13;
+      y -= 14;
     }
     for (const line of captionLines) {
       centred(line, y, 8.5, body, mute);
@@ -741,15 +819,7 @@ export async function renderProposalPdf(
       color: navy,
     });
     caps("APEX DESIGNER POOLS", margin, 48, 7.5, bandText, "left", 1.3);
-    caps(
-      v.status.toUpperCase(),
-      pageWidth - margin,
-      48,
-      7.5,
-      bandGold,
-      "right",
-      1.1,
-    );
+    caps(v.status, pageWidth - margin, 48, 7.5, bandGold, "right", 1.1);
     drawText(proposalFooterLabel(document), margin, 30, 7.5, body, bandMuted);
     const label = `${index + 1} / ${allPages.length}`;
     drawText(

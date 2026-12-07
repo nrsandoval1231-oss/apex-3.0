@@ -1006,10 +1006,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
       for (const text of [bare.html, bare.pdf]) {
         expect(text).toMatch(
-          /Included\s*•?\s*To be confirmed with your APEX team\./i,
+          /Included\s*•?\s*To be confirmed with your APEX team\./,
         );
         expect(text).toMatch(
-          /Not included\s*•?\s*To be confirmed with your APEX team\./i,
+          /Not included\s*•?\s*To be confirmed with your APEX team\./,
         );
       }
       // S3: the no-product record reads that way only once confirmed.

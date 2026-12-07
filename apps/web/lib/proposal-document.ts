@@ -245,12 +245,20 @@ export type ProposalRenderOptions = {
   photos?: readonly (ProposalPhoto | null | undefined)[];
 };
 /** A photo is drawn only from an embedded raster image; anything else is dropped. */
+// Photos are drawn by the browser document only (the PDF skips them) and are not part of the
+// snapshot content hash, so they are capped and limited to embedded raster images.
+const MAX_PHOTO_SOURCE = 400_000;
 const photoSource =
   /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 export const safeProposalPhoto = (
   photo: ProposalPhoto | null | undefined,
 ): ProposalPhoto | null =>
-  photo && photoSource.test(photo.src) && photo.alt.trim() ? photo : null;
+  photo &&
+  photo.src.length <= MAX_PHOTO_SOURCE &&
+  photoSource.test(photo.src) &&
+  photo.alt.trim()
+    ? photo
+    : null;
 export type ProposalPages = {
   vision: {
     subtitle: string;
@@ -333,6 +341,7 @@ export function proposalPoolFeatures(d: ProposalDocument): PoolFeatures {
  */
 export function proposalPages(
   value: ProposalDocument,
+  // Kept so every renderer shares one call shape; the page model no longer depends on it.
   _palette: ProposalPalette = DEFAULT_PROPOSAL_PALETTE,
   options: ProposalRenderOptions = {},
 ): ProposalPages {
@@ -399,7 +408,7 @@ export function proposalPages(
       eyebrow: "Materials and scope",
       title: "The details",
       intro: !d.materials.length
-        ? [PROPOSAL_MATERIALS_PENDING]
+        ? [PROPOSAL_MATERIALS_PENDING, PROPOSAL_NO_SUBSTITUTES]
         : noneApply
           ? []
           : materialsArePreliminary(d)
@@ -457,7 +466,7 @@ header{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:2
 .kicker,.head-status,.kicker-line,.label-heading,.cat,footer,.subtitle,.investment caption,.plan-prelim,.total-label{${CAPS}}
 .kicker{display:block;font-size:10.5px;line-height:1.5;color:#1f3443}
 .prep{display:block;font:italic 500 20px/1.3 ${SERIF};color:#5a5142;margin-top:1px}
-.head-status{font-size:9.5px;line-height:1.8;text-align:right;color:#6b6256;letter-spacing:.14em}
+.head-status{font-size:10px;line-height:1.8;text-align:right;color:#6b6256;letter-spacing:.14em}
 h1,h2,h3{font-family:${SERIF};font-weight:500;color:#1f3443;margin:0}
 h1{font-size:42px;line-height:1.08}h1 em{font-style:italic;color:#8a6a3a}
 .kicker-line{margin:30px 0 6px;font-size:10.5px;color:#8a6a3a}
@@ -466,7 +475,7 @@ h1{font-size:42px;line-height:1.08}h1 em{font-style:italic;color:#8a6a3a}
 .subtitle{margin:0;font-size:11px;line-height:1.5;letter-spacing:.3em;color:#1f3443}.cover .gold-rule{margin:14px 0 0;width:64px;height:2px}
 .site{margin:14px 0 0;color:#5a5142;font-size:13.5px}
 .plan{margin:6px 0 0}.vision-plan{display:block;width:100%;height:auto;max-height:620px;margin:0 auto}
-.plan figcaption{text-align:center;font-size:12.5px;line-height:1.5;color:#5a5142;margin:2px 0 0}.plan figcaption span{display:block}.plan .plan-prelim{font-size:10.5px;color:#1f3443;letter-spacing:.14em}
+.plan figcaption{text-align:center;font-size:12.5px;line-height:1.5;color:#5a5142;margin:2px 0 0}.plan figcaption span{display:block}.plan .plan-prelim{font-size:11.5px;color:#1f3443;letter-spacing:.14em}
 .label-heading{display:flex;align-items:center;gap:16px;margin:0 0 12px;font-size:11px;line-height:1.4;color:#1f3443}.label-heading::before,.label-heading::after{content:"";flex:1;height:1px;background:#b08d57}.label-heading.left::before{display:none}
 .vision-copy{max-width:66ch;margin:18px auto 0;text-align:center}.vision-copy .lead{font:italic 500 25px/1.42 ${SERIF};color:#1f3443;margin:0 0 14px}.vision-copy .design p{font-size:13px;line-height:1.6;color:#5a5142;margin:4px 0}
 p{margin:12px 0}li{margin:7px 0}.intro{max-width:78ch;color:#4a4339}
@@ -486,16 +495,16 @@ p{margin:12px 0}li{margin:7px 0}.intro{max-width:78ch;color:#4a4339}
 .foot{margin:0 calc(-1*var(--px));background:#1f3443;color:#f4efe3;padding:14px var(--px) 12px}
 footer{display:flex;align-items:center;justify-content:space-between;gap:20px;font-size:10px;line-height:1.5;color:#f4efe3}footer span:last-child{text-align:right;color:#d8c398}
 .receipt{display:flex;justify-content:space-between;gap:20px;margin-top:6px;font-size:10px;line-height:1.5;color:#c9d0d6;word-break:break-all}.receipt span:last-child{white-space:nowrap;flex:none}
-h1,h2,h3,.prep,.lead,.spec,.investment td:last-child,.investment .total td:first-child{font-variant-numeric:lining-nums;font-feature-settings:"lnum"}
+.proposal-page :is(h1,h2,h3,.prep,.lead,.spec,.investment td:last-child,.investment .total td:first-child){font-variant-numeric:lining-nums;font-feature-settings:"lnum"}
 @media(max-width:600px){.proposal-book{padding:0 8px;margin:8px auto}.proposal-page{--px:18px;padding-top:22px;min-height:0}header{grid-template-columns:1fr auto;gap:12px 14px}.head-title{grid-column:1/-1;order:3}header img{width:132px}.head-status{font-size:8.5px}h1{font-size:34px}.cover h1{font-size:38px}.subtitle{font-size:9.5px;letter-spacing:.2em}.vision-copy .lead{font-size:21px}.entries{grid-template-columns:1fr}.entry,.entry:nth-child(even){padding:16px 0;border-left:0}.lists{grid-auto-flow:row;grid-auto-columns:auto;margin-top:12px}.scope,.scope:last-child{padding:18px 0 0;margin-top:18px;border-left:0;border-top:1px solid #d9cfba}.scope:first-child{padding-top:0;margin-top:0;border-top:0}.terms-grid{grid-template-columns:1fr}.investment td:last-child{font-size:18px}.investment .total td:last-child{font-size:32px}footer,.receipt{font-size:9px}}
 @page{size:A4;margin:0}
 @media print{html{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}.proposal-book{max-width:none;margin:0;padding:0}.proposal-page{--px:14mm;page-break-after:always;break-after:page;box-shadow:none;border:0;margin:0;min-height:296.5mm;height:auto;padding:9mm var(--px) 0}.proposal-page:last-child{page-break-after:auto;break-after:auto}.page-body{padding-bottom:6mm}
-body{font-size:13px;line-height:1.5}header{padding-bottom:12px}header img{width:140px}.prep{font-size:17px}.head-status{font-size:8.5px;letter-spacing:.1em}h1{font-size:36px}.cover{padding-top:16px}.cover h1{font-size:44px;margin-bottom:10px}.site{margin-top:6px}.vision-plan{max-height:112mm}.plan figcaption{margin:0}.vision-copy{margin-top:16px}.vision-copy .lead{font-size:25px;line-height:1.35;margin-bottom:10px}.vision-copy .design p{font-size:12.5px;line-height:1.55;margin:3px 0}.label-heading{margin-bottom:8px}
+body{font-size:13px;line-height:1.5}header{padding-bottom:12px}header img{width:140px}.prep{font-size:17px}.head-status{font-size:10px;letter-spacing:.06em}h1{font-size:36px}.cover{padding-top:16px}.cover h1{font-size:44px;margin-bottom:10px}.site{margin-top:6px}.vision-plan{max-height:112mm}.plan figcaption{margin:0}.vision-copy{margin-top:16px}.vision-copy .lead{font-size:25px;line-height:1.35;margin-bottom:10px}.vision-copy .design p{font-size:12.5px;line-height:1.55;margin:3px 0}.label-heading{margin-bottom:8px}
 .kicker-line{margin-top:16px}.gold-rule{margin:10px 0 4px}p{margin:8px 0}li{margin:5px 0}.entries{margin-bottom:16px}.entry{padding-top:12px;padding-bottom:12px}.entry:nth-child(even){padding-top:12px;padding-bottom:12px}.entry h3{font-size:22px}.entry .spec{font-size:15px}.lists{margin-top:12px}.scope li{font-size:12.5px;margin:4px 0}.scope h2{font-size:23px}
 .investment{margin-top:18px}.selections{margin-top:14px}.terms-grid{margin-top:20px}.investment .total td:first-child{font-size:22px}.investment td{padding:9px 0}.investment .total td{padding:14px 0 12px}.investment .total td:last-child{font-size:40px}.fine{margin-top:14px;padding-top:10px}.entry,.vision-plan,.scope{break-inside:avoid}.foot{padding:10px var(--px) 9px}}`;
 /** A line icon for one scope item: a check, or a circle-slash for what is not included. */
 const itemIcon = (title: string) =>
-  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/>${title === "Not included" ? '<path d="M5 19L19 5"/>' : '<path d="M7.5 12.5l3 3 6-7"/>'}</svg>`;
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/>${title === "Not included" ? '<path d="M5 19L19 5"/>' : title === "Included" ? '<path d="M7.5 12.5l3 3 6-7"/>' : '<circle cx="12" cy="12" r="1.8"/>'}</svg>`;
 /** The title with its last word set in italic, a styling cue only: the words are the customer's. */
 const accentTitle = (title: string) => {
   const match = /^([\s\S]*\s)(\S+)$/.exec(title);

@@ -497,6 +497,7 @@ describe("customer-safe architectural proposal document", () => {
     const missing = { ...documentFixture(), materials: [] };
     expect(proposalPages(missing).details.intro).toEqual([
       "Material selections will be confirmed with your APEX designer.",
+      "No substitute products have been assumed.",
     ]);
     expect(proposalPages(documentFixture()).details.intro).toEqual([
       "Preliminary selections. Final materials will be confirmed with your APEX team.",
@@ -831,11 +832,14 @@ describe("customer-safe architectural proposal document", () => {
       }
       expect(safeProposalPhoto({ src: photo.src, alt: " " })).toBeNull();
     });
-    it("says one plain line when the proposal names no selections", () => {
+    it("says plainly that selections are to be confirmed when the proposal names none", () => {
       const none = { ...documentFixture(), materials: [] };
       const details = proposalPages(none).details;
       expect(details.entries).toEqual([]);
-      expect(details.intro).toEqual([PROPOSAL_MATERIALS_PENDING]);
+      expect(details.intro).toEqual([
+        PROPOSAL_MATERIALS_PENDING,
+        "No substitute products have been assumed.",
+      ]);
       expect(PROPOSAL_MATERIALS_PENDING).toBe(
         "Material selections will be confirmed with your APEX designer.",
       );
