@@ -12,6 +12,8 @@ import {
   buildPoolScene,
   buildSwatchPrims,
   DEFAULT_PROPOSAL_PALETTE,
+  NEUTRAL_SWATCHES,
+  planCaveat,
   type Prim,
   type ProposalPalette,
 } from "./proposal-art";
@@ -20,6 +22,7 @@ import {
   proposalFooterLabel,
   proposalPages,
   PROPOSAL_TOTAL_LABEL,
+  PROPOSAL_PRELIMINARY_PLAN_LABEL,
   proposalStatusLabel,
   validateProposalDocument,
   type ProposalDocument,
@@ -38,6 +41,9 @@ const hexColor = (value: string) =>
     parseInt(value.slice(3, 5), 16) / 255,
     parseInt(value.slice(5, 7), 16) / 255,
   );
+/** Characters that never print: a soft hyphen is dropped and an en space becomes a space. */
+const clean = (text: string) =>
+  text.replace(/\u00AD/g, "").replace(/\u2002/g, " ");
 const roundedRect = (x: number, y: number, w: number, h: number, r: number) =>
   `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
 /**
@@ -101,13 +107,26 @@ export async function renderProposalPdf(
   );
   const bodyCharacters = new Set(body.getCharacterSet()),
     headingCharacters = new Set(heading.getCharacterSet());
-  for (const character of JSON.stringify(document)) {
+  for (const character of clean(JSON.stringify(document))) {
     const point = character.codePointAt(0)!;
     if (point >= 32 && !bodyCharacters.has(point))
       throw new ProposalInputError(
         `PDF font does not support U+${point.toString(16).toUpperCase()}; supply a supported name or approved font asset`,
       );
   }
+  // The heading font draws the customer's name, the title and each material's name.
+  for (const [what, text] of [
+    ["customer name", document.customerName],
+    ["project title", document.title],
+    ...document.materials.map((m) => ["material name", m.name] as const),
+  ] as const)
+    for (const character of clean(text)) {
+      const point = character.codePointAt(0)!;
+      if (!headingCharacters.has(point))
+        throw new ProposalInputError(
+          `The ${what} contains U+${point.toString(16).toUpperCase()}, which the PDF heading font does not support; use a supported character`,
+        );
+    }
   const pageWidth = 595.28,
     pageHeight = 841.89,
     margin = 48,
@@ -128,6 +147,7 @@ export async function renderProposalPdf(
     font: PDFFont = body,
     color = ink,
   ) => {
+    text = clean(text);
     const characters = font === heading ? headingCharacters : bodyCharacters;
     for (const c of text)
       if (!characters.has(c.codePointAt(0)!))
@@ -226,7 +246,7 @@ export async function renderProposalPdf(
     });
     y = pageHeight - 136;
     drawText(titles[currentPage].eyebrow, margin, y, 8, heading, stone);
-    y -= 36;
+    y -= currentPage === 0 && !continued ? 24 : 36;
     if (continued || currentPage > 0) {
       for (const line of wrap(
         titles[currentPage].title + (continued ? " (continued)" : ""),
@@ -295,15 +315,28 @@ export async function renderProposalPdf(
   const v = pages.vision;
   currentPage = 0;
   addPage();
-  drawText(v.preparedFor, margin, y, 11, heading, stone);
-  y -= 8;
-  for (const line of wrap(v.title, heading, 25, contentWidth)) {
-    y -= 30;
+  paragraph(v.preparedFor, 11, heading, 0, 0, stone);
+  // A very long title is cut to four lines here; the full title stays in the HTML and the metadata.
+  const titleLines = wrap(v.title, heading, 25, contentWidth);
+  if (titleLines.length > 4) {
+    titleLines.length = 4;
+    let last = titleLines[3];
+    while (
+      last.length > 3 &&
+      heading.widthOfTextAtSize(`${last}...`, 25) > contentWidth
+    )
+      last = last.slice(0, -1);
+    titleLines[3] = `${last}...`;
+  }
+  y -= 2;
+  for (const line of titleLines) {
+    ensure(34);
+    y -= 29;
     drawText(line, margin, y, 25, heading);
   }
-  y -= 18;
-  drawText(v.site, margin, y, 10, body);
-  y -= 16;
+  y -= 17;
+  paragraph(v.site, 10, body, 0, 4);
+  ensure(30);
   const statusWidth = heading.widthOfTextAtSize(v.status.toUpperCase(), 7.5);
   page.drawRectangle({
     x: margin,
@@ -321,10 +354,22 @@ export async function renderProposalPdf(
     designLines = v.design.flatMap((text) =>
       wrap(text, body, 9.5, contentWidth),
     ),
-    textHeight = 24 + visionLines.length * 17 + 8 + designLines.length * 14 + 8;
+    captionLines = v.plan
+      ? wrap(planCaveat(v.plan.geometry), body, 8.5, contentWidth)
+      : [],
+    captionHeight = v.plan
+      ? (v.plan.preliminary ? 13 : 0) + captionLines.length * 11 + 10
+      : 0,
+    textHeight =
+      23 +
+      visionLines.length * 17 +
+      8 +
+      designLines.length * 14.7 +
+      v.design.length * 4 +
+      captionHeight +
+      24;
   if (v.plan) {
     const scene = buildPoolScene(v.plan.geometry, {
-        preliminary: v.plan.preliminary,
         features: v.plan.features,
         palette,
       }),
@@ -345,7 +390,20 @@ export async function renderProposalPdf(
         hexColor(label.fill),
       );
     }
-    y = top - scene.height * k - 14;
+    y = top - scene.height * k - 12;
+    const centred = (text: string, size: number, font: PDFFont) => {
+      const w = font.widthOfTextAtSize(clean(text), size);
+      drawText(text, margin + (contentWidth - w) / 2, y, size, font, stone);
+    };
+    if (v.plan.preliminary) {
+      centred(PROPOSAL_PRELIMINARY_PLAN_LABEL, 8, heading);
+      y -= 13;
+    }
+    for (const line of captionLines) {
+      centred(line, 8.5, body);
+      y -= 11;
+    }
+    y -= 10;
   }
   sectionHeading("Your vision");
   for (const line of visionLines) {
@@ -366,12 +424,9 @@ export async function renderProposalPdf(
       art = cardW - 10,
       artH = (art * 84) / 120,
       cardH = artH + 52,
-      boardH = cardH + 40,
-      step =
-        d2.swatches.length > 1
-          ? (contentWidth - 28 - cardW) / (d2.swatches.length - 1)
-          : 0,
-      boardTop = y;
+      perRow = 5,
+      rows = Math.ceil(d2.swatches.length / perRow),
+      boardH = rows * (cardH + 22) + 18;
     ensure(boardH + 40);
     const top = y;
     page.drawSvgPath(roundedRect(0, 0, contentWidth, boardH, 6), {
@@ -380,8 +435,17 @@ export async function renderProposalPdf(
       color: hexColor("#d6dfd1"),
     });
     d2.swatches.forEach((swatch, i) => {
-      const left = margin + 14 + i * step,
-        cardTop = top - 14 - [0, 12, 3, 14, 5][i % 5];
+      const row = Math.floor(i / perRow),
+        col = i % perRow,
+        inRow = Math.min(perRow, d2.swatches.length - row * perRow),
+        step = inRow > 1 ? (contentWidth - 28 - cardW) / (perRow - 1) : 0,
+        left =
+          margin +
+          (inRow < perRow
+            ? (contentWidth - (cardW + step * (inRow - 1))) / 2
+            : 14) +
+          col * step,
+        cardTop = top - 14 - row * (cardH + 22) - [0, 12, 3, 14, 5][col];
       page.drawSvgPath(roundedRect(0, 0, cardW, cardH, 1), {
         x: left + 2.5,
         y: cardTop + 3,
@@ -400,8 +464,14 @@ export async function renderProposalPdf(
             }
           : {}),
       });
+      // A chosen product is drawn in neutral texture only; sample tiles use the palette.
       drawPrims(
-        buildSwatchPrims(palette.swatches[swatch.category], 31 + i * 17),
+        buildSwatchPrims(
+          swatch.placeholder
+            ? palette.swatches[swatch.category!]
+            : NEUTRAL_SWATCHES[swatch.category ?? "selection"],
+          31 + i * 17,
+        ),
         left + 5,
         cardTop - 5,
         art / 120,
@@ -449,19 +519,13 @@ export async function renderProposalPdf(
       }
     });
     y = top - boardH - 12;
-    void boardTop;
-    if (d2.swatchNote) {
-      const w = body.widthOfTextAtSize(d2.swatchNote, 8.5);
-      drawText(
-        d2.swatchNote,
-        margin + (contentWidth - w) / 2,
-        y,
-        8.5,
-        body,
-        stone,
-      );
-      y -= 16;
+    for (const note of [d2.swatchNote, d2.textureNote]) {
+      if (!note) continue;
+      const w = body.widthOfTextAtSize(note, 8.5);
+      drawText(note, margin + (contentWidth - w) / 2, y, 8.5, body, stone);
+      y -= 13;
     }
+    y -= 3;
   }
   if (d2.selections.length) {
     sectionHeading("Your selections");
@@ -622,7 +686,7 @@ function wrap(
   maxWidth: number,
 ): string[] {
   const lines: string[] = [];
-  for (const paragraph of text.split(/\r?\n/)) {
+  for (const paragraph of clean(text).split(/\r?\n/)) {
     let line = "";
     for (const word of paragraph.split(/\s+/)) {
       if (!word) continue;

@@ -30,7 +30,11 @@ import {
   PROPOSAL_LIMITS,
 } from "../../../packages/domain/src/proposal";
 import { documentFixture } from "./proposal-test-fixture";
-import { DEFAULT_PROPOSAL_PALETTE, PROPOSAL_PALETTES } from "./proposal-art";
+import {
+  detectPoolFeatures,
+  DEFAULT_PROPOSAL_PALETTE,
+  PROPOSAL_PALETTES,
+} from "./proposal-art";
 
 describe("customer-safe architectural proposal document", () => {
   it("pins the original Designer Pools lockup and preserves its ratio on charcoal framing", async () => {
@@ -317,16 +321,16 @@ describe("customer-safe architectural proposal document", () => {
     const html = renderProposalHtml(documentFixture());
     // The one illustrated figure is labelled in text and for screen readers.
     expect(
-      html.split('aria-label="Preliminary plan, not for construction"').length -
+      html.split('aria-label="Preliminary plan, not for construction.').length -
         1,
     ).toBe(1);
     expect(
-      html.split(">Preliminary plan, not for construction</text>").length - 1,
+      html.split(">Preliminary plan, not for construction</span>").length - 1,
     ).toBe(1);
     const verified = renderProposalHtml(readyFixture());
     expect(verified).not.toContain("Preliminary plan, not for construction");
     expect(verified).toContain(
-      'aria-label="Plan drawing of your pool showing its length and width"',
+      'aria-label="Plan drawing of your pool showing its length and width.',
     );
     expect(proposalPages(readyFixture()).vision.design.join(" ")).toContain(
       "Dimensions: 20 × 10 ft.",
@@ -618,8 +622,12 @@ describe("customer-safe architectural proposal document", () => {
   describe("three-page layout", () => {
     const rich = () => {
       const doc = documentFixture();
-      doc.vision = "A resort retreat with a raised spa and a sun shelf.";
-      doc.scope.inclusions = ["Deck bubblers", "Plaster interior"];
+      doc.scope.inclusions = [
+        "Raised spa",
+        "Sun shelf with loungers",
+        "Deck bubblers",
+        "Plaster interior",
+      ];
       return doc;
     };
     it("moves the acknowledgment and legal wording to the investment page, verbatim", () => {
@@ -640,25 +648,91 @@ describe("customer-safe architectural proposal document", () => {
       expect(cover).toContain("Fictional measured pool");
       expect(cover).toContain("Project site:");
     });
-    it("draws the spa, sun shelf and bubblers only when the proposal's words indicate them", () => {
-      expect(proposalPoolFeatures(documentFixture())).toEqual({
-        spa: false,
-        shelf: false,
-        bubblers: false,
-      });
+    it("draws the spa, sun shelf and bubblers only when the scope or selections say so", () => {
+      const none = { spa: false, shelf: false, bubblers: false };
+      expect(proposalPoolFeatures(documentFixture())).toEqual(none);
       expect(proposalPoolFeatures(rich())).toEqual({
         spa: true,
         shelf: true,
         bubblers: true,
       });
-      // "space" is not a spa, and an exclusion never draws a feature.
-      const space = documentFixture();
-      space.vision = "Plenty of space for the family.";
-      space.scope.exclusions = ["Spa not included"];
-      expect(proposalPoolFeatures(space).spa).toBe(false);
-      const plain = renderProposalHtml(documentFixture());
-      const featured = renderProposalHtml(rich());
-      expect(featured.length).toBeGreaterThan(plain.length);
+      // Prose in the vision or title never draws a feature; only inclusions and selections do.
+      const prose = documentFixture();
+      prose.vision = "A raised spa, a sun shelf and deck bubblers.";
+      prose.title = "Spa and sun shelf retreat";
+      expect(proposalPoolFeatures(prose)).toEqual(none);
+      const material = documentFixture();
+      material.materials = [{ name: "Raised spa tile", description: "Tile" }];
+      expect(proposalPoolFeatures(material).spa).toBe(true);
+    });
+    it("reads each phrase of a scope item for what it really says", () => {
+      const flags = (item: string) => detectPoolFeatures([item]);
+      const none = { spa: false, shelf: false, bubblers: false };
+      expect(flags("A spa-like backyard retreat")).toEqual(none);
+      expect(flags("No sun shelf")).toEqual(none);
+      expect(flags("A sheer descent spillway wall")).toEqual(none);
+      expect(flags("Demolish and remove the existing spa")).toEqual(none);
+      expect(flags("space")).toEqual(none);
+      expect(flags("Without deck bubblers")).toEqual(none);
+      expect(flags("Raised spa with sun shelf")).toEqual({
+        spa: true,
+        shelf: true,
+        bubblers: false,
+      });
+      // A negation in one item does not cancel the same feature in another.
+      expect(detectPoolFeatures(["No spa", "Install a spa"]).spa).toBe(true);
+      const doc = documentFixture();
+      doc.scope.inclusions = ["Demolish and remove the existing spa"];
+      expect(proposalPoolFeatures(doc)).toEqual(none);
+    });
+    it("captions the plan as an illustration at every readiness, and says when it is not to scale", () => {
+      for (const doc of [documentFixture(), readyFixture()]) {
+        const html = renderProposalHtml(doc);
+        expect(html).toContain("<figcaption>");
+        expect(visibleHtmlText(html)).toContain(
+          "Artist's illustration — furnishings, planting, steps and finishes are illustrative; the scope and selections pages govern.",
+        );
+        expect(html).toContain(
+          'Artist&#39;s illustration — furnishings, planting, steps and finishes are illustrative; the scope and selections pages govern."',
+        );
+      }
+      expect(
+        visibleHtmlText(renderProposalHtml(documentFixture())),
+      ).not.toContain("Not to scale.");
+      const long = documentFixture();
+      long.design!.geometry!.length = 200;
+      long.design!.geometry!.profile = [
+        { length: 200, startDepth: 4, endDepth: 4 },
+      ];
+      expect(visibleHtmlText(renderProposalHtml(long))).toContain(
+        "govern. Not to scale.",
+      );
+      // The preliminary label is real, readable caption text, not text inside the drawing.
+      expect(renderProposalHtml(documentFixture())).toContain(
+        '<span class="plan-prelim">Preliminary plan, not for construction</span>',
+      );
+    });
+    it("shows sample tiles only while selections are preliminary, never on ready or verified proposals", () => {
+      const sampleCount = (doc: ReturnType<typeof documentFixture>) =>
+        proposalPages(doc).details.swatches.filter((s) => s.placeholder).length;
+      const nothing = { ...documentFixture(), materials: [] };
+      expect(sampleCount(nothing)).toBe(5);
+      expect(sampleCount({ ...nothing, readiness: "ready" as const })).toBe(0);
+      expect(sampleCount({ ...nothing, materialsVerified: true })).toBe(0);
+      expect(
+        proposalPages({ ...readyFixture(), materials: [] }).details.swatchNote,
+      ).toBeNull();
+      // A chosen product is drawn in neutral texture only, never a palette colour.
+      const chosen = { ...readyFixture() };
+      chosen.materials = [
+        { name: "Fictional travertine coping", description: "Bullnose" },
+      ];
+      const html = renderProposalHtml(chosen, PROPOSAL_PALETTES[3]);
+      const tile = html.match(/<svg class="chip"[\s\S]*?<\/svg>/)![0];
+      expect(tile).toContain("#dedbd4");
+      expect(tile).not.toContain(PROPOSAL_PALETTES[3].swatches.coping.base);
+      expect(visibleHtmlText(html)).toContain("Fictional travertine coping");
+      expect(visibleHtmlText(html)).not.toContain("Sample palette");
     });
     it("keeps the plan's aspect ratio and labels the dimensions lightly", () => {
       const html = renderProposalHtml(documentFixture());
@@ -669,9 +743,9 @@ describe("customer-safe architectural proposal document", () => {
       const [w, h] = [Number(box![1]), Number(box![2])];
       // 20 x 10 ft: the pool is 2:1 inside a canvas of fixed margins.
       const poolW = w - 168,
-        poolH = h - 184;
+        poolH = h - 168;
       expect(poolW / poolH).toBeCloseTo(2, 1);
-      expect(html).toContain(">20 ft × 10 ft</text>");
+      expect(html).toContain(">20 × 10 ft</text>");
     });
     it("is self-contained: no external images, links or scripts in the illustration", () => {
       const html = renderProposalHtml(rich());
@@ -743,7 +817,26 @@ describe("customer-safe architectural proposal document", () => {
       expect(cat("Glass mosaic tile")).toBe("waterline");
       expect(cat("Travertine coping")).toBe("coping");
       expect(cat("Paver decking")).toBe("decking");
-      expect(cat("LED pool lights")).toBe("lighting");
+      expect(cat("LED pool lights")).toBe("accents");
+      expect(cat("Cedar pergola")).toBe("accents");
+      // Deck jets are not decking, and "led" is only LED in capitals.
+      expect(cat("Deck jets")).toBeNull();
+      expect(cat("Deck bubblers")).toBeNull();
+      expect(cat("Installed finish")).toBe("interior");
+      expect(cat("Handled with care")).toBeNull();
+      // The name decides before the description does.
+      expect(
+        materialCategory({
+          name: "Travertine coping",
+          description: "Matches the pool tile and decking",
+        }),
+      ).toBe("coping");
+      expect(
+        materialCategory({
+          name: "Custom thing",
+          description: "Paver decking",
+        }),
+      ).toBe("decking");
       expect(cat("Custom thing")).toBeNull();
     });
     it("follows the chosen palette in the plan's water and coping", () => {

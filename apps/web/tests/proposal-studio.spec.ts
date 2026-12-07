@@ -155,7 +155,7 @@ test("CRM one-click creates a private preliminary proposal and a verified revisi
   expect(pdfResponse.headers()["cache-control"]).toContain("no-store");
   const pdfBytes = await pdfResponse.body();
   const pdf = await PDFDocument.load(pdfBytes);
-  expect(pdf.getPageCount()).toBeGreaterThanOrEqual(3);
+  expect(pdf.getPageCount()).toBe(3);
   expect(pdf.getSubject()).toContain(revised.document.contentHash);
   await page
     .getByRole("button", { name: "Submit for internal review", exact: true })

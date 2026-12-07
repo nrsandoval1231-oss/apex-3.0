@@ -5,20 +5,20 @@
 // Every number is formatted here; no customer text is ever interpolated into a shape.
 
 export type SwatchCategory =
-  "interior" | "waterline" | "coping" | "decking" | "lighting";
+  "interior" | "waterline" | "coping" | "decking" | "accents";
 export const SWATCH_CATEGORIES: readonly SwatchCategory[] = [
   "interior",
   "waterline",
   "coping",
   "decking",
-  "lighting",
+  "accents",
 ];
 export const SWATCH_CATEGORY_LABELS: Record<SwatchCategory, string> = {
   interior: "Interior finish",
   waterline: "Waterline tile",
   coping: "Coping",
   decking: "Decking",
-  lighting: "Lighting",
+  accents: "Accents",
 };
 
 type Texture = "speckle" | "tile" | "stone" | "pavers" | "glow";
@@ -71,7 +71,7 @@ export const PROPOSAL_PALETTES: readonly ProposalPalette[] = [
         accent: "#b9ab8b",
         texture: "pavers",
       },
-      lighting: {
+      accents: {
         label: "Brushed stainless sheer descents",
         base: "#aeb7bd",
         accent: "#eef2f4",
@@ -110,7 +110,7 @@ export const PROPOSAL_PALETTES: readonly ProposalPalette[] = [
         accent: "#a98764",
         texture: "pavers",
       },
-      lighting: {
+      accents: {
         label: "Dark bronze fire bowls, moss-rock boulders",
         base: "#3b2f27",
         accent: "#f2b968",
@@ -149,8 +149,8 @@ export const PROPOSAL_PALETTES: readonly ProposalPalette[] = [
         accent: "#565b61",
         texture: "pavers",
       },
-      lighting: {
-        label: "Black aluminium pergola, matte black spillways",
+      accents: {
+        label: "Black aluminum pergola, matte black spillways",
         base: "#1f2428",
         accent: "#cfd6dc",
         texture: "glow",
@@ -188,7 +188,7 @@ export const PROPOSAL_PALETTES: readonly ProposalPalette[] = [
         accent: "#b9a479",
         texture: "pavers",
       },
-      lighting: {
+      accents: {
         label: "Warm LED lighting, cedar pergola posts",
         base: "#3a3028",
         accent: "#ffd37a",
@@ -198,6 +198,19 @@ export const PROPOSAL_PALETTES: readonly ProposalPalette[] = [
   },
 ];
 export const DEFAULT_PROPOSAL_PALETTE = PROPOSAL_PALETTES[0];
+const NEUTRAL = { label: "", base: "#dedbd4", accent: "#9b968b" } as const;
+/** Texture-only swatches for a chosen product: no palette colour, so no product colour is implied. */
+export const NEUTRAL_SWATCHES: Record<
+  SwatchCategory | "selection",
+  PaletteSwatch
+> = {
+  interior: { ...NEUTRAL, texture: "speckle" },
+  waterline: { ...NEUTRAL, texture: "tile" },
+  coping: { ...NEUTRAL, texture: "stone" },
+  decking: { ...NEUTRAL, texture: "pavers" },
+  accents: { ...NEUTRAL, texture: "glow" },
+  selection: { ...NEUTRAL, texture: "speckle" },
+};
 
 export type Prim = {
   d: string;
@@ -271,16 +284,61 @@ const mix = (a: string, b: string, t: number) => {
 
 /** What the proposal's own words say about the pool. No signal means no feature drawn. */
 export type PoolFeatures = { spa: boolean; shelf: boolean; bubblers: boolean };
-export function detectPoolFeatures(text: string): PoolFeatures {
-  return {
-    spa: /\b(spa|hot tub|jacuzzi|spillway)\b/i.test(text),
-    shelf:
-      /\b(sun shelf|tanning ledge|tanning shelf|baja shelf|sun ledge)\b/i.test(
-        text,
-      ),
-    bubblers: /\b(bubblers?|deck jets?)\b/i.test(text),
-  };
+const FEATURE_PATTERNS: Record<keyof PoolFeatures, RegExp> = {
+  spa: /\b(?:spa|hot tub|jacuzzi)\b/gi,
+  shelf: /\b(?:sun shelf|tanning ledge|tanning shelf|baja shelf|sun ledge)\b/gi,
+  bubblers: /\b(?:bubblers?|deck jets?)\b/gi,
+};
+// A feature a scope item removes or rules out is not a feature the pool has.
+const NEGATED =
+  /\b(?:no|without|remove|removal|demolish|demolition|demo|existing)\b/i;
+/**
+ * Features come only from the items given (scope inclusions and selected material names).
+ * Within an item a match is ignored when a hyphen follows ("spa-like") or when it is
+ * negated or being removed in the same clause just before it.
+ */
+export function detectPoolFeatures(items: readonly string[]): PoolFeatures {
+  const found = { spa: false, shelf: false, bubblers: false };
+  for (const item of items)
+    for (const feature of Object.keys(
+      FEATURE_PATTERNS,
+    ) as (keyof PoolFeatures)[]) {
+      if (found[feature]) continue;
+      for (const match of item.matchAll(FEATURE_PATTERNS[feature])) {
+        const end = match.index + match[0].length;
+        if (item[end] === "-") continue;
+        const clause =
+          item
+            .slice(0, match.index)
+            .split(/[,;:.()]/)
+            .pop() ?? "";
+        if (NEGATED.test(clause.trim().split(/\s+/).slice(-3).join(" ")))
+          continue;
+        found[feature] = true;
+      }
+    }
+  return found;
 }
+
+export const PLAN_ILLUSTRATION_CAVEAT =
+  "Artist's illustration — furnishings, planting, steps and finishes are illustrative; the scope and selections pages govern.";
+export const PLAN_NOT_TO_SCALE = "Not to scale.";
+/** The pool's drawn aspect ratio is held to a drawable range; outside it the plan is not to scale. */
+export const planRatio = (plan: { length: number; width: number }) =>
+  Math.min(4, Math.max(0.6, plan.length / plan.width));
+export const planIsClamped = (plan: { length: number; width: number }) =>
+  planRatio(plan) !== plan.length / plan.width;
+/** The caption under every plan, whatever the proposal's readiness. */
+export const planCaveat = (plan: { length: number; width: number }) =>
+  planIsClamped(plan)
+    ? `${PLAN_ILLUSTRATION_CAVEAT} ${PLAN_NOT_TO_SCALE}`
+    : PLAN_ILLUSTRATION_CAVEAT;
+/** One formatter for the plan label and the design text. */
+export const formatDimensions = (plan: {
+  length: number;
+  width: number;
+  unit: string;
+}) => `${plan.length} × ${plan.width} ${plan.unit}`;
 
 export type PlanGeometry = {
   unit: string;
@@ -294,6 +352,8 @@ export type PoolScene = {
   prims: Prim[];
   labels: ArtLabel[];
   defs: string;
+  /** True when the drawn aspect ratio was held to a drawable range (not to scale). */
+  clamped: boolean;
 };
 
 const depthAt = (profile: PlanGeometry["profile"], t: number) => {
@@ -311,19 +371,18 @@ const depthAt = (profile: PlanGeometry["profile"], t: number) => {
 export function buildPoolScene(
   plan: PlanGeometry,
   options: {
-    preliminary: boolean;
     features: PoolFeatures;
     palette?: ProposalPalette;
   },
 ): PoolScene {
   const palette = options.palette ?? DEFAULT_PROPOSAL_PALETTE,
     { features } = options,
-    ratio = Math.min(4, Math.max(0.6, plan.length / plan.width)),
+    ratio = planRatio(plan),
     poolW = Math.min(560, 340 * ratio),
     poolH = poolW / ratio,
     M = 84,
     Mt = 84,
-    Mb = 100,
+    Mb = 84,
     Wc = poolW + 2 * M,
     Hc = poolH + Mt + Mb,
     random = rand(Math.round(plan.length * 131 + plan.width * 7 + 17)),
@@ -706,7 +765,7 @@ export function buildPoolScene(
   palm(Wc - 46, Hc - 46, 36);
 
   // 8. Light dimension label.
-  const dims = `${n(plan.length)} ${plan.unit} × ${n(plan.width)} ${plan.unit}`,
+  const dims = formatDimensions(plan),
     pillW = dims.length * 12.5 + 36,
     pillY = py + poolH + 11 + 14,
     cx = Wc / 2;
@@ -731,16 +790,14 @@ export function buildPoolScene(
     fill: "#2b2b2b",
     anchor: "middle",
   });
-  if (options.preliminary)
-    labels.push({
-      text: "Preliminary plan, not for construction",
-      x: cx,
-      y: Hc - 16,
-      size: 17,
-      fill: "#5f5a4f",
-      anchor: "middle",
-    });
-  return { width: Wc, height: Hc, prims, labels, defs };
+  return {
+    clamped: planIsClamped(plan),
+    width: Wc,
+    height: Hc,
+    prims,
+    labels,
+    defs,
+  };
 }
 
 /** Swatch art in a 120 x 84 box. Muted when it is a sample rather than a chosen product. */

@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   decodePDFRawStream,
   PDFArray,
   PDFDocument,
   PDFObject,
+  PDFPage,
   PDFRawStream,
 } from "pdf-lib";
 import { investmentTableRows, renderProposalPdf } from "./proposal-pdf";
@@ -244,7 +245,10 @@ describe("deterministic proposal PDF", () => {
     expect(pages).toHaveLength(3);
     expect(pages[0]).toContain("Prepared for Fictional Test Homeowner");
     expect(pages[0]).toContain("Fictional measured pool");
-    expect(pages[0]).toContain("20 ft × 10 ft");
+    expect(pages[0]).toContain("20 × 10 ft");
+    expect(pages[0]).toContain(
+      "Artist's illustration — furnishings, planting, steps and finishes are illustrative; the scope and selections pages govern.",
+    );
     expect(pages[1]).toContain(
       "Sample palette — final selections confirmed with your designer",
     );
@@ -258,5 +262,72 @@ describe("deterministic proposal PDF", () => {
     const monochrome = await renderProposalPdf(doc, PROPOSAL_PALETTES[2]);
     expect((await PDFDocument.load(monochrome.bytes)).getPageCount()).toBe(3);
     expect(monochrome.sha256).not.toBe((await renderProposalPdf(doc)).sha256);
+  });
+  it("keeps every drawn string inside the margins and above the footer, however long the customer text", async () => {
+    const drawn: {
+      text: string;
+      x: number;
+      y: number;
+      size: number;
+      font: { widthOfTextAtSize(t: string, s: number): number };
+    }[] = [];
+    const original = PDFPage.prototype.drawText;
+    const spy = vi
+      .spyOn(PDFPage.prototype, "drawText")
+      .mockImplementation(function (this: PDFPage, text, options) {
+        drawn.push({
+          text,
+          x: options!.x!,
+          y: options!.y!,
+          size: options!.size!,
+          font: options!.font as never,
+        });
+        return original.call(this, text, options);
+      });
+    try {
+      const doc = documentFixture();
+      doc.customerName = "Fictional Homeowner ".repeat(12).trim();
+      doc.siteAddress = `${"1 Fictional Boulevard of the Long Names ".repeat(8)}Lubbock, TX 79401`;
+      doc.title =
+        `Fictional ${"extraordinarily long project title ".repeat(10)}`.trim();
+      const output = await renderProposalPdf(doc);
+      const pdf = await PDFDocument.load(output.bytes);
+      expect(pdf.getTitle()).toBe(doc.title);
+      expect(drawn.length).toBeGreaterThan(50);
+      for (const { text, x, y, size, font } of drawn) {
+        const width = font.widthOfTextAtSize(text, size);
+        expect(
+          x + width,
+          `"${text}" runs past the right margin`,
+        ).toBeLessThanOrEqual(595.28 - 48 + 0.01);
+        expect(x, `"${text}" starts left of the margin`).toBeGreaterThanOrEqual(
+          48 - 0.01,
+        );
+        // Body text stays above the footer rule; only the footer itself sits below it.
+        if (y < 65)
+          expect([48, 30], `"${text}" is below the margin`).toContain(y);
+        else expect(y, `"${text}"`).toBeGreaterThanOrEqual(76);
+      }
+      // The long title is cut with an ellipsis on the vision page; the full one stays in the metadata.
+      const [vision] = await extractPdfPages(output.bytes);
+      expect(vision).toContain("...");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+  it("drops a soft hyphen and turns an en space into a space instead of failing", async () => {
+    const doc = documentFixture();
+    doc.customerName = "Fictional\u00ADHomeowner\u2002Test";
+    const pages = await extractPdfPages((await renderProposalPdf(doc)).bytes);
+    expect(pages[0].replace(/\s+/g, " ")).toContain(
+      "Prepared for FictionalHomeowner Test",
+    );
+  });
+  it("names the field when the heading font cannot draw a character", async () => {
+    const doc = documentFixture();
+    doc.title = "Fictional \u4e2d pool";
+    await expect(renderProposalPdf(doc)).rejects.toThrow(
+      /PDF font does not support U\+4E2D|heading font does not support U\+4E2D/,
+    );
   });
 });
