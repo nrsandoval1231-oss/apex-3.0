@@ -167,11 +167,15 @@ test("failure envelope shape", () => {
 
 test("status mapping", () => {
   assert.equal(checkinStatusFor("success"), "ok");
-  assert.equal(checkinStatusFor("cancelled"), "ok");
+  assert.equal(checkinStatusFor("cancelled"), "error");
   assert.equal(checkinStatusFor("failure"), "error");
+  // Failed jobs always report; cancelled ones only for main pushes and deploys.
   assert.equal(shouldReportFailure("failure"), true);
+  assert.equal(shouldReportFailure("failure", true), true);
+  assert.equal(shouldReportFailure("cancelled", false), false);
+  assert.equal(shouldReportFailure("cancelled", true), true);
   assert.equal(shouldReportFailure("cancelled"), false);
-  assert.equal(shouldReportFailure("success"), false);
+  assert.equal(shouldReportFailure("success", true), false);
 });
 
 test("stage selection", () => {
@@ -180,7 +184,7 @@ test("stage selection", () => {
     { step: "ci_sh", outcome: "failure" },
     { step: "receipt", outcome: "skipped" },
   ];
-  const base = { outcomes, stageFileStep: "ci_sh" };
+  const base = { outcomes, stageFileStep: "ci_sh", jobStatus: "failure" };
   assert.equal(pickStage({ ...base, stageFileText: "lint\n" }), "lint");
   assert.equal(pickStage({ ...base, stageFileText: "" }), "ci_sh");
   assert.equal(pickStage({ ...base, stageFileText: undefined }), "ci_sh");
@@ -190,15 +194,38 @@ test("stage selection", () => {
     { step: "ci_sh", outcome: "skipped" },
   ];
   assert.equal(
-    pickStage({
-      outcomes: early,
-      stageFileText: "lint",
-      stageFileStep: "ci_sh",
-    }),
+    pickStage({ ...base, outcomes: early, stageFileText: "lint" }),
     "install",
   );
+  // A cancelled step counts like a failed one, first in step order.
+  const cancelledStep = [
+    { step: "install", outcome: "success" },
+    { step: "ci_sh", outcome: "cancelled" },
+    { step: "upload", outcome: "failure" },
+  ];
   assert.equal(
-    pickStage({ outcomes: [], stageFileText: "x", stageFileStep: "ci_sh" }),
+    pickStage({
+      ...base,
+      outcomes: cancelledStep,
+      stageFileText: "worker build",
+      jobStatus: "cancelled",
+    }),
+    "worker build",
+  );
+  assert.equal(
+    pickStage({
+      outcomes: [{ step: "smoke", outcome: "cancelled" }],
+      jobStatus: "cancelled",
+    }),
+    "smoke",
+  );
+  // No step failed or was cancelled.
+  assert.equal(
+    pickStage({ ...base, outcomes: [], jobStatus: "cancelled" }),
+    "cancelled",
+  );
+  assert.equal(
+    pickStage({ ...base, outcomes: [], jobStatus: "failure" }),
     "unknown",
   );
 });
@@ -208,13 +235,16 @@ test("finish plans the closing reports", () => {
     planFinish(parseArgs(finishArgs(status, extra).slice(1)));
   const ci = ["--checkin", "true", "--monitor", "apex-ci", "--id", ID];
   assert.equal(plan("failure", []).length, 1); // PR or manual: event only
-  assert.equal(plan("cancelled", []).length, 0);
+  assert.equal(plan("cancelled", []).length, 0); // PR or manual: quiet
   assert.equal(plan("success", []).length, 0);
   assert.equal(plan("success", ci).length, 1);
-  assert.equal(plan("cancelled", ci).length, 1);
+  assert.equal(plan("cancelled", ci).length, 2); // check-in plus event
   assert.equal(plan("failure", ci).length, 2);
   const [, , closing] = lines(plan("cancelled", ci)[0]());
-  assert.equal(closing.status, "ok");
+  assert.equal(closing.status, "error");
+  const [, , cancelled] = lines(plan("cancelled", ci)[1]());
+  assert.equal(cancelled.tags.stage, "cancelled");
+  assert.equal(cancelled.tags.job_status, "cancelled");
   const [, , failed] = lines(
     plan("failure", [
       ...ci,
@@ -229,6 +259,7 @@ test("finish plans the closing reports", () => {
     "CI (rollback failed) failed at smoke on 0123456",
   );
   assert.equal(failed.tags.auto_rollback, "failure");
+  assert.equal(failed.tags.job_status, "failure");
 });
 
 test("sends with the documented URL and headers", async () => {

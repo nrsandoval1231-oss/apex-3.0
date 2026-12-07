@@ -165,27 +165,42 @@ export function buildFailure(opts, now = new Date()) {
 }
 
 /**
- * Closing check-in status. Only a failed job is an error. A cancelled job is closed as
- * ok on purpose: the check-in must still be closed (an open in_progress would time out
- * and raise a false alert), and a cancellation is not a failure of the code.
+ * Closing check-in status. A failed or cancelled job is an error. Check-ins are only sent
+ * for pushes to main and for deploys, and neither is auto-cancelled (cancel-in-progress is
+ * false), so a cancelled run means a person stopped it or it hit timeout-minutes: closing
+ * it as ok would hide a hung deploy.
  */
 export function checkinStatusFor(jobStatus) {
-  return jobStatus === "failure" ? "error" : "ok";
-}
-
-/** An error event is sent for a failed job only, never for a cancelled one. */
-export function shouldReportFailure(jobStatus) {
-  return jobStatus === "failure";
+  return jobStatus === "failure" || jobStatus === "cancelled" ? "error" : "ok";
 }
 
 /**
- * The stage a failed run was in. `outcomes` is [{step, outcome}] in workflow order. The
- * first failed step wins; when it is the step that runs ci.sh (`stageFileStep`), the
- * stage ci.sh last recorded in the stage file is used instead. Otherwise "unknown".
+ * Whether to send the error event. A failed job always reports. A cancelled job reports
+ * only when `checkin` is true (a main push or a deploy, where nothing cancels
+ * automatically). A cancelled pull request or manual run is usually superseded, so it
+ * stays quiet.
  */
-export function pickStage({ outcomes, stageFileText, stageFileStep }) {
-  const failed = outcomes.find((o) => o.outcome === "failure");
-  if (!failed) return "unknown";
+export function shouldReportFailure(jobStatus, checkin = false) {
+  return jobStatus === "failure" || (jobStatus === "cancelled" && checkin);
+}
+
+/**
+ * The stage a failed or cancelled run was in. `outcomes` is [{step, outcome}] in
+ * workflow order. The first step that failed or was cancelled wins; when it is the step
+ * that runs ci.sh (`stageFileStep`), the stage ci.sh last recorded in the stage file is
+ * used instead. If no step failed or was cancelled but the job was cancelled, the stage
+ * is "cancelled". Otherwise "unknown".
+ */
+export function pickStage({
+  outcomes,
+  stageFileText,
+  stageFileStep,
+  jobStatus,
+}) {
+  const failed = outcomes.find(
+    (o) => o.outcome === "failure" || o.outcome === "cancelled",
+  );
+  if (!failed) return jobStatus === "cancelled" ? "cancelled" : "unknown";
   if (failed.step === stageFileStep) {
     const line = (stageFileText ?? "").split("\n")[0].trim();
     if (line) return line.slice(0, 100);
@@ -222,7 +237,7 @@ export function planFinish(opts, now = new Date()) {
     }
     jobs.push(() => buildCheckin(checkin, now));
   }
-  if (shouldReportFailure(opts["job-status"])) {
+  if (shouldReportFailure(opts["job-status"], opts.checkin === "true")) {
     jobs.push(() => {
       const outcomes = opts.outcomes.map((pair) => {
         const at = pair.indexOf("=");
@@ -232,8 +247,9 @@ export function planFinish(opts, now = new Date()) {
         outcomes,
         stageFileText: readOptional(opts["stage-file"]),
         stageFileStep: opts["stage-file-step"],
+        jobStatus: opts["job-status"],
       });
-      const tags = [...opts.tags];
+      const tags = [...opts.tags, `job_status=${opts["job-status"]}`];
       let title = opts.title;
       const rollback = opts["auto-rollback"];
       if (rollback) tags.push(`auto_rollback=${rollback}`);

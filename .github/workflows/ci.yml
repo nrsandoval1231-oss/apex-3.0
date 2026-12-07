@@ -166,9 +166,11 @@ jobs:
           overwrite: true
       # Final report: runs even when an earlier step failed or the job was cancelled, unless
       # the start step was skipped (then the checkout, and with it the script, may be missing).
-      # `finish` closes the check-in (main pushes only; a cancelled run is closed as ok so
-      # the check-in cannot time out) and, for a failed job only, sends one error event whose
-      # stage is the first failed step, or the stage ci.sh recorded when ci.sh itself failed.
+      # `finish` closes the check-in (main pushes only) as error for a failed or cancelled job
+      # (main runs are never auto-cancelled, so a cancel is a person or the timeout), and
+      # sends one error event for a failed job, or a cancelled main push, never for a cancelled
+      # pull request or manual run. The stage is the first failed or cancelled step, or the
+      # stage ci.sh recorded when ci.sh itself was that step.
       - name: Report the CI result to Sentry
         if: always() && steps.sentry_start.outcome != 'skipped'
         continue-on-error: true

@@ -284,6 +284,7 @@ jobs:
           # runner.temp is not available in job-level env, so the directory is exported here.
           echo "RELEASE_DIR=$RUNNER_TEMP/release" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/release"
+          # started-at.txt is written after the Sentry start check-in (a few seconds later).
           date -u +%Y-%m-%dT%H:%M:%SZ > "$RUNNER_TEMP/release/started-at.txt"
           missing=()
           for name in CLOUDFLARE_ACCOUNT_ID APEX_WORKER_NAME APEX_HYPERDRIVE_ID APEX_R2_BUCKET APEX_BASE_URL \
@@ -554,9 +555,10 @@ jobs:
           retention-days: 90
       # Final report: runs even when an earlier step failed or the job was cancelled, unless the
       # start step was skipped (stand-down runs, or no release tooling checkout). `finish`
-      # closes the check-in (a cancelled run is closed as ok so it cannot time out) and, for a
-      # failed job only, sends one error event whose stage is the first failed step below, in
-      # order. A failed automatic rollback is tagged and noted in the event title.
+      # closes the check-in as error for a failed or cancelled job (deploys are never
+      # auto-cancelled once running, so a cancel is a person or the timeout, and must not look
+      # ok) and sends one error event whose stage is the first failed or cancelled step below,
+      # in order. A failed automatic rollback is tagged and noted in the event title.
       - name: Report the deploy result to Sentry
         if: always() && steps.sentry_start.outcome != 'skipped'
         continue-on-error: true
