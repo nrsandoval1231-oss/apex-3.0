@@ -4,7 +4,10 @@ import {
   proposalCustomerDisclosures,
   proposalDateLabel,
   proposalFooterLabel,
-  proposalSections,
+  proposalPages,
+  proposalPoolFeatures,
+  materialCategory,
+  PROPOSAL_SAMPLE_PALETTE_NOTE,
   PROPOSAL_TO_BE_CONFIRMED,
   renderProposalHtml,
   validateProposalDocument,
@@ -27,6 +30,7 @@ import {
   PROPOSAL_LIMITS,
 } from "../../../packages/domain/src/proposal";
 import { documentFixture } from "./proposal-test-fixture";
+import { DEFAULT_PROPOSAL_PALETTE, PROPOSAL_PALETTES } from "./proposal-art";
 
 describe("customer-safe architectural proposal document", () => {
   it("pins the original Designer Pools lockup and preserves its ratio on charcoal framing", async () => {
@@ -49,18 +53,16 @@ describe("customer-safe architectural proposal document", () => {
     );
   });
 
-  it("renders seven editorial sections with escaped customer data and agreed money", () => {
+  it("renders three pages with escaped customer data and agreed money", () => {
     const doc = documentFixture();
     doc.customerName = '<script>alert("private")</script>';
     const html = renderProposalHtml(doc);
     for (const heading of [
-      "The Invitation",
-      "The Vision",
-      "The Design",
-      "The Material Atelier",
-      "The Craft",
-      "The Investment",
-      "The Next Chapter",
+      "Prepared for",
+      "Your vision",
+      "The details",
+      "Your investment",
+      "Next steps",
     ])
       expect(html).toContain(heading);
     expect(html).toContain("USD 1,150.01");
@@ -69,7 +71,9 @@ describe("customer-safe architectural proposal document", () => {
     expect(html).toContain("APEX Designer Pools");
     expect(html).toContain("data:image/png;base64,");
     expect(html).toContain("data:font/woff;base64,");
-    expect(html).toContain('width="600" height="300"');
+    expect(html.match(/<article /g)).toHaveLength(3);
+    expect(html).toContain('class="vision-plan"');
+    expect(html).toContain('<filter id="pp-caustic"');
   });
   it("validates and allowlists projection rather than exposing internal fields", () => {
     const raw = {
@@ -287,14 +291,14 @@ describe("customer-safe architectural proposal document", () => {
     expect(text.split(PROPOSAL_TO_BE_CONFIRMED).length - 1).toBe(7);
     expect(text).not.toContain("expires");
     const pages = renderProposalHtml(doc).match(/\d+ \/ (\d+)<\/span>/g);
-    expect(pages).toEqual([1, 2, 3, 4, 5, 6, 7].map((n) => `${n} / 7</span>`));
+    expect(pages).toEqual([1, 2, 3].map((n) => `${n} / 3</span>`));
     // A ready proposal lists Included always, and the others only when it has them.
     const ready = readyFixture();
     ready.scope = { inclusions: [], exclusions: [], allowances: [] };
-    expect(proposalSections(ready)[4].lists).toEqual([
+    expect(proposalPages(ready).details.lists).toEqual([
       { title: "Included", items: [PROPOSAL_TO_BE_CONFIRMED] },
     ]);
-    const preliminary = proposalSections(emptyFixture())[4].lists;
+    const preliminary = proposalPages(emptyFixture()).details.lists;
     expect(preliminary.map((list) => list.title)).toEqual([
       "Included",
       "Not included",
@@ -303,8 +307,7 @@ describe("customer-safe architectural proposal document", () => {
   });
 
   it("labels unverified and missing dimensions plainly, and the plan figure as preliminary", () => {
-    const unverified =
-      proposalSections(documentFixture())[2].paragraphs.join(" ");
+    const unverified = proposalPages(documentFixture()).vision.design.join(" ");
     expect(unverified).toContain(
       "Preliminary dimensions, not for construction: 20 × 10 ft. Depth: 4 ft throughout.",
     );
@@ -312,33 +315,33 @@ describe("customer-safe architectural proposal document", () => {
       "Final dimensions will be confirmed with your APEX team.",
     );
     const html = renderProposalHtml(documentFixture());
-    // Cover and design page both carry the figure, each labelled in text and for screen readers.
+    // The one illustrated figure is labelled in text and for screen readers.
     expect(
       html.split('aria-label="Preliminary plan, not for construction"').length -
         1,
-    ).toBe(2);
+    ).toBe(1);
     expect(
       html.split(">Preliminary plan, not for construction</text>").length - 1,
-    ).toBe(2);
+    ).toBe(1);
     const verified = renderProposalHtml(readyFixture());
     expect(verified).not.toContain("Preliminary plan, not for construction");
     expect(verified).toContain(
       'aria-label="Plan drawing of your pool showing its length and width"',
     );
-    expect(proposalSections(readyFixture())[2].paragraphs.join(" ")).toContain(
+    expect(proposalPages(readyFixture()).vision.design.join(" ")).toContain(
       "Dimensions: 20 × 10 ft.",
     );
     const noGeometry = documentFixture();
     delete noGeometry.design!.geometry;
-    expect(proposalSections(noGeometry)[2].paragraphs).toContain(
+    expect(proposalPages(noGeometry).vision.design).toContain(
       "Dimensions: To be confirmed with your APEX team.",
     );
-    expect(renderProposalHtml(noGeometry)).not.toContain("<svg");
+    expect(renderProposalHtml(noGeometry)).not.toContain('class="vision-plan"');
   });
 
   it("describes materials, the estimate and its cautions without hiding anything", () => {
     const ready = readyFixture();
-    expect(proposalSections(ready)[3].paragraphs).toEqual([
+    expect(proposalPages(ready).details.intro).toEqual([
       "Materials for your project.",
     ]);
     const none = readyFixture();
@@ -349,7 +352,7 @@ describe("customer-safe architectural proposal document", () => {
         noneApply: true,
       },
     ];
-    expect(proposalSections(none)[3].lists[0].items).toEqual([
+    expect(proposalPages(none).details.selections[0].items).toEqual([
       "No specific products or finishes apply to this proposal.",
     ]);
     const noted = documentFixture();
@@ -368,14 +371,14 @@ describe("customer-safe architectural proposal document", () => {
     doc.design!.geometry!.profile = [
       { length: 20, startDepth: 3, endDepth: 8 },
     ];
-    expect(proposalSections(doc)[2].paragraphs.join(" ")).toContain(
+    expect(proposalPages(doc).vision.design.join(" ")).toContain(
       "Depth: slopes from 3 ft to 8 ft along the 20 ft length.",
     );
     doc.design!.geometry!.profile = [
       { length: 8, startDepth: 3, endDepth: 5 },
       { length: 12, startDepth: 5, endDepth: 5 },
     ];
-    expect(proposalSections(doc)[2].paragraphs.join(" ")).toContain(
+    expect(proposalPages(doc).vision.design.join(" ")).toContain(
       "Depth, from one end to the other: 8 ft sloping from 3 ft to 5 ft deep, then 12 ft at 5 ft deep.",
     );
   });
@@ -464,7 +467,7 @@ describe("customer-safe architectural proposal document", () => {
       const doc = { ...documentFixture(), readiness, materials: [noProducts] };
       doc.disclosures = proposalCustomerDisclosures(readiness);
       // No introduction above the record, and no "preliminary selections" beside it.
-      expect(proposalSections(doc)[3].paragraphs).toEqual([]);
+      expect(proposalPages(doc).details.intro).toEqual([]);
       const text = visibleHtmlText(renderProposalHtml(doc));
       expect(text).not.toContain("Materials for your project.");
       expect(text).not.toContain("Preliminary selections");
@@ -481,18 +484,18 @@ describe("customer-safe architectural proposal document", () => {
         },
       ],
     };
-    expect(proposalSections(old)[3].paragraphs).toEqual([]);
+    expect(proposalPages(old).details.intro).toEqual([]);
     // Missing or unconfirmed materials say so and that nothing was substituted.
     const missing = { ...documentFixture(), materials: [] };
-    expect(proposalSections(missing)[3].paragraphs).toEqual([
+    expect(proposalPages(missing).details.intro).toEqual([
       "To be confirmed with your APEX team.",
       "No substitute products have been assumed.",
     ]);
-    expect(proposalSections(documentFixture())[3].paragraphs).toEqual([
+    expect(proposalPages(documentFixture()).details.intro).toEqual([
       "Preliminary selections. Final materials will be confirmed with your APEX team.",
       "No substitute products have been assumed.",
     ]);
-    expect(proposalSections(readyFixture())[3].paragraphs).toEqual([
+    expect(proposalPages(readyFixture()).details.intro).toEqual([
       "Materials for your project.",
     ]);
   });
@@ -501,7 +504,7 @@ describe("customer-safe architectural proposal document", () => {
     const confirmed = { ...documentFixture(), materialsVerified: true };
     expect(confirmed.readiness).toBe("preliminary");
     // Section text, HTML and (via the shared sections) the PDF all agree.
-    expect(proposalSections(confirmed)[3].paragraphs).toEqual([
+    expect(proposalPages(confirmed).details.intro).toEqual([
       "Materials for your project.",
     ]);
     const html = visibleHtmlText(renderProposalHtml(confirmed));
@@ -511,7 +514,7 @@ describe("customer-safe architectural proposal document", () => {
     // Materials that are not verified, or a stored document with no flag, read as before.
     for (const flag of [false, undefined]) {
       const doc = { ...documentFixture(), materialsVerified: flag };
-      expect(proposalSections(doc)[3].paragraphs).toEqual([
+      expect(proposalPages(doc).details.intro).toEqual([
         "Preliminary selections. Final materials will be confirmed with your APEX team.",
         "No substitute products have been assumed.",
       ]);
@@ -529,7 +532,7 @@ describe("customer-safe architectural proposal document", () => {
     expect(proposalCustomerDisclosures("preliminary")[0]).toBe(
       "This is a preliminary, nonbinding proposal. Some information may be missing, and details and assumptions are still being confirmed with your APEX team.",
     );
-    expect(proposalSections(readyFixture())[5].paragraphs[0]).toBe(
+    expect(proposalPages(readyFixture()).investment.paragraphs[0]).toBe(
       "This is a cost-plus estimate, subject to the terms and qualifications of any agreement you sign with APEX. This proposal does not replace any such agreement.",
     );
   });
@@ -611,5 +614,151 @@ describe("customer-safe architectural proposal document", () => {
     expect(renderProposalHtml(parsed)).toContain("Stored finish");
     expect(parsed.investment!.totalMinor).toBe(115000);
     expect(parsed.contentHash).toBe("b".repeat(64));
+  });
+  describe("three-page layout", () => {
+    const rich = () => {
+      const doc = documentFixture();
+      doc.vision = "A resort retreat with a raised spa and a sun shelf.";
+      doc.scope.inclusions = ["Deck bubblers", "Plaster interior"];
+      return doc;
+    };
+    it("moves the acknowledgment and legal wording to the investment page, verbatim", () => {
+      const doc = documentFixture();
+      const html = renderProposalHtml(doc);
+      const [cover, details, investment] = html
+        .split("<article ")
+        .slice(1)
+        .map(visibleHtmlText);
+      for (const wording of doc.disclosures) {
+        expect(cover).not.toContain(wording);
+        expect(details).not.toContain(wording);
+        expect(investment).toContain(wording);
+      }
+      expect(investment).toContain("USD 1,150.01");
+      expect(investment).toContain("Estimated total");
+      expect(cover).toContain("Prepared for Fictional Test Homeowner");
+      expect(cover).toContain("Fictional measured pool");
+      expect(cover).toContain("Project site:");
+    });
+    it("draws the spa, sun shelf and bubblers only when the proposal's words indicate them", () => {
+      expect(proposalPoolFeatures(documentFixture())).toEqual({
+        spa: false,
+        shelf: false,
+        bubblers: false,
+      });
+      expect(proposalPoolFeatures(rich())).toEqual({
+        spa: true,
+        shelf: true,
+        bubblers: true,
+      });
+      // "space" is not a spa, and an exclusion never draws a feature.
+      const space = documentFixture();
+      space.vision = "Plenty of space for the family.";
+      space.scope.exclusions = ["Spa not included"];
+      expect(proposalPoolFeatures(space).spa).toBe(false);
+      const plain = renderProposalHtml(documentFixture());
+      const featured = renderProposalHtml(rich());
+      expect(featured.length).toBeGreaterThan(plain.length);
+    });
+    it("keeps the plan's aspect ratio and labels the dimensions lightly", () => {
+      const html = renderProposalHtml(documentFixture());
+      const box = html.match(
+        /class="vision-plan" viewBox="0 0 ([\d.]+) ([\d.]+)"/,
+      );
+      expect(box).not.toBeNull();
+      const [w, h] = [Number(box![1]), Number(box![2])];
+      // 20 x 10 ft: the pool is 2:1 inside a canvas of fixed margins.
+      const poolW = w - 168,
+        poolH = h - 184;
+      expect(poolW / poolH).toBeCloseTo(2, 1);
+      expect(html).toContain(">20 ft × 10 ft</text>");
+    });
+    it("is self-contained: no external images, links or scripts in the illustration", () => {
+      const html = renderProposalHtml(rich());
+      expect(html).not.toMatch(/<img[^>]+src="https?:/);
+      expect(html).not.toMatch(/(href|src)="https?:/);
+      expect(html).not.toContain("<script");
+      expect(html).toContain("<feTurbulence");
+      expect(html).toContain("<feDisplacementMap");
+    });
+    it("escapes customer text everywhere, including beside the illustration", () => {
+      const doc = rich();
+      doc.title = '<img src=x onerror="alert(1)">';
+      doc.siteAddress = "<svg onload=alert(2)>";
+      doc.materials = [
+        { name: "<b>Finish</b> plaster", description: "<script>x()</script>" },
+      ];
+      const html = renderProposalHtml(doc);
+      expect(html).not.toContain("<img src=x");
+      expect(html).not.toContain("<svg onload");
+      expect(html).not.toContain("<script>x()");
+      expect(html).not.toContain("<b>Finish</b>");
+      expect(html).toContain("&lt;b&gt;Finish&lt;/b&gt; plaster");
+    });
+    it("shows a sample palette as samples, and the proposal's own selections as selections", () => {
+      const none = { ...documentFixture(), materials: [] };
+      const sample = proposalPages(none).details;
+      expect(sample.swatches.map((s) => s.placeholder)).toEqual([
+        true,
+        true,
+        true,
+        true,
+        true,
+      ]);
+      expect(sample.swatchNote).toBe(PROPOSAL_SAMPLE_PALETTE_NOTE);
+      expect(PROPOSAL_SAMPLE_PALETTE_NOTE).toBe(
+        "Sample palette — final selections confirmed with your designer",
+      );
+      expect(visibleHtmlText(renderProposalHtml(none))).toContain(
+        PROPOSAL_SAMPLE_PALETTE_NOTE,
+      );
+      const real = documentFixture();
+      real.materials = [
+        { name: "Fictional travertine coping", description: "Bullnose" },
+      ];
+      const swatches = proposalPages(real).details.swatches;
+      expect(swatches.find((s) => s.category === "coping")).toMatchObject({
+        name: "Fictional travertine coping",
+        placeholder: false,
+      });
+      expect(swatches.filter((s) => s.placeholder)).toHaveLength(4);
+      // A confirmed "no product selections apply" record draws no board at all.
+      const noneApply = {
+        ...readyFixture(),
+        materials: [
+          {
+            name: "No product selections",
+            description:
+              "No specific products or finishes apply to this proposal.",
+            noneApply: true,
+          },
+        ],
+      };
+      expect(proposalPages(noneApply).details.swatches).toEqual([]);
+      expect(renderProposalHtml(noneApply)).not.toContain('class="board"');
+    });
+    it("reads a selection's category from its own words", () => {
+      const cat = (name: string) => materialCategory({ name, description: "" });
+      expect(cat("Pebble finish")).toBe("interior");
+      expect(cat("Glass mosaic tile")).toBe("waterline");
+      expect(cat("Travertine coping")).toBe("coping");
+      expect(cat("Paver decking")).toBe("decking");
+      expect(cat("LED pool lights")).toBe("lighting");
+      expect(cat("Custom thing")).toBeNull();
+    });
+    it("follows the chosen palette in the plan's water and coping", () => {
+      const coastal = renderProposalHtml(documentFixture());
+      const monochrome = renderProposalHtml(
+        documentFixture(),
+        PROPOSAL_PALETTES[2],
+      );
+      expect(coastal).toContain(PROPOSAL_PALETTES[0].coping.base);
+      expect(monochrome).toContain(PROPOSAL_PALETTES[2].coping.base);
+      expect(monochrome).not.toContain(PROPOSAL_PALETTES[0].coping.base);
+      expect(PROPOSAL_PALETTES).toHaveLength(4);
+      expect(DEFAULT_PROPOSAL_PALETTE).toBe(PROPOSAL_PALETTES[0]);
+      // Rendering is deterministic, so an issued version's bytes are reproducible.
+      expect(renderProposalHtml(rich())).toBe(renderProposalHtml(rich()));
+    });
   });
 });

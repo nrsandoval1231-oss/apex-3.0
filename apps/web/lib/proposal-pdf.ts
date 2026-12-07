@@ -9,15 +9,20 @@ import {
   PROPOSAL_RENDERER_VERSION,
 } from "./proposal-assets";
 import {
+  buildPoolScene,
+  buildSwatchPrims,
+  DEFAULT_PROPOSAL_PALETTE,
+  type Prim,
+  type ProposalPalette,
+} from "./proposal-art";
+import {
   formatProposalMoney,
-  PROPOSAL_PRELIMINARY_PLAN_LABEL,
-  PROPOSAL_TOTAL_LABEL,
   proposalFooterLabel,
-  proposalSections,
+  proposalPages,
+  PROPOSAL_TOTAL_LABEL,
   proposalStatusLabel,
   validateProposalDocument,
   type ProposalDocument,
-  type ProposalGeometry,
 } from "./proposal-document";
 
 const bytes = (base64: string) =>
@@ -27,6 +32,14 @@ const ink = rgb(43 / 255, 43 / 255, 43 / 255),
   aqua = rgb(166 / 255, 208 / 255, 208 / 255),
   ivory = rgb(250 / 255, 247 / 255, 239 / 255),
   stone = rgb(0.42, 0.42, 0.42);
+const hexColor = (value: string) =>
+  rgb(
+    parseInt(value.slice(1, 3), 16) / 255,
+    parseInt(value.slice(3, 5), 16) / 255,
+    parseInt(value.slice(5, 7), 16) / 255,
+  );
+const roundedRect = (x: number, y: number, w: number, h: number, r: number) =>
+  `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
 /**
  * Rows of the customer investment table with their styling. Only the appended,
  * computed total is styled as the total; a row's label text never decides it.
@@ -60,9 +73,10 @@ export type ProposalPdfArtifact = {
 /** Pure JS/vector PDF path: no Chromium, filesystem, remote fonts or external document SaaS. */
 export async function renderProposalPdf(
   value: ProposalDocument,
+  palette: ProposalPalette = DEFAULT_PROPOSAL_PALETTE,
 ): Promise<ProposalPdfArtifact> {
   const document = validateProposalDocument(value),
-    sections = proposalSections(document),
+    pages = proposalPages(document, palette),
     status = proposalStatusLabel(document);
   const pdf = await PDFDocument.create({ updateMetadata: false });
   pdf.registerFontkit(fontkit);
@@ -98,9 +112,14 @@ export async function renderProposalPdf(
     pageHeight = 841.89,
     margin = 48,
     contentWidth = pageWidth - 2 * margin;
-  let page: PDFPage,
+  let page!: PDFPage,
     y = 0,
-    currentSection = 0;
+    currentPage = 0;
+  const titles = [
+    { eyebrow: pages.vision.eyebrow, title: pages.vision.title },
+    { eyebrow: pages.details.eyebrow, title: pages.details.title },
+    { eyebrow: pages.investment.eyebrow, title: pages.investment.title },
+  ];
   const drawText = (
     text: string,
     x: number,
@@ -117,6 +136,28 @@ export async function renderProposalPdf(
         );
     page.drawText(text, { x, y: atY, size, font, color });
   };
+  /** Draw shared artwork shapes with their top-left corner at (left, top). */
+  const drawPrims = (prims: Prim[], left: number, top: number, k: number) => {
+    for (const p of prims) {
+      if (p.only === "svg" || p.raw !== undefined || !p.d) continue;
+      page.drawSvgPath(p.d, {
+        x: left,
+        y: top,
+        scale: k,
+        ...(p.fill ? { color: hexColor(p.fill), opacity: p.op ?? 1 } : {}),
+        ...(p.stroke
+          ? {
+              borderColor: hexColor(p.stroke),
+              borderWidth: p.sw ?? 1,
+              borderOpacity: p.sop ?? p.op ?? 1,
+              ...(p.dash
+                ? { borderDashArray: p.dash.split(" ").map(Number) }
+                : {}),
+            }
+          : {}),
+      });
+    }
+  };
   const wash = (
     x: number,
     atY: number,
@@ -124,7 +165,7 @@ export async function renderProposalPdf(
     radiusY: number,
     opacity: number,
   ) => {
-    // Concentric translucent vector washes feather the decorative paint; measured outlines are drawn separately.
+    // Concentric translucent vector washes feather the decorative paint.
     for (let layer = 0; layer < 24; layer++) {
       const fraction = 1 - layer / 40;
       page.drawEllipse({
@@ -183,19 +224,21 @@ export async function renderProposalPdf(
       color: stone,
       opacity: 0.4,
     });
-    y = pageHeight - 142;
-    drawText(sections[currentSection].eyebrow, margin, y, 8, heading, stone);
-    y -= 34;
-    for (const line of wrap(
-      sections[currentSection].title + (continued ? " (continued)" : ""),
-      heading,
-      29,
-      contentWidth,
-    )) {
-      drawText(line, margin, y, 29, heading);
-      y -= 39;
+    y = pageHeight - 136;
+    drawText(titles[currentPage].eyebrow, margin, y, 8, heading, stone);
+    y -= 36;
+    if (continued || currentPage > 0) {
+      for (const line of wrap(
+        titles[currentPage].title + (continued ? " (continued)" : ""),
+        heading,
+        26,
+        contentWidth,
+      )) {
+        drawText(line, margin, y, 26, heading);
+        y -= 34;
+      }
+      y -= 4;
     }
-    y -= 9;
   };
   const ensure = (height: number) => {
     if (y - height < 84) addPage(true);
@@ -205,162 +248,336 @@ export async function renderProposalPdf(
     size = 11,
     font: PDFFont = body,
     indent = 0,
+    gap = 9,
+    color = ink,
   ) => {
     for (const line of wrap(text, font, size, contentWidth - indent)) {
       ensure(size * 1.8);
-      drawText(line, margin + indent, y, size, font);
-      y -= size * 1.7;
+      drawText(line, margin + indent, y, size, font, color);
+      y -= size * 1.55;
     }
-    y -= 10;
+    y -= gap;
   };
-  const plan = (geometry: ProposalGeometry, preliminary: boolean) => {
-    const figureHeight = 235;
-    ensure(figureHeight + 20);
-    const width = Math.min(
-        contentWidth - 55,
-        ((figureHeight - 45) * geometry.length) / geometry.width,
-      ),
-      height = (width * geometry.width) / geometry.length;
-    const x = margin + 30,
-      bottom = y - height - 20;
-    // Decorative washes stay outside the measured outline. Rect width/height preserve exact plan ratio.
-    wash(
-      x + width * 0.3,
-      bottom + height * 0.6,
-      width * 0.65,
-      height * 0.85,
-      0.15,
+  const sectionHeading = (text: string) => {
+    ensure(40);
+    y -= 6;
+    drawText(text.toUpperCase(), margin, y, 8.5, heading, stone);
+    y -= 17;
+  };
+  /** Lines of a bulleted list at a given width, so columns can be measured before drawing. */
+  const listLines = (items: string[], width: number, size: number) =>
+    items.flatMap((item) =>
+      wrap(item, body, size, width - 10).map((line, i) => ({
+        line,
+        bullet: i === 0,
+      })),
     );
-    wash(
-      x + width * 0.8,
-      bottom + height * 0.2,
-      width * 0.35,
-      height * 0.5,
-      0.12,
-    );
-    for (let i = 0; i < width; i += 20)
-      page.drawLine({
-        start: { x: x + i, y: bottom - 15 },
-        end: { x: x + i, y: bottom + height + 15 },
-        color: stone,
-        opacity: 0.09,
-        thickness: 0.4,
-      });
-    for (let i = 0; i < height; i += 20)
-      page.drawLine({
-        start: { x: x - 15, y: bottom + i },
-        end: { x: x + width + 15, y: bottom + i },
-        color: stone,
-        opacity: 0.09,
-        thickness: 0.4,
-      });
-    page.drawRectangle({
-      x,
-      y: bottom,
-      width,
-      height,
-      color: aqua,
-      opacity: 0.62,
-      borderColor: ink,
-      borderWidth: 1,
-    });
-    page.drawLine({
-      start: { x, y: bottom + height + 12 },
-      end: { x: x + width, y: bottom + height + 12 },
-      color: ink,
-      thickness: 0.5,
-    });
-    drawText(
-      `${geometry.length} ${geometry.unit}`,
-      x + width / 2 - 10,
-      bottom + height + 21,
-      9,
-      heading,
-    );
-    drawText(
-      `${geometry.width} ${geometry.unit} wide`,
-      x,
-      bottom - 19,
-      9,
-      heading,
-    );
-    if (preliminary)
+  const drawList = (
+    title: string,
+    items: string[],
+    x: number,
+    top: number,
+    width: number,
+    size: number,
+  ) => {
+    let at = top;
+    drawText(title.toUpperCase(), x, at, 8.5, heading, stone);
+    at -= 15;
+    for (const { line, bullet } of listLines(items, width, size)) {
+      if (bullet) drawText("•", x, at, size);
+      drawText(line, x + 10, at, size);
+      at -= size * 1.5;
+    }
+    return top - at;
+  };
+
+  // Page 1: the vision.
+  const v = pages.vision;
+  currentPage = 0;
+  addPage();
+  drawText(v.preparedFor, margin, y, 11, heading, stone);
+  y -= 8;
+  for (const line of wrap(v.title, heading, 25, contentWidth)) {
+    y -= 30;
+    drawText(line, margin, y, 25, heading);
+  }
+  y -= 18;
+  drawText(v.site, margin, y, 10, body);
+  y -= 16;
+  const statusWidth = heading.widthOfTextAtSize(v.status.toUpperCase(), 7.5);
+  page.drawRectangle({
+    x: margin,
+    y: y - 5,
+    width: statusWidth + 18,
+    height: 17,
+    color: aqua,
+    opacity: 0.22,
+    borderColor: aqua,
+    borderWidth: 0.6,
+  });
+  drawText(v.status.toUpperCase(), margin + 9, y, 7.5, heading);
+  y -= 22;
+  const visionLines = wrap(v.vision, body, 11, contentWidth),
+    designLines = v.design.flatMap((text) =>
+      wrap(text, body, 9.5, contentWidth),
+    ),
+    textHeight = 24 + visionLines.length * 17 + 8 + designLines.length * 14 + 8;
+  if (v.plan) {
+    const scene = buildPoolScene(v.plan.geometry, {
+        preliminary: v.plan.preliminary,
+        features: v.plan.features,
+        palette,
+      }),
+      available = Math.max(150, y - 84 - textHeight),
+      k = Math.min(contentWidth / scene.width, available / scene.height),
+      left = margin + (contentWidth - scene.width * k) / 2,
+      top = y;
+    drawPrims(scene.prims, left, top, k);
+    for (const label of scene.labels) {
+      const size = label.size * k,
+        w = heading.widthOfTextAtSize(label.text, size);
       drawText(
-        PROPOSAL_PRELIMINARY_PLAN_LABEL,
-        x,
-        bottom - 36,
-        8,
+        label.text,
+        left + label.x * k - w / 2,
+        top - label.y * k,
+        size,
+        heading,
+        hexColor(label.fill),
+      );
+    }
+    y = top - scene.height * k - 14;
+  }
+  sectionHeading("Your vision");
+  for (const line of visionLines) {
+    ensure(20);
+    drawText(line, margin, y, 11);
+    y -= 17;
+  }
+  y -= 8;
+  for (const text of v.design) paragraph(text, 9.5, body, 0, 4);
+
+  // Page 2: the details.
+  const d2 = pages.details;
+  currentPage = 1;
+  addPage();
+  for (const text of d2.intro) paragraph(text, 10.5, body, 0, 6);
+  if (d2.swatches.length) {
+    const cardW = 100,
+      art = cardW - 10,
+      artH = (art * 84) / 120,
+      cardH = artH + 52,
+      boardH = cardH + 40,
+      step =
+        d2.swatches.length > 1
+          ? (contentWidth - 28 - cardW) / (d2.swatches.length - 1)
+          : 0,
+      boardTop = y;
+    ensure(boardH + 40);
+    const top = y;
+    page.drawSvgPath(roundedRect(0, 0, contentWidth, boardH, 6), {
+      x: margin,
+      y: top,
+      color: hexColor("#d6dfd1"),
+    });
+    d2.swatches.forEach((swatch, i) => {
+      const left = margin + 14 + i * step,
+        cardTop = top - 14 - [0, 12, 3, 14, 5][i % 5];
+      page.drawSvgPath(roundedRect(0, 0, cardW, cardH, 1), {
+        x: left + 2.5,
+        y: cardTop + 3,
+        color: hexColor("#2b2b2b"),
+        opacity: 0.16,
+      });
+      page.drawSvgPath(roundedRect(0, 0, cardW, cardH, 1), {
+        x: left,
+        y: cardTop,
+        color: hexColor("#fdfbf5"),
+        ...(swatch.placeholder
+          ? {
+              borderColor: hexColor("#9aa393"),
+              borderWidth: 0.6,
+              borderDashArray: [2, 2],
+            }
+          : {}),
+      });
+      drawPrims(
+        buildSwatchPrims(palette.swatches[swatch.category], 31 + i * 17),
+        left + 5,
+        cardTop - 5,
+        art / 120,
+      );
+      let at = cardTop - 5 - artH - 11;
+      drawText(
+        swatch.categoryLabel.toUpperCase(),
+        left + 5,
+        at,
+        5.8,
         heading,
         stone,
       );
-    y = bottom - (preliminary ? 56 : 44);
-  };
-  sections.forEach((section, index) => {
-    currentSection = index;
-    addPage();
-    section.paragraphs.forEach((text, paragraphIndex) =>
-      paragraph(
-        text,
-        index === 0 && paragraphIndex === 0 ? 21 : 11,
-        index === 0 && paragraphIndex === 0 ? heading : body,
-      ),
-    );
-    if (section.showPlan && document.design?.geometry)
-      plan(document.design.geometry, !document.design.dimensionsVerified);
-    for (const list of section.lists) {
-      ensure(45);
-      paragraph(list.title, 12, heading);
-      for (const item of list.items) paragraph(`• ${item}`, 10.5, body, 10);
-    }
-    if (section.investment) {
-      const investment = section.investment;
-      for (const row of investmentTableRows(investment)) {
-        const labelLines = wrap(row.label, body, row.size, contentWidth - 155),
-          height = Math.max(1, labelLines.length) * 19 + 18;
-        ensure(height + 12);
-        if (row.highlight)
-          page.drawRectangle({
-            x: margin - 8,
-            y: y - height + 12,
-            width: contentWidth + 16,
-            height,
-            color: aqua,
-            opacity: 0.25,
-          });
-        labelLines.forEach((line, i) =>
-          drawText(
-            line,
-            margin,
-            y - i * 19,
-            row.size,
-            row.labelFont === "heading" ? heading : body,
-          ),
-        );
-        const amount = formatProposalMoney(
-            row.amountMinor,
-            investment.currency,
-          ),
-          amountWidth = heading.widthOfTextAtSize(amount, row.size);
-        drawText(
-          amount,
-          pageWidth - margin - amountWidth,
-          y,
-          row.size,
-          heading,
-        );
-        y -= height;
-        page.drawLine({
-          start: { x: margin, y: y + 12 },
-          end: { x: pageWidth - margin, y: y + 12 },
-          color: stone,
-          opacity: 0.3,
-          thickness: 0.4,
+      at -= 9;
+      const nameLines = wrap(swatch.name, body, 7.2, art);
+      nameLines.slice(0, 2).forEach((line, li) => {
+        const last = li === 1 && nameLines.length > 2;
+        let text = line;
+        while (
+          last &&
+          text.length > 3 &&
+          body.widthOfTextAtSize(`${text}...`, 7.2) > art
+        )
+          text = text.slice(0, -1);
+        drawText(last ? `${text}...` : text, left + 5, at, 7.2);
+        at -= 8.6;
+      });
+      if (swatch.placeholder) {
+        page.drawRectangle({
+          x: left + 5 + art - 30,
+          y: cardTop - 5 - artH + 3,
+          width: 27,
+          height: 8.5,
+          color: ivory,
+          opacity: 0.9,
         });
+        drawText(
+          "SAMPLE",
+          left + 5 + art - 28,
+          cardTop - 5 - artH + 5.2,
+          5,
+          heading,
+          stone,
+        );
       }
+    });
+    y = top - boardH - 12;
+    void boardTop;
+    if (d2.swatchNote) {
+      const w = body.widthOfTextAtSize(d2.swatchNote, 8.5);
+      drawText(
+        d2.swatchNote,
+        margin + (contentWidth - w) / 2,
+        y,
+        8.5,
+        body,
+        stone,
+      );
+      y -= 16;
     }
+  }
+  if (d2.selections.length) {
+    sectionHeading("Your selections");
+    for (const s of d2.selections) {
+      ensure(30);
+      drawText(s.title, margin, y, 9, heading);
+      y -= 12;
+      paragraph(s.items.join(" · "), 9, body, 0, 5);
+    }
+  }
+  const [first, second, ...rest] = d2.lists,
+    colWidth = (contentWidth - 24) / 2;
+  if (first) {
+    const size = 9.5,
+      height = (items: string[]) =>
+        15 + listLines(items, colWidth, size).length * size * 1.5,
+      needed = Math.max(height(first.items), second ? height(second.items) : 0);
+    if (second && y - needed - 8 >= 84) {
+      y -= 6;
+      const used = Math.max(
+        drawList(first.title, first.items, margin, y, colWidth, size),
+        drawList(
+          second.title,
+          second.items,
+          margin + colWidth + 24,
+          y,
+          colWidth,
+          size,
+        ),
+      );
+      y -= used + 8;
+    } else
+      for (const list of [first, ...(second ? [second] : [])]) {
+        sectionHeading(list.title);
+        for (const item of list.items) paragraph(`• ${item}`, size, body, 8, 2);
+      }
+  }
+  for (const list of rest) {
+    sectionHeading(list.title);
+    for (const item of list.items) paragraph(`• ${item}`, 9.5, body, 8, 2);
+  }
+
+  // Page 3: your investment.
+  const p3 = pages.investment;
+  currentPage = 2;
+  addPage();
+  for (const text of p3.paragraphs) paragraph(text, 10.5, body, 0, 6);
+  if (p3.investment) {
+    const investment = p3.investment;
+    for (const row of investmentTableRows(investment)) {
+      const labelLines = wrap(row.label, body, row.size, contentWidth - 155),
+        height = Math.max(1, labelLines.length) * 19 + 18;
+      ensure(height + 12);
+      if (row.highlight)
+        page.drawRectangle({
+          x: margin - 8,
+          y: y - height + 12,
+          width: contentWidth + 16,
+          height,
+          color: aqua,
+          opacity: 0.25,
+        });
+      labelLines.forEach((line, i) =>
+        drawText(
+          line,
+          margin,
+          y - i * 19,
+          row.size,
+          row.labelFont === "heading" ? heading : body,
+        ),
+      );
+      const amount = formatProposalMoney(row.amountMinor, investment.currency),
+        amountWidth = heading.widthOfTextAtSize(amount, row.size);
+      drawText(amount, pageWidth - margin - amountWidth, y, row.size, heading);
+      y -= height;
+      page.drawLine({
+        start: { x: margin, y: y + 12 },
+        end: { x: pageWidth - margin, y: y + 12 },
+        color: stone,
+        opacity: 0.3,
+        thickness: 0.4,
+      });
+    }
+  }
+  sectionHeading("Terms");
+  for (const text of p3.terms) paragraph(text, 10, body, 0, 5);
+  sectionHeading("Next steps");
+  for (const item of p3.nextSteps) paragraph(`• ${item}`, 10, body, 8, 3);
+  const fine = p3.disclosures.flatMap((text) => [
+      ...wrap(text, body, 8.5, contentWidth - 24),
+      "",
+    ]),
+    fineHeight = fine.length * 11.5 + 8;
+  ensure(fineHeight + 24);
+  y -= 8;
+  page.drawRectangle({
+    x: margin,
+    y: y - fineHeight + 14,
+    width: contentWidth,
+    height: fineHeight,
+    color: hexColor("#f3efe4"),
   });
-  const pages = pdf.getPages();
-  pages.forEach((footerPage, index) => {
+  page.drawRectangle({
+    x: margin,
+    y: y - fineHeight + 14,
+    width: 3,
+    height: fineHeight,
+    color: aqua,
+  });
+  for (const line of fine) {
+    if (line) drawText(line, margin + 14, y - 2, 8.5, body, ink);
+    y -= 11.5;
+  }
+
+  const allPages = pdf.getPages();
+  allPages.forEach((footerPage, index) => {
     page = footerPage;
     page.drawLine({
       start: { x: margin, y: 65 },
@@ -371,7 +588,7 @@ export async function renderProposalPdf(
     });
     drawText("APEX DESIGNER POOLS", margin, 48, 8, heading, stone);
     drawText(
-      `${index + 1} / ${pages.length}`,
+      `${index + 1} / ${allPages.length}`,
       pageWidth - margin - 30,
       48,
       8,

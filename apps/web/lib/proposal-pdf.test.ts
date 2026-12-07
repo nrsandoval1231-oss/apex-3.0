@@ -8,21 +8,22 @@ import {
 } from "pdf-lib";
 import { investmentTableRows, renderProposalPdf } from "./proposal-pdf";
 import { documentFixture } from "./proposal-test-fixture";
+import { PROPOSAL_PALETTES } from "./proposal-art";
 import { proposalCustomerDisclosures } from "./proposal-document";
 import { customerTextProblems, extractPdfPages } from "./proposal-test-support";
 
 describe("deterministic proposal PDF", () => {
-  it("embeds actual brand/fonts, seven pages and exact-version artifact metadata", async () => {
+  it("embeds actual brand/fonts, three pages and exact-version artifact metadata", async () => {
     const doc = documentFixture();
     const first = await renderProposalPdf(doc),
       second = await renderProposalPdf(doc);
     expect(first.bytes).toEqual(second.bytes);
     expect(first.sha256).toMatch(/^[a-f0-9]{64}$/);
     const pdf = await PDFDocument.load(first.bytes);
-    expect(pdf.getPageCount()).toBe(7);
+    expect(pdf.getPageCount()).toBe(3);
     expect(pdf.getTitle()).toBe(doc.title);
     expect(pdf.getSubject()).toContain(doc.contentHash);
-    expect(first.rendererVersion).toBe("apex-proposal-vector-v7-materials");
+    expect(first.rendererVersion).toBe("apex-proposal-vector-v8-three-page");
     expect(first.assetManifest.logo.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(first.assetManifest.fonts).toHaveLength(2);
   });
@@ -35,7 +36,7 @@ describe("deterministic proposal PDF", () => {
     );
     const output = await renderProposalPdf(doc);
     const pdf = await PDFDocument.load(output.bytes);
-    expect(pdf.getPageCount()).toBeGreaterThan(7);
+    expect(pdf.getPageCount()).toBeGreaterThan(3);
   });
   it("renders a reconciled signed credit through the shared customer money model", async () => {
     const doc = documentFixture();
@@ -49,7 +50,7 @@ describe("deterministic proposal PDF", () => {
     };
     const output = await renderProposalPdf(doc);
     const pdf = await PDFDocument.load(output.bytes);
-    expect(pdf.getPageCount()).toBe(7);
+    expect(pdf.getPageCount()).toBe(3);
     expect(output.sha256).toMatch(/^[a-f0-9]{64}$/);
   });
   it("styles only the computed total row as the total, whatever a row's label says", () => {
@@ -92,7 +93,7 @@ describe("deterministic proposal PDF", () => {
     };
     const output = await renderProposalPdf(doc);
     const pdf = await PDFDocument.load(output.bytes);
-    const page = pdf.getPages()[5];
+    const page = pdf.getPages()[2];
     const contents = page.node.Contents();
     const decodeStream = (reference: PDFObject) => {
       const stream = pdf.context.lookup(reference);
@@ -174,7 +175,8 @@ describe("deterministic proposal PDF", () => {
     for (const doc of [documentFixture(), ready, empty, long]) {
       const output = await renderProposalPdf(doc);
       const pages = await extractPdfPages(output.bytes);
-      expect(pages.length).toBeGreaterThanOrEqual(7);
+      expect(pages.length).toBeGreaterThanOrEqual(3);
+      if (doc !== long) expect(pages.length).toBe(3);
       const text = pages.join("\n");
       expect(customerTextProblems(text)).toEqual([]);
       pages.forEach((page, index) => {
@@ -196,10 +198,10 @@ describe("deterministic proposal PDF", () => {
     expect(preliminary.replace(/\s+/g, " ")).toContain(
       "Preliminary dimensions, not for construction: 20 × 10 ft. Depth: 4 ft throughout.",
     );
-    // The unverified plan figure is labelled on the cover and the design page, never when verified.
+    // The unverified plan figure is labelled once, on the vision page, never when verified.
     expect(
       preliminary.split("Preliminary plan, not for construction").length - 1,
-    ).toBe(2);
+    ).toBe(1);
     const readyText = (
       await extractPdfPages((await renderProposalPdf(ready)).bytes)
     ).join(" ");
@@ -230,7 +232,31 @@ describe("deterministic proposal PDF", () => {
       },
     };
     const output = await renderProposalPdf(stored);
-    expect(output.rendererVersion).toBe("apex-proposal-vector-v7-materials");
-    expect((await PDFDocument.load(output.bytes)).getPageCount()).toBe(7);
+    expect(output.rendererVersion).toBe("apex-proposal-vector-v8-three-page");
+    expect((await PDFDocument.load(output.bytes)).getPageCount()).toBe(3);
+  });
+  it("lays the same three pages out as the browser: vision, details, investment", async () => {
+    const doc = documentFixture();
+    doc.vision = "A retreat with a raised spa, a sun shelf and deck bubblers.";
+    const pages = (
+      await extractPdfPages((await renderProposalPdf(doc)).bytes)
+    ).map((page) => page.replace(/\s+/g, " "));
+    expect(pages).toHaveLength(3);
+    expect(pages[0]).toContain("Prepared for Fictional Test Homeowner");
+    expect(pages[0]).toContain("Fictional measured pool");
+    expect(pages[0]).toContain("20 ft × 10 ft");
+    expect(pages[1]).toContain(
+      "Sample palette — final selections confirmed with your designer",
+    );
+    expect(pages[2]).toContain("Estimated total");
+    expect(pages[2]).toContain("USD 1,150.01");
+    for (const wording of doc.disclosures) {
+      expect(pages[0]).not.toContain(wording);
+      expect(pages[2]).toContain(wording);
+    }
+    // A different internal palette still renders three deterministic pages.
+    const monochrome = await renderProposalPdf(doc, PROPOSAL_PALETTES[2]);
+    expect((await PDFDocument.load(monochrome.bytes)).getPageCount()).toBe(3);
+    expect(monochrome.sha256).not.toBe((await renderProposalPdf(doc)).sha256);
   });
 });

@@ -71,7 +71,7 @@ async function main() {
     assert.equal(response.headers.get("x-proposal-content-sha256"), digest);
     assert.equal(
       response.headers.get("x-proposal-renderer"),
-      "apex-proposal-vector-v7-materials",
+      "apex-proposal-vector-v8-three-page",
     );
     assert.equal(
       response.headers.get("x-proposal-storage"),
@@ -98,7 +98,7 @@ async function main() {
     assert.equal(missing.status, 503, "A missing R2 object must fail closed");
     assert.equal(missing.headers.get("x-proposal-storage-failure"), "missing");
     const pdf = await PDFDocument.load(bytes);
-    assert.equal(pdf.getPageCount(), 7);
+    assert.equal(pdf.getPageCount(), 3);
     assert.equal(pdf.getTitle(), "Fictional measured pool");
     const evidenceDir = process.env.APEX_PROPOSAL_EVIDENCE_DIR;
     if (evidenceDir) {
@@ -110,7 +110,7 @@ async function main() {
       );
     }
     console.log(
-      `PASS: actual local Cloudflare workerd rendered 7-page PDF; SHA-256 ${digest}; ${bytes.length} bytes; deterministic repeat; stored in and verified from a local R2 bucket; tampered and missing objects fail closed.`,
+      `PASS: actual local Cloudflare workerd rendered 3-page PDF; SHA-256 ${digest}; ${bytes.length} bytes; deterministic repeat; stored in and verified from a local R2 bucket; tampered and missing objects fail closed.`,
     );
   } finally {
     worker.kill("SIGTERM");
