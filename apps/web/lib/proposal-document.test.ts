@@ -26,7 +26,7 @@ import {
   visibleHtmlText,
 } from "./proposal-test-support";
 
-import { logo } from "./proposal-assets";
+import { logo, planImage, PROPOSAL_ASSET_MANIFEST } from "./proposal-assets";
 import {
   isProposalDate,
   PROPOSAL_LIMITS,
@@ -39,12 +39,17 @@ import {
 } from "./proposal-art";
 
 describe("customer-safe architectural proposal document", () => {
-  it("pins the original Designer Pools lockup and preserves its ratio on charcoal framing", async () => {
+  it("pins the one-colour charcoal lockup, derived from the official one, and sets it unframed", async () => {
     expect(logo.width).toBe(800);
     expect(logo.height).toBe(228);
-    expect(logo.sha256).toBe(
+    expect(logo.originalSha256).toBe(
       "2da2dcea33383e81e00ba10b413615fe9022cf7d4a73a08c4a9b9c47864c6646",
     );
+    expect(logo.sha256).toBe(
+      "1c666cbbb22388c7afceab5b404e5a2fecfa0f117982bbba3ffb550db781f510",
+    );
+    expect(PROPOSAL_ASSET_MANIFEST.logo.sha256).toBe(logo.sha256);
+    expect(PROPOSAL_ASSET_MANIFEST.planImage.sha256).toBe(planImage.sha256);
     const bytes = Uint8Array.from(atob(logo.base64), (c) => c.charCodeAt(0));
     const hash = Array.from(
       new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
@@ -52,21 +57,23 @@ describe("customer-safe architectural proposal document", () => {
     ).join("");
     expect(hash).toBe(logo.sha256);
     const html = renderProposalHtml(documentFixture());
-    expect(html).toContain('class="proposal-brand"');
+    expect(html).toContain('class="brand"');
+    expect(html).toContain('class="head-rule"');
     expect(html).toContain('width="800" height="228"');
-    expect(html).toContain(
-      ".proposal-brand{display:inline-flex;background:#2b2b2b;",
-    );
+    // No charcoal box behind the logo: it sits straight on the paper.
+    expect(html).not.toContain("proposal-brand");
+    expect(html).not.toContain("background:#2b2b2b");
   });
 
-  it("renders three pages with escaped customer data and agreed money", () => {
+  it("renders the concept, investment and closing pages with escaped customer data and agreed money", () => {
     const doc = documentFixture();
     doc.customerName = '<script>alert("private")</script>';
     const html = renderProposalHtml(doc);
     for (const heading of [
       "Prepared for",
       "Your vision",
-      "The details",
+      "The Details",
+      "A considered material palette",
       "Your investment",
       "Next steps",
     ])
@@ -299,7 +306,7 @@ describe("customer-safe architectural proposal document", () => {
     expect(text).toContain(PROPOSAL_MATERIALS_PENDING);
     expect(text).not.toContain("expires");
     const pages = renderProposalHtml(doc).match(/\d+ \/ (\d+)<\/span>/g);
-    expect(pages).toEqual([1, 2, 3].map((n) => `${n} / 3</span>`));
+    expect(pages).toEqual([1, 2].map((n) => `${n} / 2</span>`));
     // A ready proposal lists Included always, and the others only when it has them.
     const ready = readyFixture();
     ready.scope = { inclusions: [], exclusions: [], allowances: [] };
@@ -634,17 +641,17 @@ describe("customer-safe architectural proposal document", () => {
       ];
       return doc;
     };
-    it("moves the acknowledgment and legal wording to the investment page, verbatim", () => {
+    it("moves the acknowledgment and legal wording to the last page, verbatim", () => {
       const doc = documentFixture();
       const html = renderProposalHtml(doc);
-      const [cover, details, investment] = html
+      const [cover, investment, closing] = html
         .split("<article ")
         .slice(1)
         .map(visibleHtmlText);
       for (const wording of doc.disclosures) {
         expect(cover).not.toContain(wording);
-        expect(details).not.toContain(wording);
-        expect(investment).toContain(wording);
+        expect(investment).not.toContain(wording);
+        expect(closing).toContain(wording);
       }
       expect(investment).toContain("USD 1,150.01");
       expect(investment).toContain("Estimated total");
@@ -861,11 +868,12 @@ describe("customer-safe architectural proposal document", () => {
       expect(proposalPages(noneApply).details.entries).toHaveLength(1);
       expect(renderProposalHtml(noneApply)).not.toContain('class="board"');
     });
-    it("sets the pages as an editorial portfolio: serif title, APEX subtitle, three scope columns, footer band", () => {
+    it("sets the pages as an editorial portfolio: headline, APEX subtitle, project title, three scope columns, footer band", () => {
       const html = renderProposalHtml(documentFixture());
       expect(html).toContain(
-        '<h1 id="section-0">Fictional measured <em>pool</em></h1>',
+        '<h1 id="section-0">Your <em>Private Retreat</em></h1>',
       );
+      expect(html).toContain('<p class="project">Fictional measured pool</p>');
       const text = visibleHtmlText(html);
       for (const shown of [
         "A custom pool design by APEX",
@@ -875,18 +883,13 @@ describe("customer-safe architectural proposal document", () => {
       ])
         expect(text).toContain(shown);
       expect(html).toContain("font-family:'Cormorant Garamond'");
-      // The title is the customer's own words: one word has no accent, and nothing is invented.
-      expect(
-        renderProposalHtml({ ...documentFixture(), title: "Courtyard" }),
-      ).toContain('<h1 id="section-0">Courtyard</h1>');
+      // The project title is the customer's own words, shown escaped and unchanged.
       expect(
         renderProposalHtml({
           ...documentFixture(),
           title: "A <b>big</b> yard",
         }),
-      ).toContain(
-        '<h1 id="section-0">A &lt;b&gt;big&lt;/b&gt; <em>yard</em></h1>',
-      );
+      ).toContain('<p class="project">A &lt;b&gt;big&lt;/b&gt; yard</p>');
       // Three scope columns with line icons per real item, none for a "to be confirmed" line.
       expect(html.match(/<section class="scope">/g)).toHaveLength(3);
       expect(html).toContain('aria-hidden="true"><circle');
@@ -913,12 +916,40 @@ describe("customer-safe architectural proposal document", () => {
       expect(html).toContain(">20 × 10 ft</text>");
     });
     it("is self-contained: no external images, links or scripts in the illustration", () => {
-      const html = renderProposalHtml(rich());
-      expect(html).not.toMatch(/<img[^>]+src="https?:/);
-      expect(html).not.toMatch(/(href|src)="https?:/);
-      expect(html).not.toContain("<script");
-      expect(html).toContain("<feTurbulence");
-      expect(html).toContain("<feDisplacementMap");
+      const doc = rich();
+      doc.scope.inclusions = doc.scope.inclusions.filter(
+        (item) => !/shelf/i.test(item),
+      );
+      for (const html of [
+        renderProposalHtml(rich()),
+        renderProposalHtml(doc),
+      ]) {
+        expect(html).not.toMatch(/<img[^>]+src="https?:/);
+        expect(html).not.toMatch(/(href|src)="https?:/);
+        expect(html).not.toContain("<script");
+        expect(html).toContain("<feTurbulence");
+      }
+      expect(renderProposalHtml(doc)).toContain("<feDisplacementMap");
+    });
+    it("shows the painted illustration only for a spa with a sun shelf, with its captions", () => {
+      const painted = renderProposalHtml(rich());
+      expect(painted).toContain(
+        '<img class="vision-plan" src="data:image/jpeg;base64,',
+      );
+      expect(painted).not.toContain('<svg class="vision-plan"');
+      expect(painted).toContain("Illustration shows a representative design.");
+      expect(painted).toContain("Artist&#39;s illustration");
+      expect(painted).toContain('class="dim-pill"');
+      expect(proposalPages(rich()).vision.plan?.raster).toBe(true);
+      const drawn = rich();
+      drawn.scope.inclusions = ["Raised spa"];
+      const vector = renderProposalHtml(drawn);
+      expect(vector).toContain('<svg class="vision-plan"');
+      expect(vector).not.toContain("data:image/jpeg");
+      expect(vector).not.toContain(
+        "Illustration shows a representative design.",
+      );
+      expect(proposalPages(drawn).vision.plan?.raster).toBe(false);
     });
     it("escapes customer text everywhere, including beside the illustration", () => {
       const doc = rich();
@@ -968,9 +999,11 @@ describe("customer-safe architectural proposal document", () => {
         documentFixture(),
         PROPOSAL_PALETTES[2],
       );
-      expect(coastal).toContain(PROPOSAL_PALETTES[0].coping.base);
-      expect(monochrome).toContain(PROPOSAL_PALETTES[2].coping.base);
-      expect(monochrome).not.toContain(PROPOSAL_PALETTES[0].coping.base);
+      // Water colours are the palette's own; the stone is the palette's, warmed to the parchment.
+      expect(coastal).toContain(PROPOSAL_PALETTES[0].water.deep);
+      expect(monochrome).toContain(PROPOSAL_PALETTES[2].water.deep);
+      expect(monochrome).not.toContain(PROPOSAL_PALETTES[0].water.deep);
+      expect(monochrome).not.toBe(coastal);
       expect(PROPOSAL_PALETTES).toHaveLength(4);
       expect(DEFAULT_PROPOSAL_PALETTE).toBe(PROPOSAL_PALETTES[0]);
       // Rendering is deterministic, so an issued version's bytes are reproducible.

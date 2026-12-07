@@ -11,6 +11,7 @@ import {
   bodyFont,
   headingFont,
   logo,
+  planImage,
   PROPOSAL_ASSET_MANIFEST,
   PROPOSAL_RENDERER_VERSION,
   serifFont,
@@ -26,7 +27,10 @@ import {
 import {
   formatProposalMoney,
   proposalFooterLabel,
+  proposalNeedsClosingPage,
   proposalPages,
+  PROPOSAL_HEADLINE,
+  PROPOSAL_ILLUSTRATION_NOTE,
   PROPOSAL_TOTAL_LABEL,
   PROPOSAL_PRELIMINARY_PLAN_LABEL,
   PROPOSAL_TO_BE_CONFIRMED,
@@ -98,7 +102,7 @@ const ink = hexColor("#2b2b2b"),
   gold = hexColor("#b08d57"),
   goldDark = hexColor("#8a6a3a"),
   hairline = hexColor("#d9cfba"),
-  paper = hexColor("#fbf8f0"),
+  paper = hexColor("#faead4"),
   mute = hexColor("#5a5142"),
   bandText = hexColor("#f4efe3"),
   bandMuted = hexColor("#c9d0d6"),
@@ -165,6 +169,9 @@ export async function renderProposalPdf(
     features: { lnum: true },
   });
   const logoImage = await pdf.embedPng(bytes(logo.base64));
+  const planPicture = pages.vision.plan?.raster
+    ? await pdf.embedJpg(bytes(planImage.base64))
+    : undefined;
   const created = new Date(document.createdAt);
   pdf.setCreationDate(created);
   pdf.setModificationDate(created);
@@ -227,8 +234,8 @@ export async function renderProposalPdf(
     currentPage = 0;
   const titles = [
     { eyebrow: "", title: pages.vision.title },
-    { eyebrow: pages.details.eyebrow, title: pages.details.title },
     { eyebrow: pages.investment.eyebrow, title: pages.investment.title },
+    { eyebrow: "Before you decide", title: "Next steps" },
   ];
   const drawText = (
     text: string,
@@ -331,34 +338,28 @@ export async function renderProposalPdf(
       height: pageHeight,
       color: paper,
     });
-    // Header: logo, kicker with the customer, status. Thin gold rule beneath.
-    const logoH = (153 * logo.height) / logo.width;
-    page.drawRectangle({
-      x: margin - 6,
-      y: pageHeight - 94,
-      width: 165,
-      height: logoH + 12,
-      color: ink,
-    });
+    // Header: the charcoal lockup straight on the paper, a hairline, then the proposal block.
+    const logoW = 138,
+      logoH = (logoW * logo.height) / logo.width;
     page.drawImage(logoImage, {
       x: margin,
-      y: pageHeight - 88,
-      width: 153,
+      y: pageHeight - 46 - logoH,
+      width: logoW,
       height: logoH,
     });
-    const middle = margin + 178,
-      middleWidth = pageWidth - margin - middle;
+    const middle = margin + logoW + 26,
+      middleWidth = pageWidth - margin - middle - 55;
+    vrule(margin + logoW + 13, pageHeight - 44, logoH + 4, goldDark);
     caps(
       "Custom pool design proposal",
       middle,
-      pageHeight - 74,
+      pageHeight - 62,
       7,
       navy,
       "left",
       1.2,
     );
-    // The status sits above, at the right, so the name has the whole width to the margin and
-    // stays on one line: it is shrunk a little before it is ever wrapped.
+    // The name stays on one line: it is shrunk a little before it is ever wrapped.
     const preparedFont = display(pages.vision.preparedFor, serifItalic);
     let preparedSize = 13;
     while (
@@ -386,7 +387,7 @@ export async function renderProposalPdf(
       drawText(
         text,
         middle,
-        pageHeight - 89 - i * 11.5,
+        pageHeight - 77 - i * 11.5,
         preparedSize,
         preparedFont,
         mute,
@@ -395,8 +396,8 @@ export async function renderProposalPdf(
     caps(
       status.line1,
       pageWidth - margin,
-      pageHeight - 52,
-      8,
+      pageHeight - 50,
+      7.5,
       mute,
       "right",
       0.6,
@@ -404,14 +405,14 @@ export async function renderProposalPdf(
     caps(
       status.line2,
       pageWidth - margin,
-      pageHeight - 64,
-      8,
+      pageHeight - 62,
+      7.5,
       mute,
       "right",
       0.6,
     );
-    rule(margin, pageHeight - 108, contentWidth, gold, 0.7);
-    y = pageHeight - 136;
+    rule(margin, pageHeight - 94, contentWidth, gold, 0.7);
+    y = pageHeight - (currentPage === 0 ? 112 : 118);
     if (continued || currentPage > 0) {
       if (titles[currentPage].eyebrow)
         caps(titles[currentPage].eyebrow, margin, y, 7.3, goldDark);
@@ -492,94 +493,179 @@ export async function renderProposalPdf(
       });
   };
 
-  // Page 1: the vision.
-  const v = pages.vision;
+  // Page 1: the concept.
+  const v = pages.vision,
+    d2 = pages.details,
+    p3 = pages.investment,
+    closing = proposalNeedsClosingPage(pages);
   currentPage = 0;
   addPage();
-  // A very long title is cut to three lines here; the full title stays in the HTML and the metadata.
-  const titleFont = display(v.title),
-    titleSize = 38,
-    titleLines = wrap(v.title, titleFont, titleSize, contentWidth);
-  if (titleLines.length > 3) {
-    titleLines.length = 3;
-    let last = titleLines[2];
+  const pageOneFloor = 80;
+  // The headline block is measured first (the painted plan's faded top sits under it) and drawn
+  // after the picture, so the text is always on top.
+  const headlineSize = 42,
+    projectFont = display(v.title),
+    projectLines = wrap(v.title, projectFont, 15, contentWidth);
+  if (projectLines.length > 2) {
+    projectLines.length = 2;
+    let last = projectLines[1];
     while (
       last.length > 3 &&
-      widthOf(`${last}...`, titleSize, titleFont) > contentWidth
+      widthOf(`${last}...`, 15, projectFont) > contentWidth
     )
       last = last.slice(0, -1);
-    titleLines[2] = `${last}...`;
+    projectLines[1] = `${last}...`;
   }
-  const cut = titleLines.length === 3 && titleLines[2].endsWith("...");
-  titleLines.forEach((line, i) => {
-    ensure(titleSize * 1.1);
-    y -= titleSize * 1.05;
-    const lastLine = i === titleLines.length - 1,
-      match = /^(.*\s)(\S+)$/.exec(line);
-    if (
-      lastLine &&
-      !cut &&
-      match &&
-      titleFont === serif &&
-      covers(serifItalic, match[2])
-    ) {
-      const before = widthOf(match[1], titleSize, serif);
-      drawText(match[1], margin, y, titleSize, serif, navy);
-      drawText(match[2], margin + before, y, titleSize, serifItalic, goldDark);
-    } else drawText(line, margin, y, titleSize, titleFont, navy);
-  });
-  y -= 20;
-  caps(v.subtitle.toUpperCase(), margin, y, 7.6, navy, "left", 3);
-  y -= 12;
-  rule(margin, y, 56, gold, 1.6);
-  y -= 22;
-  for (const line of wrap(v.site, body, 9.5, contentWidth)) {
-    ensure(14);
-    drawText(line, margin, y, 9.5, body, mute);
-    y -= 13;
-  }
-  y -= 4;
-  const leadFont = display(v.vision, serifItalic),
-    leadSize = 15,
-    leadWidth = contentWidth - 50,
-    leadLines = wrap(v.vision, leadFont, leadSize, leadWidth),
-    designLines = v.design.flatMap((text) => wrap(text, body, 9, contentWidth)),
-    captionLines = v.plan
+  const siteLines = wrap(v.site, body, 9, contentWidth),
+    coverTop = y,
+    coverBottom =
+      coverTop -
+      (headlineSize * 0.62 +
+        22 +
+        11 +
+        22 +
+        projectLines.length * 17 +
+        siteLines.length * 12 +
+        2);
+  const drawCover = () => {
+    let at = coverTop - headlineSize * 0.62;
+    drawText(PROPOSAL_HEADLINE.lead, margin, at, headlineSize, serif, navy);
+    drawText(
+      PROPOSAL_HEADLINE.accent,
+      margin + widthOf(PROPOSAL_HEADLINE.lead, headlineSize, serif),
+      at,
+      headlineSize,
+      serifItalic,
+      navy,
+    );
+    at -= 22;
+    caps(v.subtitle.toUpperCase(), margin, at, 7.6, navy, "left", 3);
+    at -= 11;
+    rule(margin, at, 56, gold, 1.6);
+    at -= 22;
+    for (const line of projectLines) {
+      drawText(line, margin, at, 15, projectFont, mute);
+      at -= 17;
+    }
+    for (const line of siteLines) {
+      drawText(line, margin, at, 9, body, mute);
+      at -= 12;
+    }
+  };
+  y = coverBottom;
+  // Everything below the plan is measured first so the plan takes the space that is left.
+  const captionLines = v.plan
       ? wrap(planCaveat(v.plan.geometry), body, 8.5, contentWidth)
       : [],
     captionHeight = v.plan
-      ? (v.plan.preliminary ? 14 : 0) + captionLines.length * 11 + 10
+      ? (v.plan.preliminary ? 12 : 0) +
+        captionLines.length * 10.5 +
+        (v.plan.raster ? 10.5 : 0) +
+        6
       : 0,
-    textHeight =
-      30 +
-      leadLines.length * 21 +
-      10 +
-      designLines.length * 13.5 +
-      v.design.length * 3 +
-      captionHeight;
-  if (v.plan) {
+    pillHeight = v.plan?.raster ? 38 : 0,
+    leadFont = display(v.vision, serifItalic),
+    leadSize = 14.5,
+    leadLines = wrap(v.vision, leadFont, leadSize, contentWidth - 60),
+    visionHeight = leadLines.length * 19.5 + 14;
+  const cols = Math.max(1, Math.min(d2.entries.length, 5)),
+    entryWidth = contentWidth / cols,
+    entryPad = 12,
+    entryCells = d2.entries.map((entry, i) => {
+      const column = i % cols,
+        width =
+          entryWidth -
+          (column ? entryPad : 0) -
+          (column < cols - 1 ? entryPad : 0),
+        nameFont = display(entry.name),
+        specFont = display(entry.spec, serifItalic),
+        nameLines = wrap(entry.name, nameFont, 13.5, width),
+        specLines = wrap(entry.spec, specFont, 9.5, width);
+      return {
+        entry,
+        column,
+        nameFont,
+        specFont,
+        nameLines,
+        specLines,
+        x: margin + column * entryWidth + (column ? entryPad : 0),
+        height: 24 + nameLines.length * 15 + specLines.length * 11.5 + 8,
+      };
+    });
+  const entryRows: (typeof entryCells)[] = [];
+  for (let i = 0; i < entryCells.length; i += cols)
+    entryRows.push(entryCells.slice(i, i + cols));
+  const entriesHeight = entryRows.reduce(
+    (sum, row) => sum + Math.max(...row.map((c) => c.height)),
+    0,
+  );
+  const lists = d2.lists,
+    listGap = 22,
+    listWidth = (contentWidth - listGap * (lists.length - 1)) / lists.length,
+    listSize = 8.6,
+    measuredLists = lists.map((list) =>
+      listLines(list.items, listWidth, listSize),
+    ),
+    listsHeight =
+      lists.length > 1
+        ? 30 + Math.max(...measuredLists.map((m) => m.length)) * listSize * 1.45
+        : lists.reduce((sum, list) => sum + 22 + list.items.length * 13, 0);
+  const introLines = d2.intro.flatMap((text) =>
+      wrap(text, body, 9, contentWidth),
+    ),
+    detailsHeight =
+      50 + introLines.length * 12 + (entriesHeight ? entriesHeight + 10 : 0);
+  const below =
+    captionHeight + pillHeight + visionHeight + detailsHeight + listsHeight + 6;
+  const planTop = y;
+  let belowTop = y;
+  let coverDrawn = false;
+  if (v.plan?.raster) {
+    // The painted plan is full width with soft edges: the top fade sits under the headline
+    // block and the bottom fade under the caption, so it consumes less than its full height.
+    const full = (pageWidth * planImage.height) / planImage.width,
+      imageHeight = Math.max(
+        150,
+        Math.min(full, (planTop - pageOneFloor - below) / 0.78),
+      ),
+      imageWidth = (imageHeight * planImage.width) / planImage.height,
+      imageTop = planTop + imageHeight * 0.12;
+    // Draw the paper-coloured fade first so the headline text sits above it.
+    page.drawImage(planPicture!, {
+      x: (pageWidth - imageWidth) / 2,
+      y: imageTop - imageHeight,
+      width: imageWidth,
+      height: imageHeight,
+    });
+    drawCover();
+    coverDrawn = true;
+    belowTop = planTop - imageHeight * 0.78;
+  } else if (v.plan) {
     const scene = buildPoolScene(v.plan.geometry, {
         features: v.plan.features,
         palette,
       }),
-      available = Math.max(150, y - floor - textHeight),
+      available = Math.max(150, planTop - pageOneFloor - below),
       k = Math.min(contentWidth / scene.width, available / scene.height),
-      left = margin + (contentWidth - scene.width * k) / 2,
-      top = y;
-    drawPrims(scene.prims, left, top, k);
+      left = margin + (contentWidth - scene.width * k) / 2;
+    drawPrims(scene.prims, left, planTop, k);
     for (const label of scene.labels) {
       const size = label.size * k,
         w = widthOf(label.text, size, heading);
       drawText(
         label.text,
         left + label.x * k - w / 2,
-        top - label.y * k,
+        planTop - label.y * k,
         size,
         heading,
         hexColor(label.fill),
       );
     }
-    y = top - scene.height * k - 4;
+    belowTop = planTop - scene.height * k - 4;
+  }
+  if (!coverDrawn) drawCover();
+  y = belowTop;
+  if (v.plan) {
     if (v.plan.preliminary) {
       caps(
         PROPOSAL_PRELIMINARY_PLAN_LABEL,
@@ -592,37 +678,46 @@ export async function renderProposalPdf(
         heading,
         false,
       );
-      y -= 14;
+      y -= 12;
     }
     for (const line of captionLines) {
       centred(line, y, 8.5, body, mute);
-      y -= 11;
+      y -= 10.5;
     }
-    y -= 10;
+    if (v.plan.raster) {
+      centred(PROPOSAL_ILLUSTRATION_NOTE, y, 8.5, body, mute);
+      y -= 10.5;
+    }
+    y -= 6;
   }
-  // "Your vision": a small-caps label between gold rules, then the vision in centred italic serif.
-  ensure(40);
-  y -= 4;
-  const visionLabel = "YOUR VISION",
-    visionWidth = widthOf(visionLabel, 7.5, heading) + 1.4 * visionLabel.length;
-  caps(visionLabel, pageWidth / 2, y, 7.5, navy, "center", 1.4);
-  rule(
-    margin,
-    y + 2.6,
-    pageWidth / 2 - visionWidth / 2 - 14 - margin,
-    gold,
-    0.6,
-  );
-  rule(
-    pageWidth / 2 + visionWidth / 2 + 14,
-    y + 2.6,
-    pageWidth / 2 - visionWidth / 2 - 14 - margin,
-    gold,
-    0.6,
-  );
-  y -= 26;
+  if (v.plan?.raster) {
+    // The dimension pill between two gold rules.
+    const label = v.plan.dimensions.toUpperCase(),
+      pillFont = display(label, heading),
+      labelWidth = widthOf(label, 8.5, pillFont) + 2 * [...label].length,
+      boxWidth = labelWidth + 40,
+      boxLeft = pageWidth / 2 - boxWidth / 2,
+      boxTop = y - 4;
+    page.drawSvgPath(
+      `M5 0H${boxWidth - 5}A5 5 0 0 1 ${boxWidth} 5V19A5 5 0 0 1 ${boxWidth - 5} 24H5A5 5 0 0 1 0 19V5A5 5 0 0 1 5 0Z`,
+      { x: boxLeft, y: boxTop, color: hexColor("#f1dcc0") },
+    );
+    page.pushOperators(setCharacterSpacing(2));
+    drawText(label, boxLeft + 20, boxTop - 16, 8.5, pillFont, ink);
+    page.pushOperators(setCharacterSpacing(0));
+    rule(margin, boxTop - 12, boxLeft - 14 - margin, gold, 0.6);
+    rule(
+      boxLeft + boxWidth + 14,
+      boxTop - 12,
+      boxLeft - 14 - margin,
+      gold,
+      0.6,
+    );
+    y = boxTop - 24 - 10;
+  }
+  // The vision, centred in italic serif.
+  y -= 6;
   for (const line of leadLines) {
-    ensure(22);
     drawText(
       line,
       margin + (contentWidth - widthOf(line, leadSize, leadFont)) / 2,
@@ -631,109 +726,80 @@ export async function renderProposalPdf(
       leadFont,
       navy,
     );
-    y -= 21;
+    y -= 19.5;
   }
-  y -= 6;
-  for (const text of v.design)
+  y -= 8;
+  // The Details: serif title with the small-caps kicker beside it and a short gold rule.
+  const detailsTitleSize = 25,
+    detailsFont = display(d2.title);
+  drawText(d2.title, margin, y - 12, detailsTitleSize, detailsFont, navy);
+  caps(
+    d2.eyebrow,
+    margin + widthOf(d2.title, detailsTitleSize, detailsFont) + 18,
+    y - 12,
+    6.6,
+    goldDark,
+    "left",
+    1.8,
+  );
+  y -= 20;
+  rule(margin, y - 6, 34, gold, 1.5);
+  y -= 22;
+  for (const text of d2.intro)
     for (const line of wrap(text, body, 9, contentWidth)) {
-      ensure(14);
-      centred(line, y, 9, body, mute);
-      y -= 13.5;
+      drawText(line, margin, y, 9, body, mute);
+      y -= 12;
     }
-
-  // Page 2: the details.
-  const d2 = pages.details;
-  currentPage = 1;
-  addPage();
-  for (const text of d2.intro) paragraph(text, 10.5, body, 0, 6, mute);
-  if (d2.entries.length) {
-    sectionHeading("Your selections");
-    const colWidth = contentWidth / 2,
-      pad = 22,
-      measure = (entry: (typeof d2.entries)[number], column: number) => {
-        const width = colWidth - pad - 2,
-          nameFont = display(entry.name),
-          specFont = display(entry.spec, serifItalic);
-        const nameLines = wrap(entry.name, nameFont, 17, width),
-          specLines = wrap(entry.spec, specFont, 11.5, width);
-        return {
-          nameFont,
-          specFont,
-          nameLines,
-          specLines,
-          x: margin + column * colWidth + (column ? pad : 0),
-          height:
-            14 + 12 + nameLines.length * 19 + 4 + specLines.length * 14.5 + 12,
-        };
-      };
-    for (let i = 0; i < d2.entries.length; i += 2) {
-      const cells = d2.entries
-        .slice(i, i + 2)
-        .map((entry, column) => ({ entry, ...measure(entry, column) }));
-      const height = Math.max(...cells.map((c) => c.height));
-      ensure(height + 4);
-      rule(margin, y, contentWidth, hairline, 0.6);
-      if (cells.length > 1) vrule(margin + colWidth, y, height);
-      for (const cell of cells) {
-        let at = y - 14 - 7;
-        caps(
-          cell.entry.category.toUpperCase(),
-          cell.x,
-          at,
-          6.6,
-          goldDark,
-          "left",
-          1,
-        );
-        at -= 20;
-        for (const line of cell.nameLines) {
-          drawText(line, cell.x, at, 17, cell.nameFont, navy);
-          at -= 19;
-        }
-        at -= 1;
-        for (const line of cell.specLines) {
-          drawText(line, cell.x, at, 11.5, cell.specFont, mute);
-          at -= 14.5;
-        }
+  // Selections in one row (up to five across), each as small caps, serif name and italic spec.
+  for (const row of entryRows) {
+    const height = Math.max(...row.map((c) => c.height));
+    ensure(height + 4);
+    for (const cell of row) {
+      if (cell.column) vrule(cell.x - entryPad, y, height - 6);
+      let at = y - 8;
+      caps(cell.entry.category.toUpperCase(), cell.x, at, 6.2, ink, "left", 1);
+      at -= 16;
+      for (const line of cell.nameLines) {
+        drawText(line, cell.x, at, 13.5, cell.nameFont, navy);
+        at -= 15;
       }
-      y -= height;
+      for (const line of cell.specLines) {
+        drawText(line, cell.x, at - 1, 9.5, cell.specFont, mute);
+        at -= 11.5;
+      }
     }
-    rule(margin, y, contentWidth, hairline, 0.6);
-    y -= 24;
+    y -= height;
   }
-  const lists = d2.lists,
-    gap = 26,
-    colWidth = (contentWidth - gap * (lists.length - 1)) / lists.length,
-    size = 9;
+  if (entryRows.length) y -= 10;
   if (lists.length) {
-    const measured = lists.map((list) => listLines(list.items, colWidth, size)),
-      height = 34 + Math.max(...measured.map((m) => m.length)) * size * 1.5;
-    if (lists.length > 1 && y - height - 6 >= floor) {
-      y -= 4;
+    const height = listsHeight;
+    if (lists.length > 1 && y - height - 6 >= pageOneFloor) {
+      rule(margin, y, contentWidth, hairline, 0.6);
+      y -= 6;
       const top = y;
       lists.forEach((list, i) => {
-        const x = margin + i * (colWidth + gap);
-        if (i > 0) vrule(x - gap / 2, top + 4, height);
+        const x = margin + i * (listWidth + listGap);
+        if (i > 0) vrule(x - listGap / 2, top, height - 8);
         const titleFont = display(list.title, serifItalic);
-        drawText(list.title, x, top - 12, 18, titleFont, navy);
-        let at = top - 36;
-        for (const { line, bullet, pending } of measured[i]) {
+        drawText(list.title, x, top - 16, 17, titleFont, navy);
+        let at = top - 34;
+        for (const { line, bullet, pending } of measuredLists[i]) {
           if (bullet && !pending) icon(list.title, x, at + 8);
-          drawText(line, x + (pending ? 0 : indent), at, size);
-          at -= size * 1.5;
+          drawText(line, x + (pending ? 0 : indent), at, listSize);
+          at -= listSize * 1.45;
         }
       });
       y = top - height;
     } else
       for (const list of lists) {
         sectionHeading(list.title);
-        for (const item of list.items) paragraph(`• ${item}`, size, body, 8, 2);
+        for (const item of list.items)
+          paragraph(`• ${item}`, listSize, body, 8, 2);
       }
   }
 
-  // Page 3: your investment.
-  const p3 = pages.investment;
-  currentPage = 2;
+  // Page 2: your investment and the terms.
+  currentPage = 1;
   addPage();
   for (const text of p3.paragraphs) paragraph(text, 10.5, body, 0, 6, mute);
   if (p3.investment) {
@@ -789,22 +855,37 @@ export async function renderProposalPdf(
     });
     y -= 12;
   }
+  sectionHeading("The design");
+  for (const text of v.design) paragraph(text, 9.5, body, 0, 3, mute);
   sectionHeading("Terms");
   for (const text of p3.terms) paragraph(text, 10, body, 0, 5, mute);
-  sectionHeading("Next steps");
-  for (const item of p3.nextSteps) paragraph(`• ${item}`, 10, body, 8, 3, mute);
-  const fine = p3.disclosures.flatMap((text) => [
-      ...wrap(text, body, 9, contentWidth),
-      "",
-    ]),
-    fineHeight = fine.length * 12 + 10;
-  ensure(fineHeight + 24);
-  y -= 6;
-  rule(margin, y, contentWidth, gold, 0.7);
-  y -= 16;
-  for (const line of fine) {
-    if (line) drawText(line, margin, y, 9, body, mute);
-    y -= 12;
+  const finePrint = () => {
+    const fine = p3.disclosures.flatMap((text) => [
+        ...wrap(text, body, 9, contentWidth),
+        "",
+      ]),
+      fineHeight = fine.length * 12 + 10;
+    ensure(fineHeight + 24);
+    y -= 6;
+    rule(margin, y, contentWidth, gold, 0.7);
+    y -= 16;
+    for (const line of fine) {
+      if (line) drawText(line, margin, y, 9, body, mute);
+      y -= 12;
+    }
+  };
+  if (closing) {
+    // Page 3: next steps, disclosures and the acknowledgment.
+    currentPage = 2;
+    addPage();
+    for (const item of p3.nextSteps)
+      paragraph(`• ${item}`, 10, body, 8, 3, mute);
+    finePrint();
+  } else {
+    sectionHeading("Next steps");
+    for (const item of p3.nextSteps)
+      paragraph(`• ${item}`, 10, body, 8, 3, mute);
+    finePrint();
   }
 
   // The dark navy band on every page: the brand, the status, the reference and the page.
@@ -819,7 +900,16 @@ export async function renderProposalPdf(
       color: navy,
     });
     caps("APEX DESIGNER POOLS", margin, 48, 7.5, bandText, "left", 1.3);
-    caps(v.status, pageWidth - margin, 48, 7.5, bandGold, "right", 1.1);
+    const statusWidth = caps(
+      v.status,
+      pageWidth - margin,
+      48,
+      7.5,
+      bandGold,
+      "right",
+      1.6,
+    );
+    rule(pageWidth - margin - statusWidth, 43, statusWidth, bandGold, 0.6);
     drawText(proposalFooterLabel(document), margin, 30, 7.5, body, bandMuted);
     const label = `${index + 1} / ${allPages.length}`;
     drawText(

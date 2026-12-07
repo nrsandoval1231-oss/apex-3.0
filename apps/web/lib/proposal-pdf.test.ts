@@ -24,7 +24,7 @@ describe("deterministic proposal PDF", () => {
     expect(pdf.getPageCount()).toBe(3);
     expect(pdf.getTitle()).toBe(doc.title);
     expect(pdf.getSubject()).toContain(doc.contentHash);
-    expect(first.rendererVersion).toBe("apex-proposal-vector-v9-editorial");
+    expect(first.rendererVersion).toBe("apex-proposal-vector-v10-concept");
     expect(first.assetManifest.logo.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(first.assetManifest.fonts.map((f) => f.family)).toEqual([
       "Montserrat",
@@ -105,7 +105,7 @@ describe("deterministic proposal PDF", () => {
     };
     const output = await renderProposalPdf(doc);
     const pdf = await PDFDocument.load(output.bytes);
-    const page = pdf.getPages()[2];
+    const page = pdf.getPages()[1];
     const contents = page.node.Contents();
     const decodeStream = (reference: PDFObject) => {
       const stream = pdf.context.lookup(reference);
@@ -187,8 +187,8 @@ describe("deterministic proposal PDF", () => {
     for (const doc of [documentFixture(), ready, empty, long]) {
       const output = await renderProposalPdf(doc);
       const pages = await extractPdfPages(output.bytes);
-      expect(pages.length).toBeGreaterThanOrEqual(3);
-      if (doc !== long) expect(pages.length).toBe(3);
+      expect(pages.length).toBeGreaterThanOrEqual(2);
+      if (doc !== long) expect([2, 3]).toContain(pages.length);
       const text = pages.join("\n");
       expect(customerTextProblems(text)).toEqual([]);
       pages.forEach((page, index) => {
@@ -250,10 +250,34 @@ describe("deterministic proposal PDF", () => {
       },
     };
     const output = await renderProposalPdf(stored);
-    expect(output.rendererVersion).toBe("apex-proposal-vector-v9-editorial");
-    expect((await PDFDocument.load(output.bytes)).getPageCount()).toBe(3);
+    expect(output.rendererVersion).toBe("apex-proposal-vector-v10-concept");
+    expect((await PDFDocument.load(output.bytes)).getPageCount()).toBe(2);
   });
-  it("lays the same three pages out as the browser: vision, details, investment", async () => {
+  it("embeds the painted illustration only for a spa with a sun shelf, deterministically", async () => {
+    const painted = documentFixture();
+    painted.scope.inclusions = ["Raised spa", "Sun shelf", "Deck bubblers"];
+    const first = await renderProposalPdf(painted),
+      second = await renderProposalPdf(painted);
+    expect(first.bytes).toEqual(second.bytes);
+    const raw = new TextDecoder("latin1").decode(first.bytes);
+    expect(raw).toContain("/DCTDecode");
+    expect(first.assetManifest.planImage.sha256).toMatch(/^[a-f0-9]{64}$/);
+    const text = (await extractPdfPages(first.bytes)).join(" ");
+    expect(text.replace(/\s+/g, " ")).toContain(
+      "Illustration shows a representative design.",
+    );
+    expect(text).toContain("20 × 10 FT");
+    const drawn = documentFixture();
+    drawn.scope.inclusions = ["Raised spa"];
+    const other = await renderProposalPdf(drawn);
+    expect(new TextDecoder("latin1").decode(other.bytes)).not.toContain(
+      "/DCTDecode",
+    );
+    expect((await extractPdfPages(other.bytes)).join(" ")).not.toContain(
+      "Illustration shows a representative design.",
+    );
+  });
+  it("lays the same pages out as the browser: the concept page, investment, then next steps", async () => {
     const doc = documentFixture();
     doc.vision = "A retreat with a raised spa, a sun shelf and deck bubblers.";
     const pages = (
@@ -266,17 +290,20 @@ describe("deterministic proposal PDF", () => {
     expect(pages[0]).toContain(
       "Artist's illustration — furnishings, planting, steps and finishes are illustrative; the scope and selections pages govern.",
     );
-    expect(pages[1]).toContain(
+    expect(pages[0]).toContain("Your Private Retreat");
+    expect(pages[0]).toContain("The Details");
+    expect(pages[0]).toContain(
       "Preliminary selections. Final materials will be confirmed with your APEX team.",
     );
-    expect(pages[1]).toContain("Included");
-    expect(pages[1]).toContain("Not included");
+    expect(pages[0]).toContain("Included");
+    expect(pages[0]).toContain("Not included");
     for (const gone of ["Sample palette", "SAMPLE", "Tiles show texture"])
       for (const page of pages) expect(page).not.toContain(gone);
-    expect(pages[2]).toContain("Estimated total");
-    expect(pages[2]).toContain("USD 1,150.01");
+    expect(pages[1]).toContain("Estimated total");
+    expect(pages[1]).toContain("USD 1,150.01");
     for (const wording of doc.disclosures) {
       expect(pages[0]).not.toContain(wording);
+      expect(pages[1]).not.toContain(wording);
       expect(pages[2]).toContain(wording);
     }
     // A different internal palette still renders three deterministic pages.
@@ -353,7 +380,7 @@ describe("deterministic proposal PDF", () => {
     const pages = await extractPdfPages((await renderProposalPdf(doc)).bytes);
     expect(pages).toHaveLength(3);
     expect(pages[0]).toContain("A quiet retreat");
-    expect(pages[1]).toContain("Soft");
+    expect(pages[0]).toContain("Soft");
   });
   it("keeps a normal-length customer name on one line in every page header", async () => {
     for (const name of [

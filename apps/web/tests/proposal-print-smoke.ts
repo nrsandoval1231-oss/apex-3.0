@@ -39,7 +39,15 @@ async function main() {
       ["ready", ready, PROPOSAL_PALETTES[3]],
     ] as const) {
       const page = await browser.newPage();
-      await page.setContent(renderProposalHtml(doc, palette));
+      const html = renderProposalHtml(doc, palette);
+      // The browser document is the concept page and the investment page, plus a closing page
+      // for next steps and disclosures when they do not fit; each is exactly one A4 sheet.
+      const articles = (html.match(/<article /g) ?? []).length;
+      assert.ok(
+        articles === 2 || articles === 3,
+        `${label}: ${articles} pages`,
+      );
+      await page.setContent(html);
       await page.emulateMedia({ media: "print" });
       const bytes = await page.pdf({
         preferCSSPageSize: true,
@@ -47,7 +55,11 @@ async function main() {
       });
       const sheets = (await PDFDocument.load(bytes)).getPageCount();
       if (out) await writeFile(join(out, `print-${label}.pdf`), bytes);
-      assert.equal(sheets, 3, `${label} printed to ${sheets} A4 sheets, not 3`);
+      assert.equal(
+        sheets,
+        articles,
+        `${label} printed to ${sheets} A4 sheets, not ${articles}`,
+      );
       await page.close();
     }
     // Long content may take extra sheets, but nothing is lost or reordered.
@@ -56,7 +68,9 @@ async function main() {
       ["long-vision", longVision],
     ] as const) {
       const page = await browser.newPage();
-      await page.setContent(renderProposalHtml(doc, PROPOSAL_PALETTES[0]));
+      const html = renderProposalHtml(doc, PROPOSAL_PALETTES[0]);
+      const total = (html.match(/<article /g) ?? []).length;
+      await page.setContent(html);
       await page.emulateMedia({ media: "print" });
       const bytes = await page.pdf({
         preferCSSPageSize: true,
@@ -65,7 +79,7 @@ async function main() {
       if (out) await writeFile(join(out, `print-${label}.pdf`), bytes);
       const pages = await extractPdfPages(new Uint8Array(bytes));
       assert.ok(
-        pages.length >= 3,
+        pages.length >= total,
         `${label} printed to ${pages.length} sheets`,
       );
       const flat = pages.join(" ").replace(/\s+/g, "");
@@ -84,18 +98,18 @@ async function main() {
           `${label}: content printed after "Your investment"`,
         );
       }
-      for (const n of [1, 2, 3]) {
-        const count = flat.split(`${n}/3`).length - 1;
+      for (let n = 1; n <= total; n++) {
+        const count = flat.split(`${n}/${total}`).length - 1;
         assert.equal(
           count,
           1,
-          `${label}: footer ${n} / 3 printed ${count} times`,
+          `${label}: footer ${n} / ${total} printed ${count} times`,
         );
       }
       await page.close();
     }
     console.log(
-      "PASS: proposal HTML prints to exactly 3 A4 sheets (fixture, rich, ready); long scope and long vision lose and reorder nothing",
+      "PASS: proposal HTML prints to exactly one A4 sheet per page, 2 or 3 (fixture, rich, ready); long scope and long vision lose and reorder nothing",
     );
   } finally {
     await browser.close();

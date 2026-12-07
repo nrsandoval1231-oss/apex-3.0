@@ -1,4 +1,7 @@
-// Self-contained, deterministic proposal artwork: the watercolour top-down pool plan. It is
+// Self-contained, deterministic proposal artwork: the pencil-and-watercolour top-down pool plan,
+// drawn in the house style of the painted design sketch (warm parchment ground, faint pencil
+// grid, fine brown outlines, cut-block coping, hatched paver joints, a blue wash with a white
+// crackle of caustics, and muted sage, olive and ochre planting with lavender accents). It is
 // described once as a list of vector shapes ("prims") and drawn by the HTML renderer (inline
 // SVG, with painterly filters) and the PDF renderer (pdf-lib paths, layered translucent
 // washes), so the two agree.
@@ -412,15 +415,21 @@ export function buildPoolScene(
       (_, i) => `<stop offset="${n(i / 8)}" stop-color="${waterAt(i / 8)}"/>`,
     )
     .join("");
-  const deckTone = mix(palette.deck.base, palette.deck.joint, 0.25),
-    defs = `<linearGradient id="pp-water" x1="0" x2="1" y1="0" y2="0">${stops}</linearGradient><linearGradient id="pp-deck" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="${palette.deck.alt}"/><stop offset="0.55" stop-color="${deckTone}"/><stop offset="1" stop-color="${mix(palette.deck.base, palette.deck.joint, 0.5)}"/></linearGradient><radialGradient id="pp-spa" cx=".5" cy=".5" r=".7"><stop offset="0" stop-color="${mix(palette.water.shallow, "#ffffff", 0.35)}"/><stop offset="1" stop-color="${palette.water.shallow}"/></radialGradient><clipPath id="pp-clip"><path d="${rectD(px, py, poolW, poolH, 5)}"/></clipPath><filter id="pp-ripple" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.03" numOctaves="2" seed="5" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="9" xChannelSelector="R" yChannelSelector="G"/></filter><filter id="pp-wc" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.022" numOctaves="3" seed="7" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="7" xChannelSelector="R" yChannelSelector="G" result="d"/><feGaussianBlur in="d" stdDeviation="0.9"/></filter><filter id="pp-edge" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.016" numOctaves="3" seed="11" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="36" xChannelSelector="R" yChannelSelector="G" result="d"/><feGaussianBlur in="d" stdDeviation="8"/></filter><filter id="pp-soft" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="0.9"/></filter>`;
+  const PARCH = "#f3dcb6",
+    PENCIL = "#7a5c3a",
+    warm = (colour: string, t = 0.3) => mix(colour, PARCH, t),
+    deckBase = warm(palette.deck.base),
+    deckAlt = warm(palette.deck.alt),
+    copingBase = warm(palette.coping.base, 0.22),
+    deckTone = mix(deckBase, palette.deck.joint, 0.25),
+    defs = `<linearGradient id="pp-water" x1="0" x2="1" y1="0" y2="0">${stops}</linearGradient><linearGradient id="pp-deck" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="${deckAlt}"/><stop offset="0.55" stop-color="${deckTone}"/><stop offset="1" stop-color="${mix(deckBase, palette.deck.joint, 0.5)}"/></linearGradient><radialGradient id="pp-spa" cx=".5" cy=".5" r=".7"><stop offset="0" stop-color="${mix(palette.water.shallow, "#ffffff", 0.35)}"/><stop offset="1" stop-color="${palette.water.shallow}"/></radialGradient><clipPath id="pp-clip"><path d="${rectD(px, py, poolW, poolH, 5)}"/></clipPath><filter id="pp-ripple" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.03" numOctaves="2" seed="5" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="9" xChannelSelector="R" yChannelSelector="G"/></filter><filter id="pp-wc" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.022" numOctaves="3" seed="7" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="7" xChannelSelector="R" yChannelSelector="G" result="d"/><feGaussianBlur in="d" stdDeviation="0.9"/></filter><filter id="pp-edge" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.016" numOctaves="3" seed="11" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="36" xChannelSelector="R" yChannelSelector="G" result="d"/><feGaussianBlur in="d" stdDeviation="8"/></filter><filter id="pp-soft" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="0.9"/></filter>`;
 
   // 1. Deck: a soft watercolour wash of paving whose edges feather into the paper margin.
   const I = 22,
     washD = rectD(I, I, Wc - 2 * I, Hc - 2 * I, 34);
   add({
     d: washD,
-    fill: palette.deck.base,
+    fill: deckBase,
     svgFill: "url(#pp-deck)",
     only: "svg",
     fx: "edge",
@@ -445,14 +454,20 @@ export function buildPoolScene(
         18 + random() * 40,
         random() * 180,
       ),
-      fill: i % 2 ? palette.deck.alt : palette.deck.joint,
-      op: i % 2 ? 0.34 : 0.24,
+      fill: i % 2 ? deckAlt : palette.deck.joint,
+      op: i % 2 ? 0.3 : 0.16,
       fx: "wc",
     });
+  // Faint pencil grid across the whole sheet, like the drafting lines of the sketch.
+  let grid = "";
+  for (let gx = 36; gx < Wc - 10; gx += 64) grid += `M${n(gx)} 6V${n(Hc - 6)}`;
+  for (let gy = 36; gy < Hc - 10; gy += 64) grid += `M6 ${n(gy)}H${n(Wc - 6)}`;
+  add({ d: grid, stroke: PENCIL, sw: 0.6, sop: 0.16 });
   const rowH = 26,
     paverW = 56,
     P = I + 16;
-  let joints = "";
+  let joints = "",
+    hatch = "";
   for (let row = 0; P + row * rowH + rowH <= Hc - P; row++) {
     const y = P + row * rowH,
       off = (row % 2) * (paverW / 2);
@@ -463,19 +478,22 @@ export function buildPoolScene(
       if (random() < 0.4 && inside)
         add({
           d: rectD(x + 0.8, y + 0.8, paverW - 1.6, rowH - 1.6),
-          fill: random() < 0.5 ? palette.deck.alt : palette.deck.joint,
-          op: 0.14,
+          fill: random() < 0.5 ? deckAlt : palette.deck.joint,
+          op: 0.12,
           fx: "soft",
         });
+      // Hatching tucked into the corner of some pavers, as a pencil would shade a joint.
+      if (inside && random() < 0.55)
+        hatch += `M${n(x + 3)} ${n(y + rowH - 3)}L${n(x + 9)} ${n(y + rowH - 9)}M${n(x + 6)} ${n(y + rowH - 3)}L${n(x + 12)} ${n(y + rowH - 9)}M${n(x + paverW - 10)} ${n(y + 9)}L${n(x + paverW - 4)} ${n(y + 3)}`;
     }
   }
   add({
     d: joints,
-    stroke: palette.deck.joint,
-    sw: 0.7,
-    sop: 0.3,
-    fx: "soft",
+    stroke: PENCIL,
+    sw: 0.6,
+    sop: 0.34,
   });
+  add({ d: hatch, stroke: PENCIL, sw: 0.5, sop: 0.3 });
 
   // 2. Pool: soft shadow, coping band, water.
   add({
@@ -485,16 +503,22 @@ export function buildPoolScene(
   });
   add({
     d: rectD(px - 11, py - 11, poolW + 22, poolH + 22, 12),
-    fill: palette.coping.base,
-    stroke: palette.coping.joint,
+    fill: copingBase,
+    stroke: PENCIL,
     sw: 1,
   });
+  // The coping is a band of cut stone blocks: a joint every block, all the way round.
+  let blocks = "";
+  for (let bx = px - 4; bx < px + poolW + 6; bx += 27)
+    blocks += `M${n(bx)} ${n(py - 11)}V${n(py - 1)}M${n(bx)} ${n(py + poolH + 1)}V${n(py + poolH + 11)}`;
+  for (let by = py - 4; by < py + poolH + 6; by += 27)
+    blocks += `M${n(px - 11)} ${n(by)}H${n(px - 1)}M${n(px + poolW + 1)} ${n(by)}H${n(px + poolW + 11)}`;
+  add({ d: blocks, stroke: PENCIL, sw: 0.7, sop: 0.55 });
   add({
-    d: rectD(px - 5.5, py - 5.5, poolW + 11, poolH + 11, 8),
-    stroke: palette.coping.joint,
-    sw: 10.5,
-    sop: 0.5,
-    dash: "1.1 21",
+    d: rectD(px - 1, py - 1, poolW + 2, poolH + 2, 5),
+    stroke: PENCIL,
+    sw: 0.8,
+    sop: 0.7,
   });
   add({
     d: rectD(px - 10, py - 10, poolW + 20, poolH + 20, 11),
@@ -516,24 +540,41 @@ export function buildPoolScene(
       fill: waterAt((i + 0.5) / strips),
       only: "pdf",
     });
-  // Ripples (displaced in the browser) and caustics.
-  for (let y = py + 9; y < py + poolH - 4; y += 15) {
-    const x0 = px + 4 + random() * 40,
-      x1 = px + poolW - 4 - random() * 40,
-      phase = random() * 6;
-    let d = `M${n(x0)} ${n(y)}`;
-    for (let x = x0, k = 0; x < x1; x += 22, k++) {
-      const amp = (k % 2 ? 1 : -1) * (2 + random() * 1.6);
-      d += `Q${n(x + 11)} ${n(y + amp + Math.sin(phase + k))} ${n(Math.min(x + 22, x1))} ${n(y)}`;
+  // The white crackle of caustics: a jittered net of fine, slightly bent lines.
+  const cell = 34,
+    cols = Math.ceil(poolW / cell) + 1,
+    rows = Math.ceil(poolH / cell) + 1,
+    pts = Array.from({ length: rows }, (_, r) =>
+      Array.from({ length: cols }, (_, c) => ({
+        x:
+          px +
+          c * cell +
+          (r % 2 ? cell / 2 : 0) +
+          (random() - 0.5) * cell * 0.7,
+        y: py + r * cell + (random() - 0.5) * cell * 0.7,
+      })),
+    );
+  let crackle = "";
+  const inPool = (q: { x: number; y: number }) =>
+    q.x > px + 3 &&
+    q.x < px + poolW - 3 &&
+    q.y > py + 3 &&
+    q.y < py + poolH - 3;
+  const link = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    if (!inPool(a) || !inPool(b)) return;
+    const mx = (a.x + b.x) / 2 + (random() - 0.5) * 9,
+      my = (a.y + b.y) / 2 + (random() - 0.5) * 9;
+    crackle += `M${n(a.x)} ${n(a.y)}Q${n(mx)} ${n(my)} ${n(b.x)} ${n(b.y)}`;
+  };
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      if (c + 1 < cols) link(pts[r][c], pts[r][c + 1]);
+      if (r + 1 < rows) link(pts[r][c], pts[r + 1][c]);
+      if (r + 1 < rows && c + (r % 2) < cols && random() < 0.6)
+        link(pts[r][c], pts[r + 1][c + (r % 2)]);
     }
-    add({
-      d,
-      stroke: random() < 0.7 ? "#ffffff" : "#0b6f87",
-      sw: 1.1,
-      sop: 0.2,
-      fx: "ripple",
-    });
-  }
+  add({ d: crackle, stroke: "#ffffff", sw: 3.2, sop: 0.13, fx: "wc" });
+  add({ d: crackle, stroke: "#ffffff", sw: 1.1, sop: 0.55 });
   // Painted washes: overlapping translucent pools of deep and light water colour.
   for (let i = 0; i < 6; i++) {
     const deep = i % 2 === 0;
@@ -553,7 +594,7 @@ export function buildPoolScene(
     });
   }
   // Painted caustic highlights: loose white brush strokes and soft pools of light.
-  const strokes = Math.round((poolW * poolH) / 1500);
+  const strokes = Math.round((poolW * poolH) / 4200);
   for (let i = 0; i < strokes; i++) {
     const x = px + 12 + random() * (poolW - 40),
       y = py + 10 + random() * (poolH - 20),
@@ -562,8 +603,8 @@ export function buildPoolScene(
     add({
       d: `M${n(x)} ${n(y)}Q${n(x + len / 2)} ${n(y + bend)} ${n(x + len)} ${n(y + bend / 3)}`,
       stroke: "#ffffff",
-      sw: 1.4 + random() * 2.4,
-      sop: 0.3 + random() * 0.3,
+      sw: 1.2 + random() * 1.8,
+      sop: 0.22 + random() * 0.2,
       fx: "wc",
     });
   }
@@ -626,14 +667,16 @@ export function buildPoolScene(
       add({
         d: rectD(cx - len / 2, cy - wid / 2, len, wid, 5 * s),
         fill: "#f7f1e3",
-        stroke: "#c8bc9c",
+        stroke: PENCIL,
         sw: 0.9,
+        sop: 0.8,
       });
       add({
         d: rectD(cx - len / 2, cy - wid / 2, 15 * s, wid, 5 * s),
         fill: "#e6dcc3",
-        stroke: "#c8bc9c",
+        stroke: PENCIL,
         sw: 0.7,
+        sop: 0.7,
       });
       add({
         d: `M${n(cx - len / 2 + 22 * s)} ${n(cy - wid / 2 + 3)}H${n(cx + len / 2 - 4)}M${n(cx - len / 2 + 22 * s)} ${n(cy + wid / 2 - 3)}H${n(cx + len / 2 - 4)}`,
@@ -671,8 +714,8 @@ export function buildPoolScene(
     });
     add({
       d: rectD(px, py, S + 8, S + 8, 4),
-      fill: palette.coping.base,
-      stroke: palette.coping.joint,
+      fill: copingBase,
+      stroke: PENCIL,
       sw: 1,
     });
     add({
@@ -754,11 +797,11 @@ export function buildPoolScene(
     });
     add({
       d: ellD(cx, cy, r * 1.08, r * 0.95, random() * 180),
-      fill: "#3f8a45",
+      fill: "#7d8f5a",
       op: 0.5,
       fx: "wc",
     });
-    const greens = ["#2f6b3a", "#3f8a45", "#58a553", "#7fbf6a"];
+    const greens = ["#5f7048", "#7d8f5a", "#9aa56c", "#c2b77c"];
     for (let i = 0; i < 7; i++) {
       const a = random() * Math.PI * 2,
         d = random() * r * 0.7;
@@ -784,14 +827,28 @@ export function buildPoolScene(
           r * (0.14 + random() * 0.1),
           random() * 180,
         ),
-        fill: "#1d4a2a",
-        op: 0.6,
+        fill: "#4a5a36",
+        op: 0.5,
         fx: "wc",
       });
+    // Loose pencil leaf-strokes round the clump, and a touch of ochre.
+    let leaves = "";
+    for (let i = 0; i < 9; i++) {
+      const a = random() * Math.PI * 2,
+        d0 = r * (0.5 + random() * 0.55);
+      leaves += `M${n(cx + Math.cos(a) * d0)} ${n(cy + Math.sin(a) * d0)}q${n(Math.cos(a + 1.2) * 5)} ${n(Math.sin(a + 1.2) * 5)} ${n(Math.cos(a) * 7)} ${n(Math.sin(a) * 7)}`;
+    }
+    add({ d: leaves, stroke: "#4a5a36", sw: 0.8, sop: 0.6 });
+    add({
+      d: ellD(cx + r * 0.2, cy - r * 0.15, r * 0.3, r * 0.22, random() * 180),
+      fill: "#c79a4a",
+      op: 0.32,
+      fx: "wc",
+    });
     for (let i = 0; i < 4; i++)
       add({
         d: ellD(cx + (random() - 0.5) * r, cy + (random() - 0.5) * r, 2.2, 2.2),
-        fill: ["#9a86c4", "#f2b8c6", "#f7dc7a", "#f3ecd6"][
+        fill: ["#9a86c4", "#b3a2d6", "#9a86c4", "#f3ecd6"][
           Math.floor(random() * 4)
         ],
         op: 0.85,
@@ -817,16 +874,16 @@ export function buildPoolScene(
           r * 0.15,
           (a * 180) / Math.PI,
         ),
-        fill: i % 2 ? "#2f7a3d" : "#4aa254",
+        fill: i % 2 ? "#6b7d4a" : "#879a5c",
         op: 0.8,
-        stroke: "#1f5a2c",
+        stroke: "#4a5a36",
         sw: 0.6,
         sop: 0.5,
         fx: "wc",
       });
       add({
         d: `M${n(cx)} ${n(cy)}L${n(cx + Math.cos(a) * len)} ${n(cy + Math.sin(a) * len)}`,
-        stroke: "#a7d38d",
+        stroke: "#c9d3a2",
         sw: 0.8,
         sop: 0.6,
         fx: "wc",
@@ -847,6 +904,31 @@ export function buildPoolScene(
   palm(Wc - 46, 46, 35);
   shrub(40, Hc - 42, 24);
   palm(Wc - 46, Hc - 46, 36);
+  const boulder = (cx: number, cy: number, r: number) => {
+    const sides = 8,
+      shape = (scale: number, dx = 0, dy = 0) =>
+        Array.from({ length: sides }, (_, i) => {
+          const a = (i / sides) * Math.PI * 2 + 0.3,
+            rr = r * scale * (0.82 + random() * 0.3);
+          return `${i ? "L" : "M"}${n(cx + dx + Math.cos(a) * rr)} ${n(cy + dy + Math.sin(a) * rr * 0.85)}`;
+        }).join("") + "Z";
+    add({
+      d: ellD(cx + 4, cy + 5, r * 1.1, r * 0.8),
+      fill: "#3b3226",
+      op: 0.18,
+      fx: "soft",
+    });
+    add({ d: shape(1), fill: "#d6b78a", stroke: PENCIL, sw: 1, sop: 0.85 });
+    add({
+      d: shape(0.55, -r * 0.12, -r * 0.14),
+      fill: "#ead3a8",
+      op: 0.8,
+      fx: "soft",
+    });
+  };
+  boulder(Wc - 96, Hc - 40, 15);
+  boulder(Wc - 70, Hc - 52, 11);
+  boulder(Wc - 112, Hc - 58, 9);
 
   // 8. Light dimension label.
   const dims = formatDimensions(plan),
@@ -861,7 +943,7 @@ export function buildPoolScene(
   });
   add({
     d: rectD(cx - pillW / 2, pillY, pillW, 34, 17),
-    fill: "#fbf8f1",
+    fill: "#f4e1c5",
     op: 0.96,
     stroke: "#b08d57",
     sw: 0.8,
