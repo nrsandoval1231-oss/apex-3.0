@@ -290,12 +290,18 @@ const FEATURE_PATTERNS: Record<keyof PoolFeatures, RegExp> = {
   bubblers: /\b(?:bubblers?|deck jets?)\b/gi,
 };
 // A feature a scope item removes or rules out is not a feature the pool has.
-const NEGATED =
-  /\b(?:no|without|remove|removal|demolish|demolition|demo|existing)\b/i;
+// "existing" is deliberately here: an existing spa is not part of the new work, and drawing
+// nothing is the safe error for an illustration.
+const NEGATED_BEFORE =
+  /\b(?:no|without|remove|removal|demolish|demolition|demo|existing|optional|future|stub)\b/i;
+// Words after the feature that rule it out, defer it or hand it to someone else.
+const NEGATED_AFTER =
+  /\b(?:not|excluded|omitted|removed|by others|optional|future|ready|stub|later|phase)\b/i;
 /**
  * Features come only from the items given (scope inclusions and selected material names).
  * Within an item a match is ignored when a hyphen follows ("spa-like") or when it is
- * negated or being removed in the same clause just before it.
+ * negated or being removed in the same clause just before it, or when the rest of the
+ * item says it is excluded, optional, future, by others or left to a later phase.
  */
 export function detectPoolFeatures(items: readonly string[]): PoolFeatures {
   const found = { spa: false, shelf: false, bubblers: false };
@@ -312,7 +318,9 @@ export function detectPoolFeatures(items: readonly string[]): PoolFeatures {
             .slice(0, match.index)
             .split(/[,;:.()]/)
             .pop() ?? "";
-        if (NEGATED.test(clause.trim().split(/\s+/).slice(-3).join(" ")))
+        const after = item.slice(end).split(/[;.\n]/)[0];
+        if (NEGATED_AFTER.test(after)) continue;
+        if (NEGATED_BEFORE.test(clause.trim().split(/\s+/).slice(-3).join(" ")))
           continue;
         found[feature] = true;
       }

@@ -501,7 +501,7 @@ export async function renderProposalPdf(
       });
       if (swatch.placeholder) {
         page.drawRectangle({
-          x: left + 5 + art - 30,
+          x: left + 8,
           y: cardTop - 5 - artH + 3,
           width: 27,
           height: 8.5,
@@ -510,7 +510,7 @@ export async function renderProposalPdf(
         });
         drawText(
           "SAMPLE",
-          left + 5 + art - 28,
+          left + 10,
           cardTop - 5 - artH + 5.2,
           5,
           heading,

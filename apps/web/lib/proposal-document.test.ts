@@ -685,6 +685,34 @@ describe("customer-safe architectural proposal document", () => {
       doc.scope.inclusions = ["Demolish and remove the existing spa"];
       expect(proposalPoolFeatures(doc)).toEqual(none);
     });
+    it("ignores a feature the item excludes, defers or hands to others, wherever the words fall", () => {
+      const none = { spa: false, shelf: false, bubblers: false };
+      for (const [item, feature] of [
+        ["Spa not included", "spa"],
+        ["Spa excluded", "spa"],
+        ["Spa (by others)", "spa"],
+        ["Spa: excluded", "spa"],
+        ["Optional spa", "spa"],
+        ["Plumbing stub for future spa", "spa"],
+        ["Spa ready plumbing", "spa"],
+        ["Sun shelf — not in this phase", "shelf"],
+        ["Deck jets omitted", "bubblers"],
+      ] as const) {
+        expect(detectPoolFeatures([item]), item).toEqual(none);
+        expect(detectPoolFeatures([item])[feature]).toBe(false);
+      }
+      expect(detectPoolFeatures(["Spa and sun shelf removed"])).toEqual(none);
+      expect(detectPoolFeatures(["Raised spa with spillway"])).toEqual({
+        spa: true,
+        shelf: false,
+        bubblers: false,
+      });
+      expect(detectPoolFeatures(["Spa and sun shelf installed"])).toEqual({
+        spa: true,
+        shelf: true,
+        bubblers: false,
+      });
+    });
     it("captions the plan as an illustration at every readiness, and says when it is not to scale", () => {
       for (const doc of [documentFixture(), readyFixture()]) {
         const html = renderProposalHtml(doc);
