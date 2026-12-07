@@ -1,7 +1,9 @@
 name: ci
 
 # Owner-approved exception to the "no GitHub Actions" rule (2026-11-26): a hosted
-# run of scripts/ci.sh with browsers. It uses no secrets and cannot deploy.
+# run of scripts/ci.sh with browsers. It cannot deploy. Its only secret is the optional
+# SENTRY_CI_DSN, given to the two reporting steps (never to ci.sh), which report each run
+# to Sentry (check-ins plus an error event on failure) and skip without it.
 # 2026-12-05: also runs on pushes to main and writes a CI receipt, which
 # deploy-staging.yml requires for the exact commit it deploys. This workflow never
 # deploys; deploy-staging.yml auto-deploys staging after this run passes on main
@@ -48,6 +50,26 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      # Reporting to Sentry (project apex-ci). Skips cleanly without the SENTRY_CI_DSN secret
+      # (fork pull requests never receive it) and can never fail the run: the script always
+      # exits 0. It runs on the runner's preinstalled Node, right after checkout, so that
+      # even a failure of the next step is reported. The DSN reaches only the two
+      # reporting steps, never scripts/ci.sh.
+      - name: Report the CI run start to Sentry
+        id: sentry_start
+        env:
+          SENTRY_CI_DSN: ${{ secrets.SENTRY_CI_DSN }}
+          SENTRY_ENVIRONMENT: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.event_name == 'pull_request' && 'pull-request' || 'manual' }}
+        run: |
+          set -euo pipefail
+          checkin_id="$(node -e 'console.log(require("node:crypto").randomUUID())')"
+          {
+            echo "SENTRY_CHECKIN_ID=$checkin_id"
+            echo "SENTRY_START_EPOCH=$(date +%s)"
+            echo "CI_STAGE_FILE=$RUNNER_TEMP/ci-stage"
+          } >> "$GITHUB_ENV"
+          node scripts/sentry-ci-report.mjs checkin --monitor apex-ci --id "$checkin_id" \
+            --status in_progress --environment "$SENTRY_ENVIRONMENT" --max-runtime 60
       - name: Verify the checkout is the exact event commit
         env:
           EXPECTED_SHA: ${{ github.sha }}
@@ -77,6 +99,7 @@ jobs:
       - run: corepack enable
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm --filter @apex/web exec playwright install --with-deps chromium firefox
+      # CI_STAGE_FILE (set in GITHUB_ENV above) makes ci.sh record the stage it is in.
       - run: bash scripts/ci.sh
       - name: Write CI receipt
         env:
@@ -123,3 +146,34 @@ jobs:
           if-no-files-found: error
           retention-days: 90
           overwrite: true
+      # Final report: runs even when an earlier step failed, but only if the start step ran
+      # (so the checkout and the script exist).
+      - name: Report the CI result to Sentry
+        if: always() && steps.sentry_start.outcome == 'success'
+        env:
+          SENTRY_CI_DSN: ${{ secrets.SENTRY_CI_DSN }}
+          SENTRY_ENVIRONMENT: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.event_name == 'pull_request' && 'pull-request' || 'manual' }}
+          JOB_STATUS: ${{ job.status }}
+          RUN_SHA: ${{ github.sha }}
+          RUN_EVENT: ${{ github.event_name }}
+          RUN_BRANCH: ${{ github.head_ref || github.ref_name }}
+          RUN_PR: ${{ github.event.pull_request.number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          RUN_REPOSITORY: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          duration=$(( $(date +%s) - ${SENTRY_START_EPOCH:-$(date +%s)} ))
+          status=error
+          [[ "$JOB_STATUS" != "success" ]] || status=ok
+          node scripts/sentry-ci-report.mjs checkin --monitor apex-ci --id "$SENTRY_CHECKIN_ID" \
+            --status "$status" --duration "$duration" --environment "$SENTRY_ENVIRONMENT" --max-runtime 60
+          if [[ "$JOB_STATUS" == "failure" ]]; then
+            stage=unknown
+            [[ ! -s "${CI_STAGE_FILE:-}" ]] || stage="$(head -n 1 "$CI_STAGE_FILE" | cut -c1-100)"
+            args=(--title CI --run-url "$RUN_URL" --sha "$RUN_SHA" --stage "$stage" --environment "$SENTRY_ENVIRONMENT"
+              --tag "repository=$RUN_REPOSITORY" --tag "branch=$RUN_BRANCH" --tag "event=$RUN_EVENT" --tag "run_attempt=$RUN_ATTEMPT")
+            [[ -z "$RUN_PR" ]] || args+=(--tag "pr=$RUN_PR")
+            node scripts/sentry-ci-report.mjs failure "${args[@]}"
+          fi
+          exit 0

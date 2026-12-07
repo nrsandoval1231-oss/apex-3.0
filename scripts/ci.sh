@@ -83,6 +83,8 @@ if ((SKIP_WORKER)); then CI_SKIPPED+=("Worker build and smokes (APEX_CI_SKIP_WOR
 
 ci_stage() {
   CI_STAGE="$1"
+  # Lets the workflow report which stage a failed run was in (sentry-ci-report.mjs).
+  if [[ -n "${CI_STAGE_FILE:-}" ]]; then printf '%s\n' "$1" >"$CI_STAGE_FILE" 2>/dev/null || true; fi
   echo
   echo "==> CI stage: $1"
 }
@@ -283,6 +285,9 @@ fi
 ci_stage "documentation guard"
 bash scripts/test-check-docs.sh
 bash scripts/check-docs.sh
+
+ci_stage "ci reporting script tests"
+node --test scripts/sentry-ci-report.test.mjs
 
 ci_stage "scope guard (feature freeze)"
 # The guard's self-test must prove blocking behavior, so an owner-approved
