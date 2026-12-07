@@ -21,6 +21,7 @@ import {
 import type { Currency, Money } from "../../../packages/domain/src/proposal";
 import { readJsonBody } from "../lib/read-json";
 import { formatMinor } from "./contract-panel";
+import { statusLabel } from "../lib/status-label";
 import { Button } from "./ui";
 import "./contract-panel.css";
 
@@ -237,9 +238,21 @@ const KIND_LABELS: Readonly<Record<BillingTermKind, string>> = {
   final: "Final",
 };
 
-/** "Label · Kind", without repeating the kind when the label already says it. */
+/** Words for a stored milestone kind, including the change orders issued after the schedule. */
+export function milestoneKindLabel(kind: string): string {
+  return kind === "change-order"
+    ? "Change order"
+    : (KIND_LABELS[kind as BillingTermKind] ?? statusLabel(kind));
+}
+
+/**
+ * "Label · Kind", without repeating the kind when the label already says it
+ * ("Deposit", "Change order #1").
+ */
 export function milestoneHeading(label: string, kindLabel: string): string {
-  return label.trim().toLowerCase() === kindLabel.trim().toLowerCase()
+  const text = label.trim().toLowerCase();
+  const kind = kindLabel.trim().toLowerCase();
+  return text === kind || text.startsWith(`${kind} `)
     ? label
     : `${label} · ${kindLabel}`;
 }
@@ -401,8 +414,7 @@ export function BillingScheduleForm({
               <dt>
                 {milestoneHeading(
                   milestone.label,
-                  KIND_LABELS[milestone.kind as BillingTermKind] ??
-                    milestone.kind,
+                  milestoneKindLabel(milestone.kind),
                 )}
               </dt>
               <dd>

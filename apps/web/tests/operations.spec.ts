@@ -124,7 +124,7 @@ test("persisted project, task, calendar and Today stay consistent", async ({
     .getByRole("button", { name: "Mark complete", exact: true })
     .click();
   await expect(
-    page.getByText("complete", { exact: true }).first(),
+    page.getByText("Complete", { exact: true }).first(),
   ).toBeVisible();
   await expect(
     synchronizedTab.getByRole("link", {

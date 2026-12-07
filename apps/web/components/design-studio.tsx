@@ -10,6 +10,8 @@ type StoredRevision = DesignRevision & { version: number };
 export function DesignStudio() {
   const { data } = useOperations();
   const [designs, setDesigns] = useState<StoredRevision[]>([]);
+  // "No design records yet" only once the first fetch has answered.
+  const [loaded, setLoaded] = useState(false);
   const [selected, setSelected] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,6 +29,7 @@ export function DesignStudio() {
         (await readJsonBody(response)).error ?? "Could not load designs",
       );
     setDesigns(await readJsonBody(response));
+    setLoaded(true);
   };
   useEffect(() => {
     void load().catch((e) => setError(e.message));
@@ -199,7 +202,13 @@ export function DesignStudio() {
         </div>
         <div className="design-panel">
           <h2>Design history</h2>
-          {!designs.length ? (
+          {!loaded ? (
+            <p role="status">
+              {error
+                ? "Design records are unavailable."
+                : "Loading design records…"}
+            </p>
+          ) : !designs.length ? (
             <p>No design records yet.</p>
           ) : (
             <div className="design-list">

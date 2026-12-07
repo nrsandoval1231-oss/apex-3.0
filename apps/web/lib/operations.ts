@@ -132,6 +132,11 @@ export type Finding = {
   milestoneId?: string;
   summary: string;
 };
+/** A finding's text, led by the project name when the list spans several projects. */
+export function findingLabel(summary: string, projectName?: string): string {
+  return projectName ? `${projectName}: ${summary}` : summary;
+}
+
 export function scheduleFindings(
   snapshot: Pick<Snapshot, "projects" | "tasks" | "milestones">,
   today: string,
@@ -213,8 +218,13 @@ export function scheduleFindings(
 
 /** Calendar uses the same active-project boundary as daily schedule findings. */
 export function calendarEvents(
-  snapshot: Pick<Snapshot, "projects" | "tasks" | "milestones">,
+  snapshot: Pick<Snapshot, "projects" | "tasks" | "milestones"> &
+    Partial<Pick<Snapshot, "crm">>,
 ): import("./calendar").CalendarEvent[] {
+  // Opportunities: consultations and next follow-ups of open leads (never won or lost).
+  const openLeads = (snapshot.crm?.leads ?? []).filter(
+    (lead) => !["won", "lost"].includes(lead.stage),
+  );
   const active = new Set(
     snapshot.projects
       .filter((p) => !["complete", "cancelled"].includes(p.status))
@@ -247,6 +257,28 @@ export function calendarEvents(
         kind: "milestone" as const,
         recordId: m.projectId,
         description: "Project milestone",
+      })),
+    ...openLeads
+      .filter((lead) => lead.consultationDate)
+      .map((lead) => ({
+        id: `consultation-${lead.id}`,
+        title: `Consultation: ${lead.name}`,
+        date: lead.consultationDate!,
+        time: "",
+        kind: "consultation" as const,
+        recordId: lead.id,
+        description: `Consultation with ${lead.name}`,
+      })),
+    ...openLeads
+      .filter((lead) => lead.nextFollowUp)
+      .map((lead) => ({
+        id: `follow-up-${lead.id}`,
+        title: `Follow up: ${lead.name}`,
+        date: lead.nextFollowUp!,
+        time: "",
+        kind: "follow-up" as const,
+        recordId: lead.id,
+        description: `Follow-up with ${lead.name}`,
       })),
   ];
 }

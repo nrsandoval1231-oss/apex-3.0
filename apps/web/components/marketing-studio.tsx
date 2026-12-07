@@ -774,14 +774,25 @@ export function MarketingStudio() {
                   </span>
                 </article>
               ))}
-            {!snapshot.campaigns.some(
-              (c) => c.division === selectedDivision,
-            ) && (
+            {!hasLoaded && (
               <Empty
-                title="No campaigns yet"
-                detail="Create a campaign to give content a shared objective."
+                title={loading ? "Loading campaigns…" : "Campaigns unavailable"}
+                detail={
+                  loading
+                    ? "Marketing records are loading."
+                    : "Load current marketing records to see campaigns."
+                }
               />
             )}
+            {hasLoaded &&
+              !snapshot.campaigns.some(
+                (c) => c.division === selectedDivision,
+              ) && (
+                <Empty
+                  title="No campaigns yet"
+                  detail="Create a campaign to give content a shared objective."
+                />
+              )}
           </section>
         )}
         {tab === "Library" && (

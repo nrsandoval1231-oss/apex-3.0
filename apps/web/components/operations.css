@@ -166,6 +166,9 @@
 .finding-list li {
   padding: 7px 0;
 }
+.finding-list a {
+  overflow-wrap: anywhere;
+}
 .finding-list a:hover {
   text-decoration: underline;
 }

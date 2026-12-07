@@ -9,6 +9,7 @@ import { OperationEditor, CustomerEditor } from "./operation-editor";
 import { Button, EmptyState, PageHeader, StatusBadge } from "./ui";
 import {
   canChangeTask,
+  findingLabel,
   scheduleFindings,
   type Task,
   type Finding,
@@ -17,9 +18,12 @@ import { useTodayKey } from "./use-local-today";
 import { CommercialPriorities } from "./commercial-priorities";
 import { MarketingPriorities } from "./marketing-priorities";
 import { ProjectBilling } from "./project-billing";
+import { ProjectLinkedRecords } from "./linked-records";
+import { statusLabel } from "../lib/status-label";
+import { formatStaffDateTime } from "../lib/staff-time";
 
-/** The viewer's local calendar day (see lib/local-date). */
-const label = (s: string) => s.replaceAll("_", " ");
+/** Sentence-case words for a stored status; the stored value never changes. */
+const label = statusLabel;
 function NoRecords({ kind }: { kind: string }) {
   return (
     <EmptyState
@@ -28,18 +32,33 @@ function NoRecords({ kind }: { kind: string }) {
     />
   );
 }
-function Findings({ findings }: { findings: Finding[] }) {
+function Findings({
+  findings,
+  withProject = false,
+}: {
+  findings: Finding[];
+  /** Name the project first: a list across projects is unreadable without it. */
+  withProject?: boolean;
+}) {
+  const { data } = useOperations();
   return findings.length ? (
     <ul className="finding-list">
-      {findings.map((f, i) => (
-        <li key={i}>
-          <Link
-            href={f.taskId ? `/tasks/${f.taskId}` : `/projects/${f.projectId}`}
-          >
-            {f.summary}
-          </Link>
-        </li>
-      ))}
+      {findings.map((f, i) => {
+        const name = withProject
+          ? data?.projects.find((p) => p.id === f.projectId)?.name
+          : undefined;
+        return (
+          <li key={i}>
+            <Link
+              href={
+                f.taskId ? `/tasks/${f.taskId}` : `/projects/${f.projectId}`
+              }
+            >
+              {findingLabel(f.summary, name)}
+            </Link>
+          </li>
+        );
+      })}
     </ul>
   ) : (
     <p>No schedule issues found.</p>
@@ -139,13 +158,13 @@ export function TaskRows({ tasks }: { tasks: Task[] }) {
               {data.users.find((u) => u.id === t.ownerId)?.name || "Unassigned"}
             </small>
             <small>
-              {t.priority} priority ·{" "}
+              {statusLabel(t.priority)} priority ·{" "}
               {t.dueDate ? `Due ${t.dueDate}` : "No due date"}
             </small>
           </div>
           <StatusBadge>
             {t.status === "complete"
-              ? "complete"
+              ? "Complete"
               : t.dueDate && t.dueDate < today
                 ? "Overdue"
                 : label(t.status)}
@@ -254,7 +273,7 @@ export function ActivityList({ projectId }: { projectId?: string }) {
               "Workspace user"}{" "}
             ·{" "}
             <time dateTime={a.createdAt}>
-              {new Date(a.createdAt).toLocaleString()}
+              {formatStaffDateTime(a.createdAt)}
             </time>
           </small>
         </li>
@@ -324,6 +343,7 @@ export function ProjectView({ id }: { id: string }) {
           Ref {p.id.slice(0, 8)}
         </p>
       </section>
+      {data.role !== "member" && <ProjectLinkedRecords projectId={id} />}
       <section className="panel operations-section">
         <h2>Needs attention</h2>
         <Findings
@@ -357,9 +377,7 @@ export function ProjectView({ id }: { id: string }) {
                   "Unassigned"}
               </small>
               {m.completedAt && (
-                <small>
-                  Completed {new Date(m.completedAt).toLocaleDateString()}
-                </small>
+                <small>Completed {formatStaffDateTime(m.completedAt)}</small>
               )}
               {m.plannedDate && (
                 <Link
@@ -370,7 +388,7 @@ export function ProjectView({ id }: { id: string }) {
                 </Link>
               )}
             </div>
-            <StatusBadge>{m.status}</StatusBadge>
+            <StatusBadge>{label(m.status)}</StatusBadge>
             {data.role !== "member" && (
               <OperationEditor kind="milestone" projectId={id} record={m} />
             )}
@@ -424,7 +442,7 @@ export function TaskView({ id }: { id: string }) {
         ← {data.projects.find((p) => p.id === task.projectId)?.name}
       </Link>
       <PageHeader eyebrow="Task" title={task.title}>
-        <StatusBadge>{task.status}</StatusBadge>
+        <StatusBadge>{label(task.status)}</StatusBadge>
         {canChangeTask(data, task) && (
           <>
             <OperationEditor
@@ -467,7 +485,7 @@ export function TaskView({ id }: { id: string }) {
           </div>
           <div>
             <dt>Priority</dt>
-            <dd>{task.priority}</dd>
+            <dd>{statusLabel(task.priority)}</dd>
           </div>
           <div>
             <dt>Due date</dt>
@@ -491,7 +509,7 @@ export function TaskView({ id }: { id: string }) {
             <dt>Completed</dt>
             <dd>
               {task.completedAt
-                ? new Date(task.completedAt).toLocaleString()
+                ? formatStaffDateTime(task.completedAt)
                 : "Not completed"}
             </dd>
           </div>
@@ -545,6 +563,7 @@ export function TodayView() {
           <section className="panel operations-section">
             <h2>Upcoming milestones & deadlines</h2>
             <Findings
+              withProject
               findings={findings.filter((f) =>
                 [
                   "upcoming_task",
@@ -559,6 +578,7 @@ export function TodayView() {
           <section className="panel operations-section">
             <h2>Projects requiring attention</h2>
             <Findings
+              withProject
               findings={findings.filter((f) =>
                 ["incomplete_project", "unassigned_task"].includes(f.kind),
               )}

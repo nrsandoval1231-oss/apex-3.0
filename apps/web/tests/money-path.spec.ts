@@ -516,6 +516,50 @@ test("demo fixes: wet-ink acceptance by choosing the file, a readable project, a
   ).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
   await clean();
 
+  // The won opportunity links to its proposal (preselected) and its project.
+  const related = page.getByRole("region", {
+    name: "Related records",
+    ...exact,
+  });
+  await expect(
+    related.getByRole("link", { name: "Proposal and contract", ...exact }),
+  ).toHaveAttribute("href", `/proposal-studio?id=${proposalId}`);
+  await expect(
+    related.getByRole("link", { name: /^Project: / }),
+  ).toHaveAttribute("href", `/projects/${jobs[0].project.id}`);
+  // The project links back to the customer's opportunity and its proposal.
+  await page.goto(`/projects/${jobs[0].project.id}`);
+  const projectRelated = page.getByRole("region", {
+    name: "Related records",
+    ...exact,
+  });
+  await expect(
+    projectRelated.getByRole("link", {
+      name: "Customer's opportunity",
+      ...exact,
+    }),
+  ).toHaveAttribute("href", `/opportunities/${leadId}`);
+  await expect(
+    projectRelated.getByRole("link", {
+      name: "Proposal and contract",
+      ...exact,
+    }),
+  ).toHaveAttribute("href", `/proposal-studio?id=${proposalId}`);
+  // An accepted proposal with an executed contract is read-only in Proposal Studio.
+  await page.goto(`/proposal-studio?id=${proposalId}`);
+  await expect(
+    page.getByText(
+      "This proposal was accepted and its contract executed; the estimate is locked.",
+      exact,
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Save estimate", ...exact }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Generate revised proposal", ...exact }),
+  ).toBeDisabled();
+
   // Change orders: a refused action reads beside its order, with plain button names.
   await page.goto(`/projects/${jobs[0].project.id}`);
   await page

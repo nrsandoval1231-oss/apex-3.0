@@ -1,6 +1,7 @@
 "use client";
 // Presentational contract panel: no fetching, no clocks. Every fact comes from props
-// and every timestamp the caller supplies is an ISO-8601 UTC instant.
+// and every timestamp the caller supplies is an ISO-8601 UTC instant. Instants are shown
+// in the viewer's local time with the UTC time beside it, matching the UTC acceptance input.
 import {
   useMemo,
   useRef,
@@ -13,6 +14,7 @@ import type {
   ContractState,
 } from "../../../packages/domain/src/contract";
 import { Button, EmptyState, StatusBadge } from "./ui";
+import { formatStaffDateTime } from "../lib/staff-time";
 import "./contract-panel.css";
 
 export type { AcceptanceMethod, ContractState };
@@ -238,8 +240,11 @@ export function localInputToIsoUtc(value: string): string {
   return instant.toISOString();
 }
 
-/** Validates an ISO-8601 UTC instant for display; never consults the clock. */
-export function formatContractInstant(iso: string): string {
+/**
+ * Validates an ISO-8601 UTC instant and shows it in the staff display (local time with a
+ * short zone, then the UTC time); never consults the clock. `timeZone` is for tests.
+ */
+export function formatContractInstant(iso: string, timeZone?: string): string {
   if (typeof iso !== "string" || !ISO_UTC.test(iso))
     throw new ContractPanelError(
       "Timestamp must be an ISO-8601 UTC instant ending in Z.",
@@ -263,11 +268,9 @@ export function formatContractInstant(iso: string): string {
     throw new ContractPanelError(
       "Timestamp is not a real calendar instant in UTC.",
     );
-  return `${new Intl.DateTimeFormat("en-US", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "UTC",
-  }).format(parsed)} UTC`;
+  const local = formatStaffDateTime(parsed, timeZone);
+  // The evidence is UTC: show that time too, unless the local zone already is UTC.
+  return local.endsWith(" UTC") ? local : `${local} (${iso.slice(11, 16)} UTC)`;
 }
 
 function isEvidenceMethod(method: AcceptanceMethod): boolean {

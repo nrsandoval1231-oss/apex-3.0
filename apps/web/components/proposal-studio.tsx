@@ -5,6 +5,15 @@ import { Button, EmptyState, PageHeader } from "./ui";
 import type { contractReviewPacket } from "../lib/proposal-handoff";
 import type { ProposalDesignOption } from "./proposal-launchpad";
 import { ProposalContract } from "./proposal-contract";
+import type { ContractState } from "./contract-panel";
+import {
+  CONTRACT_LIST_CAP,
+  isEstimateLocked,
+  isLockUnknown,
+  mergeContractStates,
+} from "../lib/estimate-lock";
+import { formatStaffDate, formatStaffDateTime } from "../lib/staff-time";
+import { statusLabel } from "../lib/status-label";
 import {
   EstimateBuilder,
   type EstimateBuilderState,
@@ -72,7 +81,8 @@ type Detail = {
     payload?: { selfApproved?: boolean; message?: unknown };
   }[];
 };
-const readable = (text: string) => text.replaceAll("-", " ");
+const readable = statusLabel;
+type Loaded = "loading" | "ready" | "failed";
 export function ProposalStudio({
   initialProposalId = "",
   initialOpportunityId = "",
@@ -88,6 +98,18 @@ export function ProposalStudio({
   });
   const [opportunityId, setOpportunityId] = useState(initialOpportunityId);
   const [designRevisionId, setDesignRevisionId] = useState("");
+  // The library shows a loading note until the first fetch settles, never "No proposals yet".
+  const [sourcesLoaded, setSourcesLoaded] = useState<Loaded>("loading");
+  // Each proposal's contract state (from GET /api/contracts and the contract panel). The
+  // estimate lock depends on it, so it is unknown until the first answer settles.
+  const [contractStates, setContractStates] = useState<
+    ReadonlyMap<string, string>
+  >(new Map());
+  const [contractsStatus, setContractsStatus] = useState<Loaded>("loading");
+  // The list is capped: a proposal it does not name is then unknown, not unlocked.
+  const [contractsTruncated, setContractsTruncated] = useState(false);
+  // Proposals whose state the contract panel reported; the list never overwrites those.
+  const reportedContracts = useRef(new Set<string>());
   const [selected, setSelected] = useState(initialProposalId);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [selectedVersion, setSelectedVersion] = useState("");
@@ -140,7 +162,37 @@ export function ProposalStudio({
       designs: result.designs ?? [],
       opportunities: result.opportunities ?? [],
     });
+    setSourcesLoaded("ready");
   }, []);
+  // Merges the contract states into what is known; a failure keeps the lock "unknown".
+  const loadContracts = useCallback(async () => {
+    try {
+      const response = await fetch("/api/contracts", { cache: "no-store" });
+      const result = await readJsonBody(response);
+      if (!response.ok || !Array.isArray(result))
+        throw new Error("contracts unavailable");
+      setContractStates((previous) =>
+        mergeContractStates(previous, result, reportedContracts.current),
+      );
+      setContractsTruncated(result.length >= CONTRACT_LIST_CAP);
+      setContractsStatus("ready");
+    } catch {
+      setContractsStatus("failed");
+    }
+  }, []);
+  const noteContract = useCallback(
+    (proposalId: string, state: ContractState | null) => {
+      reportedContracts.current.add(proposalId);
+      setContractStates((previous) => {
+        if ((previous.get(proposalId) ?? null) === state) return previous;
+        const next = new Map(previous);
+        if (state === null) next.delete(proposalId);
+        else next.set(proposalId, state);
+        return next;
+      });
+    },
+    [],
+  );
   const loadDetail = useCallback(async (id: string, versionId = "") => {
     const response = await fetch(
       `/api/proposals/${encodeURIComponent(id)}${versionId ? `?versionId=${encodeURIComponent(versionId)}` : ""}`,
@@ -152,8 +204,21 @@ export function ProposalStudio({
     setDetail(result);
   }, []);
   useEffect(() => {
-    void loadSources().catch((cause) => setError(cause.message));
+    void loadSources().catch((cause) => {
+      setSourcesLoaded("failed");
+      setError(cause.message);
+    });
   }, [loadSources]);
+  const manager = data?.role === "manager" || data?.role === "admin";
+  useEffect(() => {
+    if (manager) void loadContracts();
+  }, [manager, loadContracts]);
+  // The estimate belongs to the opportunity, which a proposal opened by link (?id=) also
+  // names: the builder must load for it, and nothing is generated until it has.
+  const effectiveOpportunityId =
+    opportunityId ||
+    sources.proposals.find((entry) => entry.id === selected)?.opportunityId ||
+    "";
   useEffect(() => {
     setHandoff(null);
     if (!selected) {
@@ -190,12 +255,24 @@ export function ProposalStudio({
         description="A manager or administrator is required to prepare and approve proposals."
       />
     );
-  // The estimate belongs to the opportunity, which a proposal opened by link (?id=) also
-  // names: the builder must load for it, and nothing is generated until it has.
-  const effectiveOpportunityId =
-    opportunityId ||
-    sources.proposals.find((entry) => entry.id === selected)?.opportunityId ||
-    "";
+  // Locked only by an executed contract on a proposal of this opportunity; until that
+  // is known (or if it could not be checked) nothing may be saved or generated.
+  const estimateLocked = isEstimateLocked({
+    opportunityId: effectiveOpportunityId,
+    proposals: sources.proposals,
+    contracts: contractStates,
+  });
+  const lockUnknown =
+    !estimateLocked &&
+    isLockUnknown({
+      opportunityId: effectiveOpportunityId,
+      sourcesLoaded: sourcesLoaded === "ready",
+      proposals: sources.proposals,
+      contracts: contractStates,
+      contractsStatus,
+      contractsTruncated,
+    });
+  const generateBlocked = estimateLocked || lockUnknown;
   const builderDesigns = sources.designs.filter(
     (entry) => entry.opportunityId === effectiveOpportunityId,
   );
@@ -426,18 +503,37 @@ export function ProposalStudio({
             <Button
               type="button"
               variant="primary"
-              disabled={waitingForEstimate}
+              disabled={waitingForEstimate || generateBlocked}
               onClick={() => void generate("preliminary")}
             >
               {busy ? "Working…" : "Generate Proposal"}
             </Button>
             <Button
               type="button"
-              disabled={waitingForEstimate}
+              disabled={waitingForEstimate || generateBlocked}
               onClick={() => void generate("contract-ready")}
             >
               Generate contract-ready proposal
             </Button>
+            {lockUnknown && (
+              <p role={contractsStatus === "loading" ? "status" : "alert"}>
+                {contractsStatus === "loading" || sourcesLoaded === "loading"
+                  ? "Checking contract…"
+                  : "The contract status could not be confirmed, so generating is turned off."}{" "}
+                {contractsStatus !== "loading" &&
+                  sourcesLoaded !== "loading" && (
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        setContractsStatus("loading");
+                        void loadContracts();
+                      }}
+                    >
+                      Retry
+                    </Button>
+                  )}
+              </p>
+            )}
             <p>
               Generate Proposal makes a preliminary draft; anything missing is
               marked “to be confirmed”. A contract-ready proposal can be
@@ -455,11 +551,19 @@ export function ProposalStudio({
             designRevisionId={designRevisionId}
             ref={estimateController}
             onStateChange={onEstimateState}
+            readOnly={estimateLocked}
+            inputsDisabled={lockUnknown}
           />
         )}
         <section className="proposal-library">
           <h2>Proposal library</h2>
-          {!sources.proposals.length ? (
+          {sourcesLoaded === "loading" ? (
+            <p role="status">Loading proposals…</p>
+          ) : sourcesLoaded === "failed" ? (
+            <p>
+              The proposal library could not be loaded. Reload to try again.
+            </p>
+          ) : !sources.proposals.length ? (
             <p>No proposals yet. Start with an existing opportunity.</p>
           ) : (
             <div className="proposal-records">
@@ -491,6 +595,11 @@ export function ProposalStudio({
                     Version {proposal.currentVersion} ·{" "}
                     {readable(proposal.status)} ·{" "}
                     {readinessText(proposal.readiness)}
+                  </span>
+                  <span>
+                    Created {formatStaffDate(proposal.createdAt)}
+                    {contractStates.get(proposal.id) === "executed" &&
+                      " · Contract executed"}
                   </span>
                 </button>
               ))}
@@ -633,7 +742,7 @@ export function ProposalStudio({
                 )}
               <Button
                 type="button"
-                disabled={waitingForEstimate}
+                disabled={waitingForEstimate || generateBlocked}
                 onClick={() => void generate("preliminary", true)}
               >
                 Generate revised proposal
@@ -717,6 +826,7 @@ export function ProposalStudio({
                 versionId={detail.versionId}
                 versionNumber={detail.version}
                 canManage={data.role === "manager" || data.role === "admin"}
+                onContractState={(state) => noteContract(detail.id, state)}
                 acceptanceDefaults={{
                   signerName: detail.document.customerName,
                   signerEmail: detail.customerEmail ?? null,
@@ -737,7 +847,7 @@ export function ProposalStudio({
                       <strong>{eventLabel(event.eventType)}</strong>
                       {event.versionNumber !== null &&
                         ` on version ${event.versionNumber}`}{" "}
-                      · {new Date(event.createdAt).toLocaleString()}
+                      · {formatStaffDateTime(event.createdAt)}
                       <p className="proposal-comment-text">{event.message}</p>
                     </li>
                   ))}
@@ -761,7 +871,7 @@ export function ProposalStudio({
                       {event.payload?.selfApproved
                         ? " (administrator self-approval)"
                         : ""}{" "}
-                      · {new Date(event.createdAt).toLocaleString()}
+                      · {formatStaffDateTime(event.createdAt)}
                       {eventMessage(event) && (
                         <p className="proposal-comment-text">
                           {eventMessage(event)}

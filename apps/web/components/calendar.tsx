@@ -8,6 +8,7 @@ import { calendarEvents } from "../lib/operations";
 import { useOperations } from "./operations-provider";
 import type { CalendarEvent } from "../lib/calendar";
 import {
+  calendarKindLabels,
   eventsForDate,
   formatCalendarDate,
   getMonthGrid,
@@ -74,6 +75,8 @@ function CalendarWorkspace({
 }) {
   const { data } = useOperations();
   const events = data ? calendarEvents(data) : [];
+  // Managers and administrators also see opportunity consultations and follow-ups.
+  const hasOpportunities = !!data?.crm;
   const [mode, setMode] = useState<CalendarMode>("month");
   const [cursor, setCursor] = useState(() => parseCalendarDate(initialDate));
   const [selected, setSelected] = useState(initialDate);
@@ -290,11 +293,7 @@ function CalendarWorkspace({
                   </span>
                   <span className="agenda-event-copy">
                     <strong>{event.title}</strong>
-                    <small>
-                      {event.kind === "milestone"
-                        ? "Project milestone"
-                        : "Project task"}
-                    </small>
+                    <small>{calendarKindLabels[event.kind].name}</small>
                   </span>
                   <ArrowRight size={16} className="agenda-arrow" />
                 </button>
@@ -306,7 +305,10 @@ function CalendarWorkspace({
                 <CalendarDays size={19} />
               </span>
               <p>No events scheduled for this day.</p>
-              <span>Choose another date to view its milestones and tasks.</span>
+              <span>
+                Choose another date to view its milestones, tasks and
+                opportunity dates.
+              </span>
             </div>
           )}
         </aside>
@@ -327,6 +329,26 @@ function CalendarWorkspace({
           {visibleEvents.filter((event) => event.kind === "task").length}{" "}
           scheduled tasks
         </span>
+        {hasOpportunities && (
+          <>
+            <span className="summary-separator">·</span>
+            <span>
+              {
+                visibleEvents.filter((event) => event.kind === "consultation")
+                  .length
+              }{" "}
+              consultations
+            </span>
+            <span className="summary-separator">·</span>
+            <span>
+              {
+                visibleEvents.filter((event) => event.kind === "follow-up")
+                  .length
+              }{" "}
+              follow-ups
+            </span>
+          </>
+        )}
       </div>
 
       <Dialog.Root
@@ -347,9 +369,7 @@ function CalendarWorkspace({
             >
               <div className="event-dialog-top">
                 <span className={`event-kind-label ${inspected.kind}`}>
-                  {inspected.kind === "milestone"
-                    ? "Project milestone"
-                    : "Project task"}
+                  {calendarKindLabels[inspected.kind].name}
                 </span>
                 <Dialog.Close asChild>
                   <button
@@ -379,7 +399,7 @@ function CalendarWorkspace({
                 href={eventHref(inspected)}
                 onClick={() => setInspected(null)}
               >
-                {inspected.kind === "milestone" ? "Open project" : "Open task"}{" "}
+                {calendarKindLabels[inspected.kind].open}{" "}
                 <ArrowRight size={16} />
               </Link>
             </Dialog.Content>

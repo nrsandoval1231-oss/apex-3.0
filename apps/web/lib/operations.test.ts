@@ -132,3 +132,66 @@ describe("closed project schedule consistency", () => {
     expect(calendarEvents(data).map((e) => e.id)).toEqual(["t1", "t2"]);
   });
 });
+
+describe("opportunity dates on the calendar", () => {
+  const lead = (id: string, stage: string, extra = {}) => ({
+    id,
+    name: `Lead ${id}`,
+    stage,
+    consultationDate: null,
+    nextFollowUp: null,
+    ...extra,
+  });
+  it("shows consultations and follow-ups of open opportunities, linking to them", async () => {
+    const { calendarEvents } = await import("./operations");
+    const { getRecordHref } = await import("./calendar");
+    const data = {
+      projects: [],
+      tasks: [],
+      milestones: [],
+      crm: {
+        leads: [
+          lead("a", "consultation", {
+            consultationDate: "2026-12-10",
+            nextFollowUp: "2026-12-12",
+          }),
+          lead("b", "new", { nextFollowUp: "2026-12-11" }),
+          lead("won", "won", {
+            consultationDate: "2026-12-10",
+            nextFollowUp: "2026-12-10",
+          }),
+          lead("lost", "lost", { nextFollowUp: "2026-12-10" }),
+          lead("none", "qualified"),
+        ],
+      },
+    } as unknown as Snapshot;
+    const events = calendarEvents(data);
+    expect(events.map((e) => [e.id, e.kind, e.date, e.title])).toEqual([
+      ["consultation-a", "consultation", "2026-12-10", "Consultation: Lead a"],
+      ["follow-up-a", "follow-up", "2026-12-12", "Follow up: Lead a"],
+      ["follow-up-b", "follow-up", "2026-12-11", "Follow up: Lead b"],
+    ]);
+    expect(getRecordHref(events[0])).toBe("/opportunities/a");
+    expect(getRecordHref(events[1])).toBe("/opportunities/a");
+  });
+  it("shows no opportunity dates without CRM access", async () => {
+    const { calendarEvents } = await import("./operations");
+    expect(
+      calendarEvents({
+        projects: [],
+        tasks: [],
+        milestones: [],
+      } as unknown as Snapshot),
+    ).toEqual([]);
+  });
+});
+
+describe("findingLabel", () => {
+  it("leads with the project name when it is known", async () => {
+    const { findingLabel } = await import("./operations");
+    expect(
+      findingLabel("Complete project information: address", "Reticks Pool"),
+    ).toBe("Reticks Pool: Complete project information: address");
+    expect(findingLabel("Overdue: Inspect")).toBe("Overdue: Inspect");
+  });
+});
