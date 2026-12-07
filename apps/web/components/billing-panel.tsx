@@ -76,6 +76,11 @@ export interface BillingPanelProps {
   readonly summary: BillingPanelSummary;
   readonly milestones: readonly BillingPanelMilestone[];
   readonly changeOrders: readonly BillingPanelChangeOrder[];
+  /** Contract total including approved change orders, shown inside the change-orders card. */
+  readonly revisedTotal?: {
+    readonly amountMinor: number;
+    readonly currency: Currency;
+  };
   readonly canRequestInvoice: boolean;
   readonly canManageChangeOrders: boolean;
   /**
@@ -239,6 +244,19 @@ export function formatMinorAmount(
   return renderMinor(amountMinor, currency);
 }
 
+/** Change-order billing milestones are stored after the base schedule (1000 + order). */
+const CHANGE_ORDER_SEQUENCE_BASE = 1000;
+
+/** "#2" for a scheduled milestone, "CO 1" for a change-order milestone. Display only. */
+export function milestoneNumberLabel(
+  kind: BillingMilestoneKind,
+  sequence: number,
+): string {
+  return kind === "change-order" && sequence > CHANGE_ORDER_SEQUENCE_BASE
+    ? `CO ${sequence - CHANGE_ORDER_SEQUENCE_BASE}`
+    : `#${sequence}`;
+}
+
 /** Formats integer minor units for display, always showing the sign of non-zero values. */
 export function formatMinorSigned(
   amountMinor: number,
@@ -301,6 +319,7 @@ export function BillingPanel({
   summary,
   milestones,
   changeOrders,
+  revisedTotal,
   canRequestInvoice,
   canManageChangeOrders,
   adminUserId,
@@ -406,144 +425,151 @@ export function BillingPanel({
         aria-labelledby="billing-milestones-heading"
       >
         <h3 id="billing-milestones-heading">Milestones</h3>
-        <table className="billing-table" role="table">
-          <caption className="billing-caption">
-            Billing milestones and verified accounting state
-          </caption>
-          <thead role="rowgroup">
-            <tr role="row">
-              <th scope="col" role="columnheader">
-                #
-              </th>
-              <th scope="col" role="columnheader">
-                Milestone
-              </th>
-              <th scope="col" role="columnheader">
-                Kind
-              </th>
-              <th scope="col" role="columnheader">
-                Amount
-              </th>
-              <th scope="col" role="columnheader">
-                Eligibility
-              </th>
-              <th scope="col" role="columnheader">
-                Accounting
-              </th>
-              <th scope="col" role="columnheader">
-                Discrepancy
-              </th>
-              <th scope="col" role="columnheader">
-                Last verified
-              </th>
-              <th scope="col" role="columnheader">
-                Actions
-              </th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            {orderedMilestones.length === 0 && (
+        <div
+          className="billing-table-scroll"
+          tabIndex={0}
+          role="region"
+          aria-label="Billing milestones"
+        >
+          <table className="billing-table" role="table">
+            <caption className="billing-caption">
+              Billing milestones and verified accounting state
+            </caption>
+            <thead role="rowgroup">
               <tr role="row">
-                <td role="cell" className="billing-empty" colSpan={9}>
-                  No billing milestones have been scheduled yet.
-                </td>
+                <th scope="col" role="columnheader">
+                  #
+                </th>
+                <th scope="col" role="columnheader">
+                  Milestone
+                </th>
+                <th scope="col" role="columnheader">
+                  Kind
+                </th>
+                <th scope="col" role="columnheader">
+                  Amount
+                </th>
+                <th scope="col" role="columnheader">
+                  Eligibility
+                </th>
+                <th scope="col" role="columnheader">
+                  Accounting
+                </th>
+                <th scope="col" role="columnheader">
+                  Discrepancy
+                </th>
+                <th scope="col" role="columnheader">
+                  Last verified
+                </th>
+                <th scope="col" role="columnheader">
+                  Actions
+                </th>
               </tr>
-            )}
-            {orderedMilestones.map((milestone) => {
-              const canRefresh =
-                (milestone.accounting === "requested" ||
-                  milestone.accounting === "unknown" ||
-                  milestone.accounting === "verified-open") &&
-                Boolean(milestone.externalInvoiceId);
-              const canRequest =
-                milestone.eligibility === "eligible" &&
-                milestone.accounting === "not-requested" &&
-                canRequestInvoice;
-              return (
-                <tr role="row" key={milestone.id}>
-                  <td role="cell" data-label="#">
-                    #{milestone.sequence}
-                  </td>
-                  <td role="cell" data-label="Milestone">
-                    {milestone.label}
-                  </td>
-                  <td role="cell" data-label="Kind">
-                    {KIND_LABELS[milestone.kind] ?? milestone.kind}
-                  </td>
-                  <td
-                    role="cell"
-                    data-label="Amount"
-                    className="billing-amount"
-                  >
-                    {renderMinor(milestone.amountMinor, currency)}
-                  </td>
-                  <td role="cell" data-label="Eligibility">
-                    <span
-                      className="billing-eligibility"
-                      data-eligibility={milestone.eligibility}
-                    >
-                      {milestone.eligibility === "eligible"
-                        ? "Eligible"
-                        : "Not eligible"}
-                    </span>
-                  </td>
-                  <td role="cell" data-label="Accounting">
-                    <AccountingChip status={milestone.accounting} />
-                  </td>
-                  <td role="cell" data-label="Discrepancy">
-                    {milestone.discrepancy ? (
-                      <span className="billing-warning">
-                        <AlertTriangle
-                          aria-hidden="true"
-                          size={14}
-                          strokeWidth={2}
-                        />
-                        {milestone.discrepancy}
-                      </span>
-                    ) : (
-                      "None"
-                    )}
-                  </td>
-                  <td role="cell" data-label="Last verified">
-                    {milestone.verifiedAt
-                      ? formatVerifiedAt(milestone.verifiedAt)
-                      : "Not yet"}
-                  </td>
-                  <td
-                    role="cell"
-                    data-label="Actions"
-                    className="billing-actions"
-                  >
-                    {canRequest && (
-                      <Button
-                        type="button"
-                        size="small"
-                        disabled={busy}
-                        onClick={() => onRequestInvoice(milestone.id)}
-                      >
-                        Request invoice
-                      </Button>
-                    )}
-                    {canRefresh && (
-                      <Button
-                        type="button"
-                        size="small"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => onRefreshStatus(milestone.id)}
-                      >
-                        Refresh status
-                      </Button>
-                    )}
-                    {!canRequest && !canRefresh && (
-                      <span className="billing-muted">No action</span>
-                    )}
+            </thead>
+            <tbody role="rowgroup">
+              {orderedMilestones.length === 0 && (
+                <tr role="row">
+                  <td role="cell" className="billing-empty" colSpan={9}>
+                    No billing milestones have been scheduled yet.
                   </td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              )}
+              {orderedMilestones.map((milestone) => {
+                const canRefresh =
+                  (milestone.accounting === "requested" ||
+                    milestone.accounting === "unknown" ||
+                    milestone.accounting === "verified-open") &&
+                  Boolean(milestone.externalInvoiceId);
+                const canRequest =
+                  milestone.eligibility === "eligible" &&
+                  milestone.accounting === "not-requested" &&
+                  canRequestInvoice;
+                return (
+                  <tr role="row" key={milestone.id}>
+                    <td role="cell" data-label="#">
+                      {milestoneNumberLabel(milestone.kind, milestone.sequence)}
+                    </td>
+                    <td role="cell" data-label="Milestone">
+                      {milestone.label}
+                    </td>
+                    <td role="cell" data-label="Kind">
+                      {KIND_LABELS[milestone.kind] ?? milestone.kind}
+                    </td>
+                    <td
+                      role="cell"
+                      data-label="Amount"
+                      className="billing-amount"
+                    >
+                      {renderMinor(milestone.amountMinor, currency)}
+                    </td>
+                    <td role="cell" data-label="Eligibility">
+                      <span
+                        className="billing-eligibility"
+                        data-eligibility={milestone.eligibility}
+                      >
+                        {milestone.eligibility === "eligible"
+                          ? "Eligible"
+                          : "Not eligible"}
+                      </span>
+                    </td>
+                    <td role="cell" data-label="Accounting">
+                      <AccountingChip status={milestone.accounting} />
+                    </td>
+                    <td role="cell" data-label="Discrepancy">
+                      {milestone.discrepancy ? (
+                        <span className="billing-warning">
+                          <AlertTriangle
+                            aria-hidden="true"
+                            size={14}
+                            strokeWidth={2}
+                          />
+                          {milestone.discrepancy}
+                        </span>
+                      ) : (
+                        "None"
+                      )}
+                    </td>
+                    <td role="cell" data-label="Last verified">
+                      {milestone.verifiedAt
+                        ? formatVerifiedAt(milestone.verifiedAt)
+                        : "Not yet"}
+                    </td>
+                    <td
+                      role="cell"
+                      data-label="Actions"
+                      className="billing-actions"
+                    >
+                      {canRequest && (
+                        <Button
+                          type="button"
+                          size="small"
+                          disabled={busy}
+                          onClick={() => onRequestInvoice(milestone.id)}
+                        >
+                          Request invoice
+                        </Button>
+                      )}
+                      {canRefresh && (
+                        <Button
+                          type="button"
+                          size="small"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => onRefreshStatus(milestone.id)}
+                        >
+                          Refresh status
+                        </Button>
+                      )}
+                      {!canRequest && !canRefresh && (
+                        <span className="billing-muted">No action</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section
@@ -778,6 +804,12 @@ export function BillingPanel({
               );
             })}
           </ul>
+        )}
+        {revisedTotal !== undefined && (
+          <p className="billing-note billing-revised-total">
+            Revised contract total:{" "}
+            {formatMinorAmount(revisedTotal.amountMinor, revisedTotal.currency)}
+          </p>
         )}
       </section>
     </section>

@@ -281,3 +281,10 @@
     gap: 1rem;
   }
 }
+
+.operations-section p.operation-reference {
+  margin: 12px 0 0;
+  font-size: 11px;
+  color: var(--ink-2);
+  opacity: 0.7;
+}

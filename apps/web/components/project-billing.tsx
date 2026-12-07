@@ -10,7 +10,6 @@ import { readJsonBody } from "../lib/read-json";
 import { Button } from "./ui";
 import {
   BillingPanel,
-  formatMinorAmount,
   type BillingAccountingStatus,
   type BillingEligibility,
   type BillingMilestoneKind,
@@ -822,6 +821,7 @@ export function ProjectBilling({
         summary={billing.summary}
         milestones={billing.milestones}
         changeOrders={changeOrders.changeOrders}
+        revisedTotal={changeOrders.revisedTotal}
         canRequestInvoice={canManage}
         canManageChangeOrders={canManage}
         adminUserId={adminUserId}
@@ -924,13 +924,6 @@ export function ProjectBilling({
           </p>
         </form>
       )}
-      <p className="billing-note">
-        Revised contract total:{" "}
-        {formatMinorAmount(
-          changeOrders.revisedTotal.amountMinor,
-          changeOrders.revisedTotal.currency,
-        )}
-      </p>
     </div>
   );
 }

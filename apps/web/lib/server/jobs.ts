@@ -383,6 +383,7 @@ export async function ensureJobForContract(
   const [proposal] = await tx
     .select({
       customerId: p.proposals.customerId,
+      opportunityId: p.proposals.opportunityId,
       snapshot: p.proposalVersions.snapshot,
     })
     .from(p.proposals)
@@ -403,6 +404,16 @@ export async function ensureJobForContract(
   if (!proposal) throw new OperationError(404, "Contract not found");
 
   const site = readFrozenSite(proposal.snapshot);
+  // The project carries the opportunity's division so it is filed like the rest of the work.
+  const [opportunity] = await tx
+    .select({ division: s.leads.division })
+    .from(s.leads)
+    .where(
+      and(
+        eq(s.leads.tenantId, context.tenantId),
+        eq(s.leads.id, proposal.opportunityId),
+      ),
+    );
 
   const [existing] = await tx
     .select({
@@ -473,7 +484,16 @@ export async function ensureJobForContract(
         name: jobProjectName(site, contractId),
         customerId: plan.job.customerId,
         address: site.address,
+        division: opportunity?.division ?? "",
         status: "active",
+      });
+      await sp.insert(s.activity).values({
+        id: crypto.randomUUID(),
+        tenantId: context.tenantId,
+        projectId,
+        actorId: context.userId,
+        eventType: "projects.created",
+        summary: `Project created from contract ${contractId.slice(0, 8)}${site.customerName ? ` for ${site.customerName}` : ""}`,
       });
       await sp.insert(c.jobs).values({
         id: plan.job.id,

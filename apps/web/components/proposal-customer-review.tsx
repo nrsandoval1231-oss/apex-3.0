@@ -10,6 +10,7 @@ import {
   proposalExpiryLabel,
   PROPOSAL_NO_SUBSTITUTES,
   PROPOSAL_PRELIMINARY_MATERIALS,
+  ACKNOWLEDGMENT_NOTICE,
   proposalReferenceLabel,
   proposalStatusText,
   PROPOSAL_TO_BE_CONFIRMED,
@@ -177,7 +178,7 @@ export function ProposalCustomerReview({ token }: { token: string }) {
       );
       setNotice(
         action === "acknowledge"
-          ? "Acknowledgment recorded for this proposal version. No construction contract has been signed."
+          ? ACKNOWLEDGMENT_NOTICE
           : action === "change-request"
             ? "Your requested changes are recorded for the APEX team."
             : action === "decline"
@@ -400,13 +401,18 @@ export function ProposalCustomerReview({ token }: { token: string }) {
                     Request a revision
                   </Button>
                 </div>
-                <label className="proposal-acknowledgment">
+                <label
+                  className="proposal-acknowledgment"
+                  htmlFor="proposal-acknowledgment-check"
+                >
                   <input
+                    id="proposal-acknowledgment-check"
+                    aria-labelledby="proposal-acknowledgment-text"
                     type="checkbox"
                     checked={acknowledged}
                     onChange={(event) => setAcknowledged(event.target.checked)}
                   />
-                  <span>
+                  <span id="proposal-acknowledgment-text">
                     I have reviewed proposal version {review.document.version},
                     including its scope, qualifications and material selections.
                   </span>

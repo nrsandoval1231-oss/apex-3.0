@@ -4,6 +4,9 @@ import {
   acceptanceErrors,
   evidenceFileProblem,
   formatFileSize,
+  initialAcceptanceForm,
+  currentUtcMinute,
+  showsDocumentFingerprint,
   showEvidenceError,
   sha256OfFile,
   toAcceptanceInput,
@@ -70,5 +73,62 @@ describe("signed-document fingerprint", () => {
     expect(acceptanceErrors({ ...base, method: "e-sign" }).evidenceSha256).toBe(
       "Choose the completed e-sign document so its fingerprint can be recorded.",
     );
+  });
+});
+
+describe("acceptance form defaults", () => {
+  it("fills the customer but never an acceptance time", () => {
+    const form = initialAcceptanceForm({
+      signerName: " Dana Reed ",
+      signerEmail: "dana@example.com",
+    });
+    expect(form).toMatchObject({
+      signerName: "Dana Reed",
+      signerEmail: "dana@example.com",
+      method: "click-accept",
+      acceptedAt: "",
+    });
+  });
+
+  it("leaves everything empty when nothing is known", () => {
+    expect(initialAcceptanceForm()).toEqual({
+      signerName: "",
+      signerEmail: "",
+      method: "click-accept",
+      acceptedAt: "",
+      evidenceSha256: "",
+    });
+  });
+
+  it("uses the current UTC minute, floored so it is never in the future", () => {
+    const now = new Date("2026-12-03T14:30:59.999Z");
+    expect(currentUtcMinute(now)).toBe("2026-12-03T14:30");
+    expect(
+      toAcceptanceInput({
+        ...initialAcceptanceForm(),
+        signerName: "Dana",
+        acceptedAt: currentUtcMinute(now),
+      })?.acceptedAt,
+    ).toBe("2026-12-03T14:30:00.000Z");
+  });
+});
+
+describe("signed document fingerprint row", () => {
+  it("is hidden for click-to-accept and shown for document methods", () => {
+    expect(
+      showsDocumentFingerprint({
+        method: "click-accept",
+        evidenceSha256: null,
+      }),
+    ).toBe(false);
+    expect(
+      showsDocumentFingerprint({ method: "e-sign", evidenceSha256: null }),
+    ).toBe(true);
+    expect(
+      showsDocumentFingerprint({
+        method: "click-accept",
+        evidenceSha256: "a".repeat(64),
+      }),
+    ).toBe(true);
   });
 });

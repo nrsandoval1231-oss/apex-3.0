@@ -632,6 +632,9 @@ export async function listProposals(
     proposals: rows.map(({ proposal, version }) => ({
       ...result(proposal, version),
       opportunityId: proposal.opportunityId,
+      customerName:
+        (version.customerDocument as unknown as ProposalDocument)
+          .customerName ?? "",
       // Staff keep the opportunity title; the customer document may carry the pool's title.
       title:
         (version.snapshot.source as unknown as ProposalSnapshot | undefined)
@@ -709,6 +712,7 @@ export async function getProposal(
     .select({
       id: p.proposalEvents.id,
       eventType: p.proposalEvents.eventType,
+      versionId: p.proposalEvents.versionId,
       createdAt: p.proposalEvents.createdAt,
       payload: p.proposalEvents.payload,
     })
@@ -720,6 +724,16 @@ export async function getProposal(
       ),
     )
     .orderBy(desc(p.proposalEvents.createdAt));
+  // Staff prefill the contract signer from the homeowner's own contact on the opportunity.
+  const [contact] = await db
+    .select({ email: s.leads.email })
+    .from(s.leads)
+    .where(
+      and(
+        eq(s.leads.tenantId, context.tenantId),
+        eq(s.leads.id, row.opportunityId),
+      ),
+    );
   const [activeGrant] =
     v.version === row.currentVersion
       ? await activeShareGrants(db, context.tenantId, id, v.id)
@@ -745,6 +759,7 @@ export async function getProposal(
     shareActive: Boolean(activeGrant),
     submittedBy: submission?.actorId ?? null,
     versionCreatedBy: v.createdBy,
+    customerEmail: contact?.email || null,
     // The customer document carries the pool's title; staff also see the opportunity.
     opportunityTitle:
       (snapshot(v) as ProposalSnapshot | undefined)?.opportunity?.title ?? null,
