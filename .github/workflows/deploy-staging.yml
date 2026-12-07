@@ -46,10 +46,6 @@ permissions:
   contents: read
   actions: read
 
-concurrency:
-  group: deploy-staging
-  cancel-in-progress: false
-
 jobs:
   # Gates only: no environment, no secrets, no Cloudflare access.
   plan:
@@ -60,7 +56,8 @@ jobs:
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository &&
-       startsWith(github.event.workflow_run.path, '.github/workflows/ci.yml'))
+       (github.event.workflow_run.path == '.github/workflows/ci.yml' ||
+        startsWith(github.event.workflow_run.path, '.github/workflows/ci.yml@')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -137,7 +134,7 @@ jobs:
                 [.workflow_runs[]
                   | select(.head_sha == $sha and .event == "push" and .head_branch == "main"
                            and .conclusion == "success" and .repository.full_name == $repo
-                           and ((.path // "") | startswith(".github/workflows/ci.yml")))
+                           and ((.path // "") as $p | $p == ".github/workflows/ci.yml" or ($p | startswith(".github/workflows/ci.yml@"))))
                 ] | sort_by(.run_started_at) | last | .id // empty')"
           if [[ -n "$run_id" ]]; then
             has_receipt="$(gh api "repos/$REPO/actions/runs/$run_id/artifacts?per_page=100" \
@@ -184,6 +181,13 @@ jobs:
   deploy:
     needs: plan
     if: needs.plan.outputs.deploy == 'true'
+    # One deploy at a time, queued rather than cancelled. GitHub keeps at most one PENDING run per
+    # group: when a second run queues behind a running deploy, a third replaces it. So a manual
+    # dispatch waiting behind an auto-deploy can be cancelled by a newer auto run; check that the
+    # dispatched run was not cancelled and dispatch it again if it was.
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     # Build and deploy (about 15 minutes) plus room for the 10-minute automatic rollback step.
     timeout-minutes: 45
@@ -203,6 +207,7 @@ jobs:
       # the app directory holds: the target for a deploy, the dispatched main tip for a
       # rollback, which builds nothing. The release tooling always comes from the dispatched
       # main tip (tools/), so rollback works to commits that predate these scripts.
+      EVENT_NAME: ${{ github.event_name }}
       SHA: ${{ needs.plan.outputs.sha }}
       APP_SHA: ${{ needs.plan.outputs.operation == 'deploy' && needs.plan.outputs.sha || github.sha }}
       TOOLS_SHA: ${{ github.sha }}
@@ -213,8 +218,31 @@ jobs:
       WRANGLER_SEND_METRICS: "false"
       CI: "true"
     steps:
+      # Re-checked here because the run may have waited behind another deploy, or be a re-run of an
+      # old auto run. Nothing below runs unless this says proceed.
+      - name: Stand down if main has moved on (automatic runs)
+        id: fresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          proceed=true
+          if [[ "$EVENT_NAME" == "workflow_run" ]]; then
+            tip="$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)"
+            [[ "$tip" =~ ^[0-9a-f]{40}$ ]] || { echo "Could not read the current tip of main" >&2; exit 1; }
+            if [[ "$tip" != "$SHA" ]]; then
+              proceed=false
+              {
+                echo "### Staging auto-deploy skipped"
+                echo "- \`$SHA\` is no longer the tip of main (\`$tip\`); a newer commit will deploy instead."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "proceed=$proceed" >> "$GITHUB_OUTPUT"
       - name: Require the staging configuration
         id: config
+        if: steps.fresh.outputs.proceed == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
@@ -235,6 +263,7 @@ jobs:
           fi
       - name: Check out the release tooling (dispatched main commit)
         id: tools
+        if: steps.fresh.outputs.proceed == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.sha }}
@@ -242,49 +271,40 @@ jobs:
           persist-credentials: false
       - name: Check out the app
         id: app
+        if: steps.fresh.outputs.proceed == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ needs.plan.outputs.operation == 'deploy' && needs.plan.outputs.sha || github.sha }}
           path: app
+          fetch-depth: 0
           persist-credentials: false
       - name: Verify both checkouts are the exact commits
+        if: steps.fresh.outputs.proceed == 'true'
         run: |
           set -euo pipefail
           [[ "$(git -C tools rev-parse HEAD)" == "$TOOLS_SHA" ]] || { echo "tools is not $TOOLS_SHA" >&2; exit 1; }
           [[ "$(git -C app rev-parse HEAD)" == "$APP_SHA" ]] || { echo "app is not $APP_SHA" >&2; exit 1; }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: steps.fresh.outputs.proceed == 'true'
         with:
           node-version: 24
       - run: corepack enable
+        if: steps.fresh.outputs.proceed == 'true'
       - name: Install dependencies
+        if: steps.fresh.outputs.proceed == 'true'
         working-directory: app
         run: corepack pnpm install --frozen-lockfile
       - name: Render the staging Worker config (never committed)
+        if: steps.fresh.outputs.proceed == 'true'
         working-directory: app
         run: |
           set -euo pipefail
           git check-ignore -q apps/web/wrangler.staging.jsonc || { echo "wrangler.staging.jsonc is not gitignored" >&2; exit 1; }
           node "$TOOLS/scripts/render-staging-config.mjs" --web apps/web
           [[ -z "$(git status --porcelain)" ]] || { echo "Rendering dirtied the tree" >&2; exit 1; }
-      - name: Build the Worker
-        if: needs.plan.outputs.operation == 'deploy'
-        working-directory: app
-        run: |
-          set -euo pipefail
-          env -u DATABASE_URL NEXT_PUBLIC_TURNSTILE_SITE_KEY="$APEX_TURNSTILE_SITE_KEY" \
-            corepack pnpm --filter @apex/web build:worker
-      - name: Verify and hash the build
-        if: needs.plan.outputs.operation == 'deploy'
-        working-directory: app
-        run: |
-          set -euo pipefail
-          [[ "$(git rev-parse HEAD)" == "$SHA" ]] || { echo "HEAD changed during the build" >&2; exit 1; }
-          [[ -z "$(git status --porcelain)" ]] || { echo "The build changed tracked or untracked source files" >&2; git status --short >&2; exit 1; }
-          grep -rqF -e "$APEX_TURNSTILE_SITE_KEY" apps/web/.open-next \
-            || { echo "The Turnstile site key is not embedded in the build" >&2; exit 1; }
-          node "$TOOLS/scripts/staging-release.mjs" manifest --dir apps/web/.open-next --out "$RELEASE_DIR"
       - name: Record the live version
         id: prev
+        if: steps.fresh.outputs.proceed == 'true'
         working-directory: app/apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -299,8 +319,68 @@ jobs:
             echo "Version $ROLLBACK_VERSION is already live" >&2
             exit 1
           fi
+      - name: Refuse an automatic deploy that crosses database migrations
+        if: steps.fresh.outputs.proceed == 'true' && github.event_name == 'workflow_run'
+        id: migrations
+        working-directory: app/apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Migrations and their apex_app grants are applied by hand, and the smoke test cannot see the
+          # database, so an automatic deploy must not ship a commit range that touches them. The live
+          # commit comes from the version's own message annotation, not the deployment message, which
+          # an automatic rollback sets to the failed commit.
+          blocked() {
+            {
+              echo "### Staging auto-deploy blocked"
+              echo "- $1"
+              echo "- Apply migrations and apex_app grants to staging, then dispatch operation=deploy for \`$SHA\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "Blocked: $1" >&2
+            exit 1
+          }
+          live_id="$(cat "$RELEASE_DIR/previous-version.txt")"
+          corepack pnpm exec wrangler versions view "$live_id" --config wrangler.staging.jsonc --json \
+            > "$RELEASE_DIR/live-version.json" || blocked "Could not read the live Worker version $live_id"
+          live_sha="$(node "$TOOLS/scripts/staging-release.mjs" version-sha --file "$RELEASE_DIR/live-version.json")" \
+            || blocked "The live version $live_id was not deployed by an apex deploy, so its commit is unknown"
+          git -C "$GITHUB_WORKSPACE/app" cat-file -e "$live_sha^{commit}" 2>/dev/null \
+            || blocked "The live commit $live_sha is not in this repository's history"
+          changed="$(git -C "$GITHUB_WORKSPACE/app" diff --name-only "$live_sha" "$SHA" -- packages/database/migrations)"
+          if [[ -n "$changed" ]]; then
+            echo "Migration files changed between $live_sha and $SHA:" >&2
+            echo "$changed" >&2
+            {
+              echo "### Staging auto-deploy blocked"
+              echo "- Migration files changed between live \`$live_sha\` and \`$SHA\`:"
+              echo '```'
+              echo "$changed"
+              echo '```'
+              echo "- Apply migrations and apex_app grants to staging, then dispatch operation=deploy for \`$SHA\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "No migration changes between live $live_sha and $SHA."
+      - name: Build the Worker
+        if: steps.fresh.outputs.proceed == 'true' && needs.plan.outputs.operation == 'deploy'
+        working-directory: app
+        run: |
+          set -euo pipefail
+          env -u DATABASE_URL NEXT_PUBLIC_TURNSTILE_SITE_KEY="$APEX_TURNSTILE_SITE_KEY" \
+            corepack pnpm --filter @apex/web build:worker
+      - name: Verify and hash the build
+        if: steps.fresh.outputs.proceed == 'true' && needs.plan.outputs.operation == 'deploy'
+        working-directory: app
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$SHA" ]] || { echo "HEAD changed during the build" >&2; exit 1; }
+          [[ -z "$(git status --porcelain)" ]] || { echo "The build changed tracked or untracked source files" >&2; git status --short >&2; exit 1; }
+          grep -rqF -e "$APEX_TURNSTILE_SITE_KEY" apps/web/.open-next \
+            || { echo "The Turnstile site key is not embedded in the build" >&2; exit 1; }
+          node "$TOOLS/scripts/staging-release.mjs" manifest --dir apps/web/.open-next --out "$RELEASE_DIR"
       - name: Require the rollback version to exist
-        if: needs.plan.outputs.operation == 'rollback'
+        if: steps.fresh.outputs.proceed == 'true' && needs.plan.outputs.operation == 'rollback'
         working-directory: app/apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -315,6 +395,7 @@ jobs:
             || { echo "Worker version $ROLLBACK_VERSION was not found" >&2; exit 1; }
       - name: Apply the operation
         id: apply
+        if: steps.fresh.outputs.proceed == 'true'
         working-directory: app/apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -334,6 +415,7 @@ jobs:
           echo "Version now intended live: $(cat "$RELEASE_DIR/new-version.txt")"
       - name: Verify the live deployment is the new version
         id: verify
+        if: steps.fresh.outputs.proceed == 'true'
         working-directory: app/apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -352,6 +434,7 @@ jobs:
           exit 1
       - name: Smoke test staging over HTTPS
         id: smoke
+        if: steps.fresh.outputs.proceed == 'true'
         run: |
           set -euo pipefail
           args=(--base-url "$APEX_BASE_URL" --out "$RELEASE_DIR/smoke.json" --timeout 120)
@@ -403,6 +486,8 @@ jobs:
         env:
           JOB_STATUS: ${{ job.status }}
           RECEIPT_OPERATION: ${{ needs.plan.outputs.operation }}
+          RECEIPT_EVENT_NAME: ${{ github.event_name }}
+          RECEIPT_CI_RUN_ID: ${{ github.event.workflow_run.id }}
           RECEIPT_SHA: ${{ needs.plan.outputs.sha }}
           RECEIPT_REPOSITORY: ${{ github.repository }}
           RECEIPT_RUN_ID: ${{ github.run_id }}
