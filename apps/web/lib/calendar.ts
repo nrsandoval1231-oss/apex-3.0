@@ -3,7 +3,7 @@ export type CalendarEvent = {
   title: string;
   date: string;
   time: string;
-  kind: "milestone" | "task" | "follow-up";
+  kind: "milestone" | "task" | "follow-up" | "consultation";
   recordId: string;
   description: string;
 };
@@ -117,5 +117,16 @@ export function getRecordHref(
   if (event.kind === "task") return `/tasks/${event.recordId}`;
   return event.kind === "milestone"
     ? `/projects/${event.recordId}`
-    : `/opportunities/${event.recordId}`;
+    : // Consultations and follow-ups belong to an opportunity.
+      `/opportunities/${event.recordId}`;
 }
+
+/** Words for each kind of event, shared by the agenda, the dialog and the summary. */
+export const calendarKindLabels: Readonly<
+  Record<CalendarEvent["kind"], { name: string; open: string }>
+> = {
+  milestone: { name: "Project milestone", open: "Open project" },
+  task: { name: "Project task", open: "Open task" },
+  consultation: { name: "Consultation", open: "Open opportunity" },
+  "follow-up": { name: "Follow-up", open: "Open opportunity" },
+};

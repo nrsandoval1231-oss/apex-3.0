@@ -108,6 +108,8 @@ const CONFIRMATION_LABELS: Record<EstimateConfirmationKey, string> = {
 const fieldId = (path: string) => `est-${path.replaceAll(".", "-")}`;
 const newId = (prefix: string) =>
   `${prefix}-${crypto.randomUUID().replaceAll("-", "").slice(0, 10)}`;
+export const ESTIMATE_LOCKED_NOTE =
+  "This proposal was accepted and its contract executed; the estimate is locked.";
 const LEAVE_MESSAGE =
   "You have unsaved estimate changes. Leave without saving them?";
 
@@ -131,12 +133,15 @@ export function EstimateBuilder({
   designRevisionId,
   ref,
   onStateChange,
+  readOnly = false,
 }: {
   opportunityId: string;
   designs: ProposalDesignOption[];
   designRevisionId: string;
   ref: Ref<EstimateController>;
   onStateChange: (state: EstimateBuilderState) => void;
+  /** Locked after the proposal was accepted and its contract executed (or the deal is won). */
+  readOnly?: boolean;
 }) {
   const { data } = useOperations();
   const userId = data?.currentUser.id ?? "";
@@ -838,16 +843,23 @@ export function EstimateBuilder({
                   ? `Saved · version ${saved.version}`
                   : "Not saved yet"}
           </span>
-          <Button
-            type="button"
-            variant="primary"
-            disabled={saving || !dirty}
-            onClick={() => void save()}
-          >
-            Save estimate
-          </Button>
+          {!readOnly && (
+            <Button
+              type="button"
+              variant="primary"
+              disabled={saving || !dirty}
+              onClick={() => void save()}
+            >
+              Save estimate
+            </Button>
+          )}
         </div>
       </div>
+      {readOnly && (
+        <p className="proposal-notice" role="note">
+          {ESTIMATE_LOCKED_NOTE}
+        </p>
+      )}
       {error && (
         <div className="proposal-error" role="alert">
           <p>{error}</p>
@@ -881,832 +893,842 @@ export function EstimateBuilder({
         </div>
       )}
 
-      <fieldset className="estimate-section">
-        <legend>Pool</legend>
-        <label>
-          Pool title
-          <input
-            id={fieldId("design.title")}
-            value={draft.design.title}
-            maxLength={200}
-            onChange={(event) =>
-              patch((c) => ({
-                ...c,
-                design: { ...c.design, title: event.target.value },
-              }))
-            }
-          />
-        </label>
-        <label>
-          Pool description
-          <textarea
-            id={fieldId("design.description")}
-            rows={3}
-            value={draft.design.description}
-            maxLength={2000}
-            onChange={(event) =>
-              patch((c) => ({
-                ...c,
-                design: { ...c.design, description: event.target.value },
-              }))
-            }
-          />
-        </label>
-        <div className="estimate-grid">
+      <fieldset className="estimate-lock" disabled={readOnly}>
+        <fieldset className="estimate-section">
+          <legend>Pool</legend>
           <label>
-            Measurement unit
-            <select
-              value={draft.design.unit}
-              onChange={(event) =>
-                patch((c) => ({
-                  ...c,
-                  design: {
-                    ...c.design,
-                    unit: event.target.value === "m" ? "m" : "ft",
-                  },
-                }))
-              }
-            >
-              <option value="ft">Feet</option>
-              <option value="m">Meters</option>
-            </select>
-          </label>
-          <label>
-            Pool length
+            Pool title
             <input
-              id={fieldId("design.length")}
-              inputMode="decimal"
-              value={draft.design.length}
+              id={fieldId("design.title")}
+              value={draft.design.title}
+              maxLength={200}
               onChange={(event) =>
                 patch((c) => ({
                   ...c,
-                  design: { ...c.design, length: event.target.value },
+                  design: { ...c.design, title: event.target.value },
                 }))
               }
             />
           </label>
           <label>
-            Pool width
-            <input
-              id={fieldId("design.width")}
-              inputMode="decimal"
-              value={draft.design.width}
+            Pool description
+            <textarea
+              id={fieldId("design.description")}
+              rows={3}
+              value={draft.design.description}
+              maxLength={2000}
               onChange={(event) =>
                 patch((c) => ({
                   ...c,
-                  design: { ...c.design, width: event.target.value },
+                  design: { ...c.design, description: event.target.value },
                 }))
               }
             />
           </label>
-        </div>
-        <p
-          className="estimate-hint"
-          id={fieldId("design.profile")}
-          tabIndex={-1}
-        >
-          Depth sections run along the pool length. Each section starts at the
-          depth where the previous one ends, and together they add up to the
-          pool length.
-        </p>
-        {draft.design.profile.map((segment, index) => (
-          <fieldset className="estimate-row" key={index}>
-            <legend>Depth section {index + 1}</legend>
-            {(
-              [
-                ["length", "Section length"],
-                ["startDepth", "Start depth"],
-                ["endDepth", "End depth"],
-              ] as const
-            ).map(([field, label]) => (
-              <label key={field}>
-                {label}
-                <input
-                  id={fieldId(`design.profile.${index}.${field}`)}
-                  inputMode="decimal"
-                  value={segment[field]}
-                  onChange={(event) =>
-                    patch((c) => ({
-                      ...c,
-                      design: {
-                        ...c.design,
-                        profile: c.design.profile.map((s, i) =>
-                          i === index
-                            ? { ...s, [field]: event.target.value }
-                            : s,
-                        ),
-                      },
-                    }))
-                  }
-                />
-              </label>
-            ))}
-            <Button
-              type="button"
-              onClick={() =>
-                patch((c) => ({
-                  ...c,
-                  design: {
-                    ...c.design,
-                    profile: c.design.profile.filter((_, i) => i !== index),
-                  },
-                }))
-              }
-            >
-              Remove depth section {index + 1}
-            </Button>
-          </fieldset>
-        ))}
-        <Button
-          type="button"
-          disabled={draft.design.profile.length >= 64}
-          onClick={() =>
-            patch((c) => ({
-              ...c,
-              design: {
-                ...c.design,
-                profile: [
-                  ...c.design.profile,
-                  {
-                    length: "",
-                    startDepth: c.design.profile.at(-1)?.endDepth ?? "",
-                    endDepth: "",
-                  },
-                ],
-              },
-            }))
-          }
-        >
-          Add a depth section
-        </Button>
-      </fieldset>
-
-      <fieldset
-        className="estimate-section"
-        id={fieldId("lines")}
-        tabIndex={-1}
-      >
-        <legend>Cost lines</legend>
-        <p className="estimate-hint">
-          Price dates are UTC days: a price applies from the start of its first
-          day until the end of its last day (midnight UTC).
-        </p>
-        <p className="estimate-hint">
-          {draft.terms.disclosure === "total-only"
-            ? "The customer sees only the total, not line prices, the fee or the taxes."
-            : "The customer sees a summary of costs, fee and taxes, not line prices."}
-        </p>
-        <div className="estimate-bulk">
-          <p>
-            Apply one price source and date range to every line at once (it
-            replaces what is on each line).
-          </p>
           <div className="estimate-grid">
             <label>
-              Price source for all lines
-              <input
-                value={bulk.source}
-                maxLength={300}
+              Measurement unit
+              <select
+                value={draft.design.unit}
                 onChange={(event) =>
-                  setBulk({ ...bulk, source: event.target.value })
+                  patch((c) => ({
+                    ...c,
+                    design: {
+                      ...c.design,
+                      unit: event.target.value === "m" ? "m" : "ft",
+                    },
+                  }))
+                }
+              >
+                <option value="ft">Feet</option>
+                <option value="m">Meters</option>
+              </select>
+            </label>
+            <label>
+              Pool length
+              <input
+                id={fieldId("design.length")}
+                inputMode="decimal"
+                value={draft.design.length}
+                onChange={(event) =>
+                  patch((c) => ({
+                    ...c,
+                    design: { ...c.design, length: event.target.value },
+                  }))
                 }
               />
             </label>
             <label>
-              Prices apply from (all lines)
+              Pool width
               <input
-                type="date"
-                value={bulk.from}
+                id={fieldId("design.width")}
+                inputMode="decimal"
+                value={draft.design.width}
                 onChange={(event) =>
-                  setBulk({ ...bulk, from: event.target.value })
-                }
-              />
-            </label>
-            <label>
-              Prices apply until (all lines)
-              <input
-                type="date"
-                value={bulk.to}
-                onChange={(event) =>
-                  setBulk({ ...bulk, to: event.target.value })
+                  patch((c) => ({
+                    ...c,
+                    design: { ...c.design, width: event.target.value },
+                  }))
                 }
               />
             </label>
           </div>
+          <p
+            className="estimate-hint"
+            id={fieldId("design.profile")}
+            tabIndex={-1}
+          >
+            Depth sections run along the pool length. Each section starts at the
+            depth where the previous one ends, and together they add up to the
+            pool length.
+          </p>
+          {draft.design.profile.map((segment, index) => (
+            <fieldset className="estimate-row" key={index}>
+              <legend>Depth section {index + 1}</legend>
+              {(
+                [
+                  ["length", "Section length"],
+                  ["startDepth", "Start depth"],
+                  ["endDepth", "End depth"],
+                ] as const
+              ).map(([field, label]) => (
+                <label key={field}>
+                  {label}
+                  <input
+                    id={fieldId(`design.profile.${index}.${field}`)}
+                    inputMode="decimal"
+                    value={segment[field]}
+                    onChange={(event) =>
+                      patch((c) => ({
+                        ...c,
+                        design: {
+                          ...c.design,
+                          profile: c.design.profile.map((s, i) =>
+                            i === index
+                              ? { ...s, [field]: event.target.value }
+                              : s,
+                          ),
+                        },
+                      }))
+                    }
+                  />
+                </label>
+              ))}
+              <Button
+                type="button"
+                onClick={() =>
+                  patch((c) => ({
+                    ...c,
+                    design: {
+                      ...c.design,
+                      profile: c.design.profile.filter((_, i) => i !== index),
+                    },
+                  }))
+                }
+              >
+                Remove depth section {index + 1}
+              </Button>
+            </fieldset>
+          ))}
           <Button
             type="button"
-            disabled={!draft.lines.length}
+            disabled={draft.design.profile.length >= 64}
             onClick={() =>
               patch((c) => ({
                 ...c,
-                lines: c.lines.map((line) => ({
-                  ...line,
-                  priceSource: bulk.source,
-                  effectiveFrom: bulk.from,
-                  effectiveTo: bulk.to,
-                })),
+                design: {
+                  ...c.design,
+                  profile: [
+                    ...c.design.profile,
+                    {
+                      length: "",
+                      startDepth: c.design.profile.at(-1)?.endDepth ?? "",
+                      endDepth: "",
+                    },
+                  ],
+                },
               }))
             }
           >
-            Apply this price source and date to all lines
+            Add a depth section
           </Button>
-        </div>
-        {!draft.lines.length && (
-          <p className="estimate-hint">
-            No cost lines yet. Add the first one below.
-          </p>
-        )}
-        {draft.lines.map((line, index) => {
-          const total = totals.lineTotals[line.id];
-          const priceBad = badMoney(prices[line.id] ?? "");
-          return (
-            <fieldset className="estimate-line" key={line.id}>
-              <legend>Cost line {index + 1}</legend>
-              <label className="estimate-wide">
-                Description
-                <input
-                  id={fieldId(`lines.${line.id}.description`)}
-                  value={line.description}
-                  maxLength={300}
-                  onChange={(event) =>
-                    patchLine(line.id, { description: event.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Type
-                <select
-                  value={line.kind}
-                  onChange={(event) =>
-                    patchLine(line.id, {
-                      kind: event.target.value as EstimateLineKind,
-                    })
-                  }
-                >
-                  {(Object.keys(KIND_LABELS) as EstimateLineKind[]).map(
-                    (kind) => (
-                      <option key={kind} value={kind}>
-                        {KIND_LABELS[kind]}
-                      </option>
-                    ),
-                  )}
-                </select>
-              </label>
-              <label>
-                Quantity
-                <input
-                  id={fieldId(`lines.${line.id}.quantity`)}
-                  inputMode="decimal"
-                  value={line.quantity}
-                  onChange={(event) =>
-                    patchLine(line.id, { quantity: event.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Unit
-                <input
-                  id={fieldId(`lines.${line.id}.unit`)}
-                  value={line.unit}
-                  maxLength={40}
-                  onChange={(event) =>
-                    patchLine(line.id, { unit: event.target.value })
-                  }
-                />
-              </label>
-              <div>
-                <label>
-                  Price per unit ($)
-                  <input
-                    id={fieldId(`lines.${line.id}.unitPriceMinor`)}
-                    inputMode="decimal"
-                    value={prices[line.id] ?? ""}
-                    aria-invalid={priceBad}
-                    aria-describedby={
-                      priceBad ? priceError(line.id) : undefined
-                    }
-                    onChange={(event) => {
-                      const text = event.target.value;
-                      setPrices({ ...prices, [line.id]: text });
-                      patchLine(line.id, {
-                        unitPriceMinor: parseEstimateMoneyText(text),
-                      });
-                    }}
-                  />
-                </label>
-                {priceBad && (
-                  <small
-                    id={priceError(line.id)}
-                    className="estimate-field-error"
-                  >
-                    {describeEstimateMoneyText(prices[line.id] ?? "")}
-                  </small>
-                )}
-              </div>
-              <p className="estimate-line-total">
-                Line total:{" "}
-                <strong>
-                  {total === null || total === undefined ? "—" : money(total)}
-                </strong>
-              </p>
-              <label className="estimate-check">
-                <input
-                  id={fieldId(`lines.${line.id}.reimbursable`)}
-                  type="checkbox"
-                  checked={line.reimbursable}
-                  disabled={line.kind === "excluded"}
-                  onChange={(event) =>
-                    patchLine(line.id, { reimbursable: event.target.checked })
-                  }
-                />
-                Counted in the customer total
-              </label>
-              <label className="estimate-wide">
-                Where the price came from
-                <input
-                  id={fieldId(`lines.${line.id}.priceSource`)}
-                  value={line.priceSource}
-                  maxLength={300}
-                  onChange={(event) =>
-                    patchLine(line.id, { priceSource: event.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Price applies from
-                <input
-                  id={fieldId(`lines.${line.id}.effectiveFrom`)}
-                  type="date"
-                  value={line.effectiveFrom}
-                  onChange={(event) =>
-                    patchLine(line.id, { effectiveFrom: event.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Price applies until (optional)
-                <input
-                  id={fieldId(`lines.${line.id}.effectiveTo`)}
-                  type="date"
-                  value={line.effectiveTo}
-                  onChange={(event) =>
-                    patchLine(line.id, { effectiveTo: event.target.value })
-                  }
-                />
-              </label>
-              {line.kind === "allowance" && (
-                <label className="estimate-wide">
-                  What this allowance covers
-                  <input
-                    id={fieldId(`lines.${line.id}.qualification`)}
-                    value={line.qualification}
-                    maxLength={500}
-                    onChange={(event) =>
-                      patchLine(line.id, { qualification: event.target.value })
-                    }
-                  />
-                </label>
-              )}
-              <div className="estimate-line-actions">
-                <Button
-                  type="button"
-                  disabled={draft.lines.length >= 100}
-                  onClick={() => {
-                    const copy = { ...line, id: newId("line") };
-                    patch((c) => ({
-                      ...c,
-                      lines: [
-                        ...c.lines.slice(0, index + 1),
-                        copy,
-                        ...c.lines.slice(index + 1),
-                      ],
-                    }));
-                    setPrices({ ...prices, [copy.id]: prices[line.id] ?? "" });
-                  }}
-                >
-                  Duplicate line {index + 1}
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() =>
-                    patch((c) => ({
-                      ...c,
-                      lines: c.lines.filter((entry) => entry.id !== line.id),
-                    }))
-                  }
-                >
-                  Remove line {index + 1}
-                </Button>
-              </div>
-            </fieldset>
-          );
-        })}
-        <Button
-          type="button"
-          disabled={draft.lines.length >= 100}
-          onClick={() => {
-            const line = emptyEstimateLine(newId("line"));
-            patch((c) => ({ ...c, lines: [...c.lines, line] }));
-          }}
-        >
-          Add a cost line
-        </Button>
-      </fieldset>
+        </fieldset>
 
-      <fieldset className="estimate-section">
-        <legend>Builder fee and terms</legend>
-        <div className="estimate-grid">
-          <label>
-            Builder fee type
-            <select
-              value={draft.fee.kind}
-              onChange={(event) => {
-                setFeeRate("");
-                setFeeAmount("");
+        <fieldset
+          className="estimate-section"
+          id={fieldId("lines")}
+          tabIndex={-1}
+        >
+          <legend>Cost lines</legend>
+          <p className="estimate-hint">
+            Price dates are UTC days: a price applies from the start of its
+            first day until the end of its last day (midnight UTC).
+          </p>
+          <p className="estimate-hint">
+            {draft.terms.disclosure === "total-only"
+              ? "The customer sees only the total, not line prices, the fee or the taxes."
+              : "The customer sees a summary of costs, fee and taxes, not line prices."}
+          </p>
+          <div className="estimate-bulk">
+            <p>
+              Apply one price source and date range to every line at once (it
+              replaces what is on each line).
+            </p>
+            <div className="estimate-grid">
+              <label>
+                Price source for all lines
+                <input
+                  value={bulk.source}
+                  maxLength={300}
+                  onChange={(event) =>
+                    setBulk({ ...bulk, source: event.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Prices apply from (all lines)
+                <input
+                  type="date"
+                  value={bulk.from}
+                  onChange={(event) =>
+                    setBulk({ ...bulk, from: event.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Prices apply until (all lines)
+                <input
+                  type="date"
+                  value={bulk.to}
+                  onChange={(event) =>
+                    setBulk({ ...bulk, to: event.target.value })
+                  }
+                />
+              </label>
+            </div>
+            <Button
+              type="button"
+              disabled={!draft.lines.length}
+              onClick={() =>
                 patch((c) => ({
                   ...c,
-                  fee:
-                    event.target.value === "fixed"
-                      ? { kind: "fixed", amountMinor: null }
-                      : {
-                          kind: "percentage",
-                          rateBps: null,
-                          basisCategories: [],
-                        },
-                }));
-              }}
+                  lines: c.lines.map((line) => ({
+                    ...line,
+                    priceSource: bulk.source,
+                    effectiveFrom: bulk.from,
+                    effectiveTo: bulk.to,
+                  })),
+                }))
+              }
             >
-              <option value="percentage">A percentage of costs</option>
-              <option value="fixed">A fixed amount</option>
-            </select>
-          </label>
-          {draft.fee.kind === "percentage" ? (
-            <div>
-              <label>
-                Builder fee percentage
-                <input
-                  id={fieldId("fee.rateBps")}
-                  inputMode="decimal"
-                  value={feeRate}
-                  aria-invalid={feeInvalid}
-                  aria-describedby={feeInvalid ? "est-fee-error" : undefined}
-                  onChange={(event) => {
-                    const text = event.target.value;
-                    setFeeRate(text);
-                    patch((c) =>
-                      c.fee.kind === "percentage"
-                        ? {
-                            ...c,
-                            fee: {
-                              ...c.fee,
-                              rateBps: parseEstimatePercentText(text),
-                            },
-                          }
-                        : c,
-                    );
-                  }}
-                />
-              </label>
-              {feeInvalid && (
-                <small id="est-fee-error" className="estimate-field-error">
-                  Enter a percentage from 0 to 100 with at most two decimals.
-                </small>
-              )}
-            </div>
-          ) : (
-            <div>
-              <label>
-                Fixed builder fee ($)
-                <input
-                  id={fieldId("fee.amountMinor")}
-                  inputMode="decimal"
-                  value={feeAmount}
-                  aria-invalid={feeInvalid}
-                  aria-describedby={feeInvalid ? "est-fee-error" : undefined}
-                  onChange={(event) => {
-                    const text = event.target.value;
-                    setFeeAmount(text);
-                    patch((c) =>
-                      c.fee.kind === "fixed"
-                        ? {
-                            ...c,
-                            fee: {
-                              kind: "fixed",
-                              amountMinor: parseEstimateMoneyText(text),
-                            },
-                          }
-                        : c,
-                    );
-                  }}
-                />
-              </label>
-              {feeInvalid && (
-                <small id="est-fee-error" className="estimate-field-error">
-                  {describeEstimateMoneyText(feeAmount)}
-                </small>
-              )}
-            </div>
+              Apply this price source and date to all lines
+            </Button>
+          </div>
+          {!draft.lines.length && (
+            <p className="estimate-hint">
+              No cost lines yet. Add the first one below.
+            </p>
           )}
-        </div>
-        {draft.fee.kind === "percentage" && (
-          <fieldset
-            className="estimate-row"
-            id={fieldId("fee.basisCategories")}
-            tabIndex={-1}
-          >
-            <legend>The percentage is charged on</legend>
-            {(["direct", "allowance"] as const).map((basis) => {
-              const fee = draft.fee;
-              return (
-                <label className="estimate-check" key={basis}>
+          {draft.lines.map((line, index) => {
+            const total = totals.lineTotals[line.id];
+            const priceBad = badMoney(prices[line.id] ?? "");
+            return (
+              <fieldset className="estimate-line" key={line.id}>
+                <legend>Cost line {index + 1}</legend>
+                <label className="estimate-wide">
+                  Description
                   <input
-                    type="checkbox"
-                    checked={
-                      fee.kind === "percentage" &&
-                      fee.basisCategories.includes(basis)
-                    }
+                    id={fieldId(`lines.${line.id}.description`)}
+                    value={line.description}
+                    maxLength={300}
                     onChange={(event) =>
+                      patchLine(line.id, { description: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Type
+                  <select
+                    value={line.kind}
+                    onChange={(event) =>
+                      patchLine(line.id, {
+                        kind: event.target.value as EstimateLineKind,
+                      })
+                    }
+                  >
+                    {(Object.keys(KIND_LABELS) as EstimateLineKind[]).map(
+                      (kind) => (
+                        <option key={kind} value={kind}>
+                          {KIND_LABELS[kind]}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </label>
+                <label>
+                  Quantity
+                  <input
+                    id={fieldId(`lines.${line.id}.quantity`)}
+                    inputMode="decimal"
+                    value={line.quantity}
+                    onChange={(event) =>
+                      patchLine(line.id, { quantity: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Unit
+                  <input
+                    id={fieldId(`lines.${line.id}.unit`)}
+                    value={line.unit}
+                    maxLength={40}
+                    onChange={(event) =>
+                      patchLine(line.id, { unit: event.target.value })
+                    }
+                  />
+                </label>
+                <div>
+                  <label>
+                    Price per unit ($)
+                    <input
+                      id={fieldId(`lines.${line.id}.unitPriceMinor`)}
+                      inputMode="decimal"
+                      value={prices[line.id] ?? ""}
+                      aria-invalid={priceBad}
+                      aria-describedby={
+                        priceBad ? priceError(line.id) : undefined
+                      }
+                      onChange={(event) => {
+                        const text = event.target.value;
+                        setPrices({ ...prices, [line.id]: text });
+                        patchLine(line.id, {
+                          unitPriceMinor: parseEstimateMoneyText(text),
+                        });
+                      }}
+                    />
+                  </label>
+                  {priceBad && (
+                    <small
+                      id={priceError(line.id)}
+                      className="estimate-field-error"
+                    >
+                      {describeEstimateMoneyText(prices[line.id] ?? "")}
+                    </small>
+                  )}
+                </div>
+                <p className="estimate-line-total">
+                  Line total:{" "}
+                  <strong>
+                    {total === null || total === undefined ? "—" : money(total)}
+                  </strong>
+                </p>
+                <label className="estimate-check">
+                  <input
+                    id={fieldId(`lines.${line.id}.reimbursable`)}
+                    type="checkbox"
+                    checked={line.reimbursable}
+                    disabled={line.kind === "excluded"}
+                    onChange={(event) =>
+                      patchLine(line.id, { reimbursable: event.target.checked })
+                    }
+                  />
+                  Counted in the customer total
+                </label>
+                <label className="estimate-wide">
+                  Where the price came from
+                  <input
+                    id={fieldId(`lines.${line.id}.priceSource`)}
+                    value={line.priceSource}
+                    maxLength={300}
+                    onChange={(event) =>
+                      patchLine(line.id, { priceSource: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Price applies from
+                  <input
+                    id={fieldId(`lines.${line.id}.effectiveFrom`)}
+                    type="date"
+                    value={line.effectiveFrom}
+                    onChange={(event) =>
+                      patchLine(line.id, { effectiveFrom: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Price applies until (optional)
+                  <input
+                    id={fieldId(`lines.${line.id}.effectiveTo`)}
+                    type="date"
+                    value={line.effectiveTo}
+                    onChange={(event) =>
+                      patchLine(line.id, { effectiveTo: event.target.value })
+                    }
+                  />
+                </label>
+                {line.kind === "allowance" && (
+                  <label className="estimate-wide">
+                    What this allowance covers
+                    <input
+                      id={fieldId(`lines.${line.id}.qualification`)}
+                      value={line.qualification}
+                      maxLength={500}
+                      onChange={(event) =>
+                        patchLine(line.id, {
+                          qualification: event.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                )}
+                <div className="estimate-line-actions">
+                  <Button
+                    type="button"
+                    disabled={draft.lines.length >= 100}
+                    onClick={() => {
+                      const copy = { ...line, id: newId("line") };
+                      patch((c) => ({
+                        ...c,
+                        lines: [
+                          ...c.lines.slice(0, index + 1),
+                          copy,
+                          ...c.lines.slice(index + 1),
+                        ],
+                      }));
+                      setPrices({
+                        ...prices,
+                        [copy.id]: prices[line.id] ?? "",
+                      });
+                    }}
+                  >
+                    Duplicate line {index + 1}
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() =>
+                      patch((c) => ({
+                        ...c,
+                        lines: c.lines.filter((entry) => entry.id !== line.id),
+                      }))
+                    }
+                  >
+                    Remove line {index + 1}
+                  </Button>
+                </div>
+              </fieldset>
+            );
+          })}
+          <Button
+            type="button"
+            disabled={draft.lines.length >= 100}
+            onClick={() => {
+              const line = emptyEstimateLine(newId("line"));
+              patch((c) => ({ ...c, lines: [...c.lines, line] }));
+            }}
+          >
+            Add a cost line
+          </Button>
+        </fieldset>
+
+        <fieldset className="estimate-section">
+          <legend>Builder fee and terms</legend>
+          <div className="estimate-grid">
+            <label>
+              Builder fee type
+              <select
+                value={draft.fee.kind}
+                onChange={(event) => {
+                  setFeeRate("");
+                  setFeeAmount("");
+                  patch((c) => ({
+                    ...c,
+                    fee:
+                      event.target.value === "fixed"
+                        ? { kind: "fixed", amountMinor: null }
+                        : {
+                            kind: "percentage",
+                            rateBps: null,
+                            basisCategories: [],
+                          },
+                  }));
+                }}
+              >
+                <option value="percentage">A percentage of costs</option>
+                <option value="fixed">A fixed amount</option>
+              </select>
+            </label>
+            {draft.fee.kind === "percentage" ? (
+              <div>
+                <label>
+                  Builder fee percentage
+                  <input
+                    id={fieldId("fee.rateBps")}
+                    inputMode="decimal"
+                    value={feeRate}
+                    aria-invalid={feeInvalid}
+                    aria-describedby={feeInvalid ? "est-fee-error" : undefined}
+                    onChange={(event) => {
+                      const text = event.target.value;
+                      setFeeRate(text);
                       patch((c) =>
                         c.fee.kind === "percentage"
                           ? {
                               ...c,
                               fee: {
                                 ...c.fee,
-                                basisCategories: event.target.checked
-                                  ? [...c.fee.basisCategories, basis]
-                                  : c.fee.basisCategories.filter(
-                                      (entry) => entry !== basis,
-                                    ),
+                                rateBps: parseEstimatePercentText(text),
                               },
                             }
                           : c,
-                      )
-                    }
+                      );
+                    }}
                   />
-                  {basis === "direct" ? "Direct costs" : "Allowances"}
                 </label>
-              );
-            })}
-          </fieldset>
-        )}
-        <div className="estimate-grid">
-          <label>
-            Fee agreement ID
-            <input
-              id={fieldId("terms.id")}
-              value={draft.terms.id}
-              maxLength={100}
-              onChange={(event) =>
-                patch((c) => ({
-                  ...c,
-                  terms: { ...c.terms, id: event.target.value },
-                }))
-              }
-            />
-          </label>
-          <label>
-            Fee agreement revision
-            <input
-              id={fieldId("terms.revision")}
-              value={draft.terms.revision}
-              maxLength={100}
-              onChange={(event) =>
-                patch((c) => ({
-                  ...c,
-                  terms: { ...c.terms, revision: event.target.value },
-                }))
-              }
-            />
-          </label>
-          <label className="estimate-wide">
-            Where the fee terms are documented
-            <input
-              id={fieldId("terms.sourceReference")}
-              value={draft.terms.sourceReference}
-              maxLength={1000}
-              onChange={(event) =>
-                patch((c) => ({
-                  ...c,
-                  terms: { ...c.terms, sourceReference: event.target.value },
-                }))
-              }
-            />
-          </label>
-          <label>
-            What the customer sees of the price
-            <select
-              value={draft.terms.disclosure}
-              onChange={(event) =>
-                patch((c) => ({
-                  ...c,
-                  terms: {
-                    ...c.terms,
-                    disclosure:
-                      event.target.value === "summary"
-                        ? "summary"
-                        : "total-only",
-                  },
-                }))
-              }
-            >
-              <option value="total-only">The total only</option>
-              <option value="summary">A summary of costs, fee and taxes</option>
-            </select>
-          </label>
-          <label>
-            Proposal expires on (optional)
-            <input
-              id={fieldId("expiresAt")}
-              type="date"
-              value={draft.expiresAt}
-              onChange={(event) =>
-                patch((c) => ({ ...c, expiresAt: event.target.value }))
-              }
-            />
-          </label>
-        </div>
-      </fieldset>
-
-      <fieldset className="estimate-section">
-        <legend>What is included and not included</legend>
-        {(["inclusions", "exclusions"] as const).map((key) => (
-          <div key={key} id={fieldId(key)} tabIndex={-1}>
-            <h3>{key === "inclusions" ? "Included" : "Not included"}</h3>
-            {draft[key].map((entry, index) => (
-              <div className="estimate-entry" key={index}>
+                {feeInvalid && (
+                  <small id="est-fee-error" className="estimate-field-error">
+                    Enter a percentage from 0 to 100 with at most two decimals.
+                  </small>
+                )}
+              </div>
+            ) : (
+              <div>
                 <label>
-                  {key === "inclusions" ? "Inclusion" : "Exclusion"} {index + 1}
+                  Fixed builder fee ($)
                   <input
-                    id={fieldId(`${key}.${index}`)}
-                    value={entry}
-                    maxLength={500}
+                    id={fieldId("fee.amountMinor")}
+                    inputMode="decimal"
+                    value={feeAmount}
+                    aria-invalid={feeInvalid}
+                    aria-describedby={feeInvalid ? "est-fee-error" : undefined}
+                    onChange={(event) => {
+                      const text = event.target.value;
+                      setFeeAmount(text);
+                      patch((c) =>
+                        c.fee.kind === "fixed"
+                          ? {
+                              ...c,
+                              fee: {
+                                kind: "fixed",
+                                amountMinor: parseEstimateMoneyText(text),
+                              },
+                            }
+                          : c,
+                      );
+                    }}
+                  />
+                </label>
+                {feeInvalid && (
+                  <small id="est-fee-error" className="estimate-field-error">
+                    {describeEstimateMoneyText(feeAmount)}
+                  </small>
+                )}
+              </div>
+            )}
+          </div>
+          {draft.fee.kind === "percentage" && (
+            <fieldset
+              className="estimate-row"
+              id={fieldId("fee.basisCategories")}
+              tabIndex={-1}
+            >
+              <legend>The percentage is charged on</legend>
+              {(["direct", "allowance"] as const).map((basis) => {
+                const fee = draft.fee;
+                return (
+                  <label className="estimate-check" key={basis}>
+                    <input
+                      type="checkbox"
+                      checked={
+                        fee.kind === "percentage" &&
+                        fee.basisCategories.includes(basis)
+                      }
+                      onChange={(event) =>
+                        patch((c) =>
+                          c.fee.kind === "percentage"
+                            ? {
+                                ...c,
+                                fee: {
+                                  ...c.fee,
+                                  basisCategories: event.target.checked
+                                    ? [...c.fee.basisCategories, basis]
+                                    : c.fee.basisCategories.filter(
+                                        (entry) => entry !== basis,
+                                      ),
+                                },
+                              }
+                            : c,
+                        )
+                      }
+                    />
+                    {basis === "direct" ? "Direct costs" : "Allowances"}
+                  </label>
+                );
+              })}
+            </fieldset>
+          )}
+          <div className="estimate-grid">
+            <label>
+              Fee agreement ID
+              <input
+                id={fieldId("terms.id")}
+                value={draft.terms.id}
+                maxLength={100}
+                onChange={(event) =>
+                  patch((c) => ({
+                    ...c,
+                    terms: { ...c.terms, id: event.target.value },
+                  }))
+                }
+              />
+            </label>
+            <label>
+              Fee agreement revision
+              <input
+                id={fieldId("terms.revision")}
+                value={draft.terms.revision}
+                maxLength={100}
+                onChange={(event) =>
+                  patch((c) => ({
+                    ...c,
+                    terms: { ...c.terms, revision: event.target.value },
+                  }))
+                }
+              />
+            </label>
+            <label className="estimate-wide">
+              Where the fee terms are documented
+              <input
+                id={fieldId("terms.sourceReference")}
+                value={draft.terms.sourceReference}
+                maxLength={1000}
+                onChange={(event) =>
+                  patch((c) => ({
+                    ...c,
+                    terms: { ...c.terms, sourceReference: event.target.value },
+                  }))
+                }
+              />
+            </label>
+            <label>
+              What the customer sees of the price
+              <select
+                value={draft.terms.disclosure}
+                onChange={(event) =>
+                  patch((c) => ({
+                    ...c,
+                    terms: {
+                      ...c.terms,
+                      disclosure:
+                        event.target.value === "summary"
+                          ? "summary"
+                          : "total-only",
+                    },
+                  }))
+                }
+              >
+                <option value="total-only">The total only</option>
+                <option value="summary">
+                  A summary of costs, fee and taxes
+                </option>
+              </select>
+            </label>
+            <label>
+              Proposal expires on (optional)
+              <input
+                id={fieldId("expiresAt")}
+                type="date"
+                value={draft.expiresAt}
+                onChange={(event) =>
+                  patch((c) => ({ ...c, expiresAt: event.target.value }))
+                }
+              />
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset className="estimate-section">
+          <legend>What is included and not included</legend>
+          {(["inclusions", "exclusions"] as const).map((key) => (
+            <div key={key} id={fieldId(key)} tabIndex={-1}>
+              <h3>{key === "inclusions" ? "Included" : "Not included"}</h3>
+              {draft[key].map((entry, index) => (
+                <div className="estimate-entry" key={index}>
+                  <label>
+                    {key === "inclusions" ? "Inclusion" : "Exclusion"}{" "}
+                    {index + 1}
+                    <input
+                      id={fieldId(`${key}.${index}`)}
+                      value={entry}
+                      maxLength={500}
+                      onChange={(event) =>
+                        patch((c) => ({
+                          ...c,
+                          [key]: c[key].map((value, i) =>
+                            i === index ? event.target.value : value,
+                          ),
+                        }))
+                      }
+                    />
+                  </label>
+                  <Button
+                    type="button"
+                    onClick={() =>
+                      patch((c) => ({
+                        ...c,
+                        [key]: c[key].filter((_, i) => i !== index),
+                      }))
+                    }
+                  >
+                    Remove {key === "inclusions" ? "inclusion" : "exclusion"}{" "}
+                    {index + 1}
+                  </Button>
+                </div>
+              ))}
+              <Button
+                type="button"
+                disabled={draft[key].length >= 50}
+                onClick={() => patch((c) => ({ ...c, [key]: [...c[key], ""] }))}
+              >
+                {key === "inclusions" ? "Add an inclusion" : "Add an exclusion"}
+              </Button>
+            </div>
+          ))}
+        </fieldset>
+
+        <fieldset
+          className="estimate-section"
+          id={fieldId("materials")}
+          tabIndex={-1}
+        >
+          <legend>Materials</legend>
+          <label className="estimate-check">
+            <input
+              type="checkbox"
+              checked={draft.materialsNotApplicable}
+              onChange={(event) =>
+                patch((c) => ({
+                  ...c,
+                  materialsNotApplicable: event.target.checked,
+                }))
+              }
+            />
+            No product selections apply to this proposal
+          </label>
+          {draft.materials.map((material, index) => (
+            <fieldset className="estimate-line" key={material.id}>
+              <legend>Material {index + 1}</legend>
+              {(
+                [
+                  ["name", "Name", 200],
+                  ["category", "Category", 100],
+                  ["manufacturer", "Manufacturer", 200],
+                  ["sku", "SKU", 100],
+                  ["description", "Description", 500],
+                ] as const
+              ).map(([field, label, max]) => (
+                <label
+                  key={field}
+                  className={
+                    field === "description" ? "estimate-wide" : undefined
+                  }
+                >
+                  {label}
+                  <input
+                    id={fieldId(`materials.${material.id}.${field}`)}
+                    value={material[field]}
+                    maxLength={max}
                     onChange={(event) =>
                       patch((c) => ({
                         ...c,
-                        [key]: c[key].map((value, i) =>
-                          i === index ? event.target.value : value,
+                        materials: c.materials.map((entry) =>
+                          entry.id === material.id
+                            ? { ...entry, [field]: event.target.value }
+                            : entry,
                         ),
                       }))
                     }
                   />
                 </label>
-                <Button
-                  type="button"
-                  onClick={() =>
-                    patch((c) => ({
-                      ...c,
-                      [key]: c[key].filter((_, i) => i !== index),
-                    }))
-                  }
-                >
-                  Remove {key === "inclusions" ? "inclusion" : "exclusion"}{" "}
-                  {index + 1}
-                </Button>
-              </div>
-            ))}
-            <Button
-              type="button"
-              disabled={draft[key].length >= 50}
-              onClick={() => patch((c) => ({ ...c, [key]: [...c[key], ""] }))}
-            >
-              {key === "inclusions" ? "Add an inclusion" : "Add an exclusion"}
-            </Button>
-          </div>
-        ))}
-      </fieldset>
-
-      <fieldset
-        className="estimate-section"
-        id={fieldId("materials")}
-        tabIndex={-1}
-      >
-        <legend>Materials</legend>
-        <label className="estimate-check">
-          <input
-            type="checkbox"
-            checked={draft.materialsNotApplicable}
-            onChange={(event) =>
-              patch((c) => ({
-                ...c,
-                materialsNotApplicable: event.target.checked,
-              }))
-            }
-          />
-          No product selections apply to this proposal
-        </label>
-        {draft.materials.map((material, index) => (
-          <fieldset className="estimate-line" key={material.id}>
-            <legend>Material {index + 1}</legend>
-            {(
-              [
-                ["name", "Name", 200],
-                ["category", "Category", 100],
-                ["manufacturer", "Manufacturer", 200],
-                ["sku", "SKU", 100],
-                ["description", "Description", 500],
-              ] as const
-            ).map(([field, label, max]) => (
-              <label
-                key={field}
-                className={
-                  field === "description" ? "estimate-wide" : undefined
+              ))}
+              <Button
+                type="button"
+                onClick={() =>
+                  patch((c) => ({
+                    ...c,
+                    materials: c.materials.filter(
+                      (entry) => entry.id !== material.id,
+                    ),
+                  }))
                 }
               >
-                {label}
-                <input
-                  id={fieldId(`materials.${material.id}.${field}`)}
-                  value={material[field]}
-                  maxLength={max}
-                  onChange={(event) =>
-                    patch((c) => ({
-                      ...c,
-                      materials: c.materials.map((entry) =>
-                        entry.id === material.id
-                          ? { ...entry, [field]: event.target.value }
-                          : entry,
-                      ),
-                    }))
-                  }
-                />
-              </label>
-            ))}
-            <Button
-              type="button"
-              onClick={() =>
-                patch((c) => ({
-                  ...c,
-                  materials: c.materials.filter(
-                    (entry) => entry.id !== material.id,
-                  ),
-                }))
-              }
-            >
-              Remove material {index + 1}
-            </Button>
-          </fieldset>
-        ))}
-        <Button
-          type="button"
-          disabled={draft.materials.length >= 50}
-          onClick={() =>
-            patch((c) => ({
-              ...c,
-              materials: [
-                ...c.materials,
-                {
-                  id: newId("mat"),
-                  name: "",
-                  category: "",
-                  manufacturer: "",
-                  sku: "",
-                  description: "",
-                },
-              ],
-            }))
-          }
-        >
-          Add a material
-        </Button>
-      </fieldset>
-
-      <fieldset className="estimate-section">
-        <legend>Confirmations</legend>
-        <label className="estimate-wide">
-          Where the quantities came from
-          <input
-            id={fieldId("quantitySource")}
-            value={draft.quantitySource}
-            maxLength={1000}
-            onChange={(event) =>
-              patch((c) => ({ ...c, quantitySource: event.target.value }))
-            }
-          />
-        </label>
-        <p className="estimate-hint">
-          Changing something a confirmation covers clears that confirmation, and
-          the system records who confirmed it and when.
-        </p>
-        {ESTIMATE_CONFIRMATIONS.map((key) => (
-          <label className="estimate-check" key={key}>
-            <input
-              id={fieldId(`confirmations.${key}`)}
-              type="checkbox"
-              checked={draft.confirmations[key]}
-              onChange={(event) => {
-                if (event.target.checked) ticked.current.add(key);
-                else ticked.current.delete(key);
-                patch((c) => ({
-                  ...c,
-                  confirmations: {
-                    ...c.confirmations,
-                    [key]: event.target.checked,
+                Remove material {index + 1}
+              </Button>
+            </fieldset>
+          ))}
+          <Button
+            type="button"
+            disabled={draft.materials.length >= 50}
+            onClick={() =>
+              patch((c) => ({
+                ...c,
+                materials: [
+                  ...c.materials,
+                  {
+                    id: newId("mat"),
+                    name: "",
+                    category: "",
+                    manufacturer: "",
+                    sku: "",
+                    description: "",
                   },
-                }));
-              }}
+                ],
+              }))
+            }
+          >
+            Add a material
+          </Button>
+        </fieldset>
+
+        <fieldset className="estimate-section">
+          <legend>Confirmations</legend>
+          <label className="estimate-wide">
+            Where the quantities came from
+            <input
+              id={fieldId("quantitySource")}
+              value={draft.quantitySource}
+              maxLength={1000}
+              onChange={(event) =>
+                patch((c) => ({ ...c, quantitySource: event.target.value }))
+              }
             />
-            {CONFIRMATION_LABELS[key]}
           </label>
-        ))}
+          <p className="estimate-hint">
+            Changing something a confirmation covers clears that confirmation,
+            and the system records who confirmed it and when.
+          </p>
+          {ESTIMATE_CONFIRMATIONS.map((key) => (
+            <label className="estimate-check" key={key}>
+              <input
+                id={fieldId(`confirmations.${key}`)}
+                type="checkbox"
+                checked={draft.confirmations[key]}
+                onChange={(event) => {
+                  if (event.target.checked) ticked.current.add(key);
+                  else ticked.current.delete(key);
+                  patch((c) => ({
+                    ...c,
+                    confirmations: {
+                      ...c.confirmations,
+                      [key]: event.target.checked,
+                    },
+                  }));
+                }}
+              />
+              {CONFIRMATION_LABELS[key]}
+            </label>
+          ))}
+        </fieldset>
       </fieldset>
 
       <section
@@ -1773,55 +1795,57 @@ export function EstimateBuilder({
         )}
       </section>
 
-      <section
-        className="estimate-checklist"
-        aria-labelledby="estimate-missing-heading"
-      >
-        <h3 id="estimate-missing-heading">
-          {missing.length
-            ? "Still needed for a contract-ready proposal"
-            : "Ready for a contract-ready proposal"}
-        </h3>
-        {!missing.length ? (
-          <p>
-            Nothing is missing. Save the estimate, then validate a
-            contract-ready proposal.
-          </p>
-        ) : (
-          <ul>
-            {missing.map((item) => (
-              <li key={item.key}>
-                <span className="estimate-area">
-                  {AREA_LABELS[item.area] ?? item.area}
-                </span>{" "}
-                {item.area === "project" ? (
-                  <>
-                    {item.message}{" "}
-                    <a
-                      href={`/opportunities/${encodeURIComponent(opportunityId)}`}
+      {!readOnly && (
+        <section
+          className="estimate-checklist"
+          aria-labelledby="estimate-missing-heading"
+        >
+          <h3 id="estimate-missing-heading">
+            {missing.length
+              ? "Still needed for a contract-ready proposal"
+              : "Ready for a contract-ready proposal"}
+          </h3>
+          {!missing.length ? (
+            <p>
+              Nothing is missing. Save the estimate, then validate a
+              contract-ready proposal.
+            </p>
+          ) : (
+            <ul>
+              {missing.map((item) => (
+                <li key={item.key}>
+                  <span className="estimate-area">
+                    {AREA_LABELS[item.area] ?? item.area}
+                  </span>{" "}
+                  {item.area === "project" ? (
+                    <>
+                      {item.message}{" "}
+                      <a
+                        href={`/opportunities/${encodeURIComponent(opportunityId)}`}
+                      >
+                        Open the opportunity
+                      </a>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="estimate-link"
+                      onClick={() =>
+                        (
+                          document.getElementById(fieldId(item.path)) ??
+                          document.getElementById("estimate-heading")
+                        )?.focus()
+                      }
                     >
-                      Open the opportunity
-                    </a>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="estimate-link"
-                    onClick={() =>
-                      (
-                        document.getElementById(fieldId(item.path)) ??
-                        document.getElementById("estimate-heading")
-                      )?.focus()
-                    }
-                  >
-                    {item.message}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+                      {item.message}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </section>
   );
 }

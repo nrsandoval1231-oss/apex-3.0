@@ -215,6 +215,8 @@ export interface ProposalContractProps {
   readonly canManage: boolean;
   /** Signer details already known (customer and online acknowledgment). */
   readonly acceptanceDefaults?: AcceptanceDefaults;
+  /** Told the contract's state whenever it is loaded or changes (null: no contract). */
+  readonly onContractState?: (state: ContractState | null) => void;
 }
 
 export function ProposalContract({
@@ -224,12 +226,24 @@ export function ProposalContract({
   termsRevision = DEFAULT_TERMS_REVISION,
   canManage,
   acceptanceDefaults,
+  onContractState,
 }: ProposalContractProps) {
   const [contract, setContract] = useState<ContractView | null>(null);
+  const reportState = useRef(onContractState);
+  useEffect(() => {
+    reportState.current = onContractState;
+  });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const attempt = useRef<{ signature: string; key: string } | null>(null);
+  // Only a loaded answer is reported, so a reload never looks like "no contract".
+  const contractState = contract?.state ?? null;
+  const failedWithoutContract = error !== null && contract === null;
+  useEffect(() => {
+    if (!loading && !failedWithoutContract)
+      reportState.current?.(contractState);
+  }, [contractState, loading, failedWithoutContract]);
 
   const load = useCallback(async () => {
     const response = await fetch(

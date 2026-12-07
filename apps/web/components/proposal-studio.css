@@ -651,3 +651,9 @@
     padding: 12px 10px;
   }
 }
+.estimate-lock {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}

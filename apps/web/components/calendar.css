@@ -202,6 +202,11 @@
   border-color: color-mix(in srgb, var(--brand-aqua) 55%, transparent);
   color: var(--ink);
 }
+.calendar-event.consultation {
+  background: color-mix(in srgb, var(--warning) 22%, var(--panel));
+  border-color: color-mix(in srgb, var(--warning) 60%, transparent);
+  color: var(--ink);
+}
 .calendar-event:hover {
   border-color: currentColor;
   filter: brightness(1.12);
@@ -284,6 +289,9 @@
 }
 .agenda-marker.milestone {
   background: var(--brand-blue);
+}
+.agenda-marker.consultation {
+  background: var(--warning);
 }
 .agenda-event-time {
   display: flex;
@@ -390,6 +398,9 @@
 }
 .event-kind-label.follow-up {
   color: var(--brand-aqua);
+}
+.event-kind-label.consultation {
+  color: var(--warning);
 }
 .event-dialog-title {
   margin: 0 0 9px;
@@ -507,6 +518,9 @@
   .calendar-event.follow-up {
     background: var(--brand-aqua);
   }
+  .calendar-event.consultation {
+    background: var(--warning);
+  }
   .calendar-event .event-time,
   .calendar-event .event-title {
     display: none;
@@ -562,6 +576,10 @@
   .calendar-board.week-view .calendar-event.milestone {
     border-color: color-mix(in srgb, var(--brand-blue) 45%, transparent);
     background: color-mix(in srgb, var(--brand-blue) 18%, var(--panel));
+  }
+  .calendar-board.week-view .calendar-event.consultation {
+    border-color: color-mix(in srgb, var(--warning) 60%, transparent);
+    background: color-mix(in srgb, var(--warning) 22%, var(--panel));
   }
   .calendar-board.week-view .calendar-event.follow-up {
     border-color: color-mix(in srgb, var(--brand-aqua) 55%, transparent);

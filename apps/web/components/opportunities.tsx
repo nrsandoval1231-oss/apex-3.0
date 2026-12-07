@@ -14,6 +14,13 @@ import {
 import { useOperations } from "./operations-provider";
 import { Button, EmptyState, PageHeader, StatusBadge } from "./ui";
 import { GenerateProposalAction } from "./proposal-launchpad";
+import { OpportunityLinkedRecords } from "./linked-records";
+import { formatStaffDateTime } from "../lib/staff-time";
+import {
+  INQUIRY_RECEIPT_SUMMARY,
+  inquiryFacts,
+  isInquiryReceipt,
+} from "../lib/inquiry-display";
 import {
   divisionLabels as divisions,
   stages,
@@ -1020,6 +1027,9 @@ export function OpportunityDetail({ id }: { id: string }) {
       </div>
       <div className="crm-detail-grid">
         <div>
+          {lead.stage === "won" && (
+            <OpportunityLinkedRecords opportunityId={lead.id} />
+          )}
           <section className="panel crm-section">
             <h2>Opportunity details</h2>
             <p>Keep contact information and the next step up to date.</p>
@@ -1098,15 +1108,24 @@ export function OpportunityDetail({ id }: { id: string }) {
             <dl className="crm-facts">
               <dt>Source</dt>
               <dd>{label(lead.source)}</dd>
-              <dt>Created</dt>
-              <dd>{dateLabel(lead.createdAt)}</dd>
+              {!inquiries.length && (
+                <>
+                  <dt>Created</dt>
+                  <dd>{formatStaffDateTime(lead.createdAt)}</dd>
+                </>
+              )}
             </dl>
             {inquiries.length ? (
               inquiries.map((inquiry) => (
                 <div className="crm-inquiry" key={inquiry.id}>
-                  <Evidence
-                    value={inquiry as unknown as Record<string, unknown>}
-                  />
+                  <dl className="crm-facts">
+                    {inquiryFacts(inquiry).map((fact) => (
+                      <div key={fact.label}>
+                        <dt>{fact.label}</dt>
+                        <dd>{fact.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
                 </div>
               ))
             ) : (
@@ -1297,25 +1316,6 @@ function readable(value: unknown): string {
       .join(" · ");
   return String(value);
 }
-function Evidence({ value }: { value: Record<string, unknown> }) {
-  return (
-    <dl className="crm-facts">
-      {Object.entries(value)
-        .filter(
-          ([key, entry]) =>
-            !["id", "leadId", "customerId"].includes(key) &&
-            entry !== null &&
-            entry !== "",
-        )
-        .map(([key, entry]) => (
-          <div key={key}>
-            <dt>{label(key.replace(/([A-Z])/g, " $1"))}</dt>
-            <dd>{readable(entry)}</dd>
-          </div>
-        ))}
-    </dl>
-  );
-}
 function ActivityRecord({
   value,
   users,
@@ -1327,11 +1327,16 @@ function ActivityRecord({
 }) {
   const before = value.before as Record<string, unknown> | null;
   const after = value.after as Record<string, unknown> | null;
-  const changed = Object.keys(after || {}).filter(
-    (key) =>
-      !["id", "version", "createdAt", "updatedAt"].includes(key) &&
-      JSON.stringify(before?.[key]) !== JSON.stringify(after?.[key]),
-  );
+  // The "inquiry recorded" entry only carries the internal submission id: say what
+  // happened and show nothing else.
+  const receipt = isInquiryReceipt(value.eventType);
+  const changed = receipt
+    ? []
+    : Object.keys(after || {}).filter(
+        (key) =>
+          !["id", "version", "createdAt", "updatedAt"].includes(key) &&
+          JSON.stringify(before?.[key]) !== JSON.stringify(after?.[key]),
+      );
   const fieldValue = (key: string, entry: unknown) =>
     activityReference(key, entry, { users, ...references }) ??
     (key === "division" && typeof entry === "string"
@@ -1342,12 +1347,16 @@ function ActivityRecord({
   return (
     <>
       <small>
-        {dateLabel(String(value.createdAt))} ·{" "}
+        {formatStaffDateTime(String(value.createdAt))} ·{" "}
         {users.find((u) => u.id === value.actorId)?.name ||
           (value.actorId ? "Workspace user" : "Website intake")}
       </small>
       <p className="crm-activity-summary">
-        {String(value.summary || label(String(value.eventType || "Updated")))}
+        {receipt
+          ? INQUIRY_RECEIPT_SUMMARY
+          : String(
+              value.summary || label(String(value.eventType || "Updated")),
+            )}
       </p>
       {changed.length > 0 && (
         <dl className="crm-facts">

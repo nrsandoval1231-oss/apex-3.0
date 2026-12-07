@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import type { ChangeOrderState } from "../../../packages/domain/src/change-order";
 import type { Currency } from "../../../packages/domain/src/proposal";
 import { Button } from "./ui";
+import { formatStaffDateTime } from "../lib/staff-time";
 import "./billing-panel.css";
 
 /** Intentional, user-safe failure raised for invalid billing-panel input. */
@@ -279,13 +280,7 @@ export function allowedChangeOrderActions(
 }
 
 function formatVerifiedAt(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.valueOf())) return "Unknown time";
-  return new Intl.DateTimeFormat("en-US", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "UTC",
-  }).format(date);
+  return formatStaffDateTime(iso);
 }
 
 function AccountingChip({

@@ -3,6 +3,7 @@ import type { Money } from "../../../packages/domain/src/proposal";
 import {
   BillingScheduleFormError,
   milestoneHeading,
+  milestoneKindLabel,
   DEFAULT_TERM_ROWS,
   parseDollarsToMinor,
   parsePercentToBps,
@@ -32,6 +33,19 @@ describe("milestoneHeading", () => {
     expect(milestoneHeading("Start of work", "Deposit")).toBe(
       "Start of work · Deposit",
     );
+  });
+  it("does not repeat the kind after a change-order label", () => {
+    expect(
+      milestoneHeading("Change order #1", milestoneKindLabel("change-order")),
+    ).toBe("Change order #1");
+  });
+});
+
+describe("milestoneKindLabel", () => {
+  it("never shows a raw stored kind", () => {
+    expect(milestoneKindLabel("deposit")).toBe("Deposit");
+    expect(milestoneKindLabel("change-order")).toBe("Change order");
+    expect(milestoneKindLabel("some-new-kind")).toBe("Some new kind");
   });
 });
 
