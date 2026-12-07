@@ -3,8 +3,9 @@ name: ci
 # Owner-approved exception to the "no GitHub Actions" rule (2026-11-26): a hosted
 # run of scripts/ci.sh with browsers. It uses no secrets and cannot deploy.
 # 2026-12-05: also runs on pushes to main and writes a CI receipt, which
-# deploy-staging.yml requires for the exact commit it deploys. Merging never
-# deploys; that workflow is manual dispatch only.
+# deploy-staging.yml requires for the exact commit it deploys. This workflow never
+# deploys; deploy-staging.yml auto-deploys staging after this run passes on main
+# (owner decision 2026-12-07) and also supports manual deploy and rollback dispatch.
 on:
   pull_request:
   push:
