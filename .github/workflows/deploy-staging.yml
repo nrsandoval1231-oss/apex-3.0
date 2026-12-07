@@ -8,6 +8,9 @@ name: deploy-staging
 # and for rolling back to a recorded Worker version. Staging only; nothing here touches
 # production. Database migrations are not run here (see README, staging deployment).
 #
+# Each deploy or rollback run that proceeds is also reported to Sentry (project apex-ci,
+# monitor apex-staging-deploy) when the optional SENTRY_CI_DSN secret exists; see README.
+#
 # Why workflow_run is safe here: it always runs in the context of the default branch
 # (this file as it exists on main), never from a pull request or a fork, and it is the
 # only event besides manual dispatch that can start the plan job. The plan job's `if`
@@ -240,6 +243,37 @@ jobs:
             fi
           fi
           echo "proceed=$proceed" >> "$GITHUB_OUTPUT"
+      # The release tooling is checked out before the configuration check so that a missing
+      # configuration is also reported to Sentry. A receipt is still written only when the
+      # configuration check passed (see the receipt and upload steps).
+      - name: Check out the release tooling (dispatched main commit)
+        id: tools
+        if: steps.fresh.outputs.proceed == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          path: tools
+          persist-credentials: false
+      # Reporting to Sentry (project apex-ci). Skips cleanly without the SENTRY_CI_DSN secret
+      # and can never fail the run: the script always exits 0 and the steps are
+      # continue-on-error (a failed reporting step has outcome failure but conclusion
+      # success, so the implicit success() of later steps still holds). Stand-down runs
+      # (proceed is not true) report nothing. The DSN reaches only the two reporting steps.
+      - name: Report the deploy start to Sentry
+        id: sentry_start
+        if: steps.fresh.outputs.proceed == 'true'
+        continue-on-error: true
+        env:
+          SENTRY_CI_DSN: ${{ secrets.SENTRY_CI_DSN }}
+        run: |
+          set -eu
+          checkin_id="$(node -e 'console.log(require("node:crypto").randomUUID())')"
+          {
+            echo "SENTRY_CHECKIN_ID=$checkin_id"
+            echo "SENTRY_START_EPOCH=$(date +%s)"
+          } >> "$GITHUB_ENV"
+          node "$TOOLS/scripts/sentry-ci-report.mjs" checkin --monitor apex-staging-deploy --id "$checkin_id" \
+            --status in_progress --environment staging --max-runtime 45
       - name: Require the staging configuration
         id: config
         if: steps.fresh.outputs.proceed == 'true'
@@ -250,6 +284,7 @@ jobs:
           # runner.temp is not available in job-level env, so the directory is exported here.
           echo "RELEASE_DIR=$RUNNER_TEMP/release" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/release"
+          # started-at.txt is written after the Sentry start check-in (a few seconds later).
           date -u +%Y-%m-%dT%H:%M:%SZ > "$RUNNER_TEMP/release/started-at.txt"
           missing=()
           for name in CLOUDFLARE_ACCOUNT_ID APEX_WORKER_NAME APEX_HYPERDRIVE_ID APEX_R2_BUCKET APEX_BASE_URL \
@@ -261,14 +296,6 @@ jobs:
             echo "Add them as environment variables (the token as a secret) under Settings > Environments > staging." >&2
             exit 1
           fi
-      - name: Check out the release tooling (dispatched main commit)
-        id: tools
-        if: steps.fresh.outputs.proceed == 'true'
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ github.sha }}
-          path: tools
-          persist-credentials: false
       - name: Check out the app
         id: app
         if: steps.fresh.outputs.proceed == 'true'
@@ -279,6 +306,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Verify both checkouts are the exact commits
+        id: checkouts
         if: steps.fresh.outputs.proceed == 'true'
         run: |
           set -euo pipefail
@@ -291,10 +319,12 @@ jobs:
       - run: corepack enable
         if: steps.fresh.outputs.proceed == 'true'
       - name: Install dependencies
+        id: install
         if: steps.fresh.outputs.proceed == 'true'
         working-directory: app
         run: corepack pnpm install --frozen-lockfile
       - name: Render the staging Worker config (never committed)
+        id: render
         if: steps.fresh.outputs.proceed == 'true'
         working-directory: app
         run: |
@@ -363,6 +393,7 @@ jobs:
           fi
           echo "No migration changes between live $live_sha and $SHA."
       - name: Build the Worker
+        id: build
         if: steps.fresh.outputs.proceed == 'true' && needs.plan.outputs.operation == 'deploy'
         working-directory: app
         run: |
@@ -370,6 +401,7 @@ jobs:
           env -u DATABASE_URL NEXT_PUBLIC_TURNSTILE_SITE_KEY="$APEX_TURNSTILE_SITE_KEY" \
             corepack pnpm --filter @apex/web build:worker
       - name: Verify and hash the build
+        id: hash
         if: steps.fresh.outputs.proceed == 'true' && needs.plan.outputs.operation == 'deploy'
         working-directory: app
         run: |
@@ -380,6 +412,7 @@ jobs:
             || { echo "The Turnstile site key is not embedded in the build" >&2; exit 1; }
           node "$TOOLS/scripts/staging-release.mjs" manifest --dir apps/web/.open-next --out "$RELEASE_DIR"
       - name: Require the rollback version to exist
+        id: rollback_exists
         if: steps.fresh.outputs.proceed == 'true' && needs.plan.outputs.operation == 'rollback'
         working-directory: app/apps/web
         env:
@@ -443,6 +476,7 @@ jobs:
       # A failed deploy restores the previous version. A failed rollback does not: the operator
       # chose that version on purpose, so the run fails loudly and the operator picks another.
       - name: Roll back to the previous version after a failed deploy
+        id: auto_rollback
         if: (failure() || cancelled()) && needs.plan.outputs.operation == 'deploy' && steps.prev.outcome == 'success' && steps.apply.outcome != 'skipped'
         timeout-minutes: 10
         working-directory: app/apps/web
@@ -482,7 +516,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "Rollback failed; choose a version and dispatch another rollback." >&2
       - name: Write the release receipt
-        if: always() && steps.tools.outcome == 'success'
+        id: receipt
+        if: always() && steps.tools.outcome == 'success' && steps.config.outcome == 'success'
         env:
           JOB_STATUS: ${{ job.status }}
           RECEIPT_OPERATION: ${{ needs.plan.outputs.operation }}
@@ -511,9 +546,55 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always() && steps.tools.outcome == 'success'
+        id: upload
+        if: always() && steps.tools.outcome == 'success' && steps.config.outcome == 'success'
         with:
           name: release-receipt-${{ needs.plan.outputs.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release/release-receipt.json
           if-no-files-found: error
           retention-days: 90
+      # Final report: runs even when an earlier step failed or the job was cancelled, unless the
+      # start step was skipped (stand-down runs, or no release tooling checkout). `finish`
+      # closes the check-in as error for a failed or cancelled job (deploys are never
+      # auto-cancelled once running, so a cancel is a person or the timeout, and must not look
+      # ok) and sends one error event whose stage is the first failed or cancelled step below,
+      # in order. A failed automatic rollback is tagged and noted in the event title.
+      - name: Report the deploy result to Sentry
+        if: always() && steps.sentry_start.outcome != 'skipped'
+        continue-on-error: true
+        env:
+          SENTRY_CI_DSN: ${{ secrets.SENTRY_CI_DSN }}
+          JOB_STATUS: ${{ job.status }}
+          RUN_REPOSITORY: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          RUN_BRANCH: ${{ github.ref_name }}
+          OUTCOME_auto_rollback: ${{ steps.auto_rollback.outcome }}
+          OUTCOME_receipt: ${{ steps.receipt.outcome }}
+          OUTCOME_upload: ${{ steps.upload.outcome }}
+          OUTCOME_config: ${{ steps.config.outcome }}
+          OUTCOME_checkouts: ${{ steps.checkouts.outcome }}
+          OUTCOME_install: ${{ steps.install.outcome }}
+          OUTCOME_render: ${{ steps.render.outcome }}
+          OUTCOME_prev: ${{ steps.prev.outcome }}
+          OUTCOME_migrations: ${{ steps.migrations.outcome }}
+          OUTCOME_build: ${{ steps.build.outcome }}
+          OUTCOME_hash: ${{ steps.hash.outcome }}
+          OUTCOME_rollback_exists: ${{ steps.rollback_exists.outcome }}
+          OUTCOME_apply: ${{ steps.apply.outcome }}
+          OUTCOME_verify: ${{ steps.verify.outcome }}
+          OUTCOME_smoke: ${{ steps.smoke.outcome }}
+        run: |
+          set -u
+          args=(--job-status "$JOB_STATUS" --title "Staging $OPERATION" --run-url "$RUN_URL" --sha "$SHA"
+            --environment staging --checkin true --monitor apex-staging-deploy
+            --id "${SENTRY_CHECKIN_ID:-}" --start-epoch "${SENTRY_START_EPOCH:-}" --max-runtime 45
+            --tag "repository=$RUN_REPOSITORY" --tag "branch=$RUN_BRANCH" --tag "event=$EVENT_NAME"
+            --tag "operation=$OPERATION" --tag "run_attempt=$RUN_ATTEMPT")
+          # Skipped means no automatic rollback was attempted; only an attempt is tagged.
+          [[ -z "${OUTCOME_auto_rollback:-}" || "${OUTCOME_auto_rollback:-}" == "skipped" ]] || args+=(--auto-rollback "$OUTCOME_auto_rollback")
+          for step in config checkouts install render prev migrations build hash rollback_exists apply verify smoke receipt upload; do
+            var="OUTCOME_$step"
+            args+=(--outcome "$step=${!var:-}")
+          done
+          node "$TOOLS/scripts/sentry-ci-report.mjs" finish "${args[@]}"

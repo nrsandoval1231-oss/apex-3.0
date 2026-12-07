@@ -1,7 +1,9 @@
 name: ci
 
 # Owner-approved exception to the "no GitHub Actions" rule (2026-11-26): a hosted
-# run of scripts/ci.sh with browsers. It uses no secrets and cannot deploy.
+# run of scripts/ci.sh with browsers. It cannot deploy. Its only secret is the optional
+# SENTRY_CI_DSN, given to the two reporting steps (never to ci.sh), which report each run
+# to Sentry (check-ins plus an error event on failure) and skip without it.
 # 2026-12-05: also runs on pushes to main and writes a CI receipt, which
 # deploy-staging.yml requires for the exact commit it deploys. This workflow never
 # deploys; deploy-staging.yml auto-deploys staging after this run passes on main
@@ -48,7 +50,38 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      # Reporting to Sentry (project apex-ci). Skips cleanly without the SENTRY_CI_DSN secret
+      # (fork pull requests never receive it) and can never fail the run: the script always
+      # exits 0 and the steps are continue-on-error (a failed reporting step has outcome
+      # failure but conclusion success, so later steps still run). It runs on the runner's
+      # preinstalled Node, right after checkout, so that even a failure of the next step is
+      # reported. The DSN reaches only the two reporting steps, never scripts/ci.sh.
+      # Cron check-ins (monitor apex-ci) are sent only for pushes to main: pull requests and
+      # manual runs would otherwise open and close the same monitor with unrelated runs.
+      # Their failures are still reported as an error event.
+      - name: Report the CI run start to Sentry
+        id: sentry_start
+        continue-on-error: true
+        env:
+          SENTRY_CI_DSN: ${{ secrets.SENTRY_CI_DSN }}
+          SENTRY_ENVIRONMENT: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.event_name == 'pull_request' && 'pull-request' || 'manual' }}
+        run: |
+          set -eu
+          checkin_id="$(node -e 'console.log(require("node:crypto").randomUUID())')"
+          checkin=false
+          [[ "$SENTRY_ENVIRONMENT" != "main" ]] || checkin=true
+          {
+            echo "SENTRY_CHECKIN_ID=$checkin_id"
+            echo "SENTRY_CHECKIN=$checkin"
+            echo "SENTRY_START_EPOCH=$(date +%s)"
+            echo "CI_STAGE_FILE=$RUNNER_TEMP/ci-stage"
+          } >> "$GITHUB_ENV"
+          if [[ "$checkin" == "true" ]]; then
+            node scripts/sentry-ci-report.mjs checkin --monitor apex-ci --id "$checkin_id" \
+              --status in_progress --environment "$SENTRY_ENVIRONMENT" --max-runtime 60
+          fi
       - name: Verify the checkout is the exact event commit
+        id: verify
         env:
           EXPECTED_SHA: ${{ github.sha }}
           EVENT_NAME: ${{ github.event_name }}
@@ -72,13 +105,20 @@ jobs:
               || { echo "First parent of the merge commit is not on origin/$BASE_REF" >&2; exit 1; }
           fi
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        id: setup_node
         with:
           node-version: 24
-      - run: corepack enable
-      - run: corepack pnpm install --frozen-lockfile
-      - run: corepack pnpm --filter @apex/web exec playwright install --with-deps chromium firefox
-      - run: bash scripts/ci.sh
+      - id: corepack
+        run: corepack enable
+      - id: install
+        run: corepack pnpm install --frozen-lockfile
+      - id: playwright
+        run: corepack pnpm --filter @apex/web exec playwright install --with-deps chromium firefox
+      # CI_STAGE_FILE (set in GITHUB_ENV above) makes ci.sh record the stage it is in.
+      - id: ci_sh
+        run: bash scripts/ci.sh
       - name: Write CI receipt
+        id: receipt
         env:
           RECEIPT_REPOSITORY: ${{ github.repository }}
           RECEIPT_EVENT: ${{ github.event_name }}
@@ -117,9 +157,57 @@ jobs:
             }' > "$RUNNER_TEMP/ci-receipt/ci-receipt.json"
           cat "$RUNNER_TEMP/ci-receipt/ci-receipt.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload
         with:
           name: ci-receipt-${{ github.sha }}
           path: ${{ runner.temp }}/ci-receipt/ci-receipt.json
           if-no-files-found: error
           retention-days: 90
           overwrite: true
+      # Final report: runs even when an earlier step failed or the job was cancelled, unless
+      # the start step was skipped (then the checkout, and with it the script, may be missing).
+      # `finish` closes the check-in (main pushes only) as error for a failed or cancelled job
+      # (main runs are never auto-cancelled, so a cancel is a person or the timeout), and
+      # sends one error event for a failed job, or a cancelled main push, never for a cancelled
+      # pull request or manual run. The stage is the first failed or cancelled step, or the
+      # stage ci.sh recorded when ci.sh itself was that step.
+      - name: Report the CI result to Sentry
+        if: always() && steps.sentry_start.outcome != 'skipped'
+        continue-on-error: true
+        env:
+          SENTRY_CI_DSN: ${{ secrets.SENTRY_CI_DSN }}
+          SENTRY_ENVIRONMENT: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.event_name == 'pull_request' && 'pull-request' || 'manual' }}
+          JOB_STATUS: ${{ job.status }}
+          RUN_SHA: ${{ github.sha }}
+          RUN_EVENT: ${{ github.event_name }}
+          RUN_PR: ${{ github.event.pull_request.number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          RUN_REPOSITORY: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUTCOME_verify: ${{ steps.verify.outcome }}
+          OUTCOME_node: ${{ steps.setup_node.outcome }}
+          OUTCOME_corepack: ${{ steps.corepack.outcome }}
+          OUTCOME_install: ${{ steps.install.outcome }}
+          OUTCOME_playwright: ${{ steps.playwright.outcome }}
+          OUTCOME_ci_sh: ${{ steps.ci_sh.outcome }}
+          OUTCOME_receipt: ${{ steps.receipt.outcome }}
+          OUTCOME_upload: ${{ steps.upload.outcome }}
+        run: |
+          set -u
+          args=(--job-status "$JOB_STATUS" --title CI --run-url "$RUN_URL" --sha "$RUN_SHA"
+            --environment "$SENTRY_ENVIRONMENT"
+            --tag "repository=$RUN_REPOSITORY" --tag "event=$RUN_EVENT" --tag "run_attempt=$RUN_ATTEMPT"
+            --stage-file "${CI_STAGE_FILE:-}" --stage-file-step ci_sh)
+          if [[ "${SENTRY_CHECKIN:-false}" == "true" ]]; then
+            args+=(--checkin true --monitor apex-ci --id "${SENTRY_CHECKIN_ID:-}"
+              --start-epoch "${SENTRY_START_EPOCH:-}" --max-runtime 60)
+          fi
+          # Only runs on main carry a branch tag; pull request and manual runs would put
+          # unrelated branch names into the grouped event.
+          [[ "$SENTRY_ENVIRONMENT" != "main" ]] || args+=(--tag "branch=main")
+          [[ -z "$RUN_PR" ]] || args+=(--tag "pr=$RUN_PR")
+          for step in verify node corepack install playwright ci_sh receipt upload; do
+            var="OUTCOME_$step"
+            args+=(--outcome "$step=${!var:-}")
+          done
+          node scripts/sentry-ci-report.mjs finish "${args[@]}"
