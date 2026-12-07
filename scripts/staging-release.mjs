@@ -37,7 +37,7 @@ function need(opts, ...names) {
     if (!opts[name]) throw new Error(`Missing --${name}`);
 }
 
-/** Same walk as scripts/prepare-staging.mjs: per-file hashes, symlinks must stay inside. */
+/** Per-file hashes of the build output; symlinks must stay inside it. */
 function manifest(opts) {
   need(opts, "dir", "out");
   const root = realpathSync(opts.dir);
