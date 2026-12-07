@@ -302,8 +302,8 @@ describe("deterministic proposal PDF", () => {
         image,
         options,
       ) {
-        // The logo is drawn in the header; the plan is the large picture.
-        if (options!.width! > 400) tops.push(options!.y! + options!.height!);
+        // The logo (about 120 pt wide) is drawn in the header; the plan is the large picture.
+        if (options!.width! > 250) tops.push(options!.y! + options!.height!);
         return original.call(this, image, options);
       }),
       vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (

@@ -82,7 +82,7 @@ function columnsHeight(d: ProposalPages["details"]): number {
     perList = d.lists.map((l) =>
       total(l.items, (t) => lines(t, Math.max(8, Math.floor(width / 4.9)))),
     );
-  return 30 + Math.max(0, ...perList) * LIST_SIZE * 1.45 + 2;
+  return 42 + Math.max(0, ...perList) * LIST_SIZE * 1.45 + 2;
 }
 /**
  * Whether The Details lists sit side by side (the shorter way, when there are several) or

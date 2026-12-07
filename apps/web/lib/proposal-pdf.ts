@@ -546,7 +546,7 @@ export async function renderProposalPdf(
       listsHeight = !lists.length
         ? 0
         : asColumns
-          ? 30 +
+          ? 42 +
             Math.max(...measuredLists.map((m) => m.length)) * listSize * 1.45
           : stacked.reduce(
               (sum, items) =>
@@ -640,7 +640,7 @@ export async function renderProposalPdf(
       const top = y;
       m.lists.forEach((list, i) => {
         const x = margin + i * (m.listWidth + m.listGap);
-        if (i > 0) vrule(x - m.listGap / 2, top, m.listsHeight - 8);
+        if (i > 0) vrule(x - m.listGap / 2, top, m.listsHeight - 18);
         const titleFont = display(list.title, serifItalic);
         drawText(list.title, x, top - 16, 17, titleFont, navy);
         let at = top - 34;
@@ -787,6 +787,22 @@ export async function renderProposalPdf(
   if (!coverDrawn) drawCover();
   y = belowTop;
   if (v.plan) {
+    if (v.plan.raster && detailsOnCover) {
+      // Here the caption sits over the plan's faded foot; a soft paper backing keeps it legible.
+      const bottom =
+        y -
+        (v.plan.preliminary ? 12 : 0) -
+        (captionLines.length - 1) * 10.5 -
+        5;
+      page.drawRectangle({
+        x: margin - 8,
+        y: bottom,
+        width: contentWidth + 16,
+        height: y + 11 - bottom,
+        color: paper,
+        opacity: 0.86,
+      });
+    }
     if (v.plan.preliminary) {
       caps(
         PROPOSAL_PRELIMINARY_PLAN_LABEL,
