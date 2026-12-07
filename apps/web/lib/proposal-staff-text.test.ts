@@ -39,4 +39,26 @@ describe("proposal staff wording", () => {
       issueText({ code: "design-unavailable", message: "No design linked." }),
     ).toBe("No design linked.");
   });
+
+  it("rewords the recorded developer-style messages for display only", () => {
+    expect(
+      issueText({
+        code: "design-unavailable",
+        message:
+          "Select or create a sourced design revision; measured geometry is unavailable.",
+      }),
+    ).toBe(
+      "No design is linked yet, so the measurements aren't confirmed. Link or create a design for this opportunity.",
+    );
+    for (const message of [
+      "Validated construction takeoff integration is unavailable; provide verified quantity evidence.",
+      "Versioned BOM integration is unavailable; provide a verified assembly/material schedule.",
+      "Material Atelier selections are unavailable; confirm genuine products and provenance.",
+      "Effective-dated supplier pricing is unavailable; provide verified quote records.",
+    ]) {
+      const text = issueText({ message });
+      expect(text).not.toMatch(/integration|BOM|Atelier|Effective-dated/);
+      expect(text).not.toBe(message);
+    }
+  });
 });

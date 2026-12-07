@@ -5,6 +5,7 @@ import {
   BillingPanel,
   BillingPanelInputError,
   formatMinorSigned,
+  milestoneNumberLabel,
 } from "./billing-panel";
 
 describe("formatMinorSigned", () => {
@@ -151,5 +152,17 @@ describe("allowedChangeOrderActions", () => {
     expect(() => allowedChangeOrderActions("archived" as never)).toThrow(
       /change-order state/,
     );
+  });
+});
+
+describe("milestoneNumberLabel", () => {
+  it("numbers scheduled milestones with a hash", () => {
+    expect(milestoneNumberLabel("deposit", 1)).toBe("#1");
+    expect(milestoneNumberLabel("final", 3)).toBe("#3");
+  });
+
+  it("reads change-order milestones as CO n, not #1001", () => {
+    expect(milestoneNumberLabel("change-order", 1001)).toBe("CO 1");
+    expect(milestoneNumberLabel("change-order", 1012)).toBe("CO 12");
   });
 });

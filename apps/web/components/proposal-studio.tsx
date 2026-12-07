@@ -13,10 +13,18 @@ import {
 import "./proposal-studio.css";
 import { readJsonBody } from "../lib/read-json";
 import { issueText, readinessText } from "../lib/proposal-staff-text";
+import {
+  eventsForVersion,
+  customerComments,
+  eventLabel,
+  eventMessage,
+  shortReference,
+} from "../lib/proposal-history";
 
 type Summary = {
   id: string;
   opportunityId: string;
+  customerName?: string;
   title: string;
   status: string;
   currentVersion: number;
@@ -36,6 +44,7 @@ type Detail = {
   submittedBy: string | null;
   versionCreatedBy: string | null;
   opportunityTitle?: string | null;
+  customerEmail?: string | null;
   versionId: string;
   version: number;
   document: {
@@ -58,8 +67,9 @@ type Detail = {
   events: {
     id: string;
     eventType: string;
+    versionId?: string | null;
     createdAt: string;
-    payload?: { selfApproved?: boolean };
+    payload?: { selfApproved?: boolean; message?: unknown };
   }[];
 };
 const readable = (text: string) => text.replaceAll("-", " ");
@@ -305,7 +315,9 @@ export function ProposalStudio({
         );
       attempt.current = null;
       if (result.handoff) setHandoff(result.handoff);
-      if (result.reviewUrl) setReviewUrl(result.reviewUrl);
+      // The server returns a relative path; the field and the Copy button use the full address.
+      if (result.reviewUrl)
+        setReviewUrl(new URL(result.reviewUrl, window.location.origin).href);
       await Promise.all([loadSources(), loadDetail(detail.id)]);
       setNotice(
         action === "share"
@@ -326,6 +338,9 @@ export function ProposalStudio({
   // Separation of duties: a manager who submitted or created this exact version may not
   // approve it; an administrator may. The server still enforces this; the UI only disables
   // the action for the non-admin.
+  const comments = detail
+    ? customerComments(detail.events, detail.versions)
+    : [];
   const viewerId = data?.currentUser.id;
   const ownVersion =
     !!viewerId &&
@@ -467,7 +482,11 @@ export function ProposalStudio({
                     setOpportunityId(proposal.opportunityId);
                   }}
                 >
-                  <strong>{proposal.title}</strong>
+                  <strong>
+                    {proposal.customerName
+                      ? `${proposal.customerName} · ${proposal.title}`
+                      : proposal.title}
+                  </strong>
                   <span>
                     Version {proposal.currentVersion} ·{" "}
                     {readable(proposal.status)} ·{" "}
@@ -630,9 +649,7 @@ export function ProposalStudio({
                   type="button"
                   onClick={() => {
                     void navigator.clipboard
-                      .writeText(
-                        new URL(reviewUrl, window.location.origin).href,
-                      )
+                      .writeText(reviewUrl)
                       .then(() =>
                         setNotice("Private link copied. No message sent."),
                       )
@@ -695,31 +712,64 @@ export function ProposalStudio({
               )}
             {detail.status === "accepted" && (
               <ProposalContract
+                key={detail.versionId}
                 proposalId={detail.id}
                 versionId={detail.versionId}
                 versionNumber={detail.version}
                 canManage={data.role === "manager" || data.role === "admin"}
+                acceptanceDefaults={{
+                  signerName: detail.document.customerName,
+                  signerEmail: detail.customerEmail ?? null,
+                }}
               />
+            )}
+            {comments.length > 0 && (
+              <section
+                className="proposal-customer-comments"
+                aria-labelledby="proposal-customer-comments-heading"
+              >
+                <h3 id="proposal-customer-comments-heading">
+                  Customer comments
+                </h3>
+                <ul>
+                  {comments.map((event) => (
+                    <li key={event.id}>
+                      <strong>{eventLabel(event.eventType)}</strong>
+                      {event.versionNumber !== null &&
+                        ` on version ${event.versionNumber}`}{" "}
+                      · {new Date(event.createdAt).toLocaleString()}
+                      <p className="proposal-comment-text">{event.message}</p>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
             <details className="proposal-audit">
               <summary>History of this version</summary>
               <p className="proposal-hash">
-                Content SHA-256: {detail.document.contentHash}
+                {shortReference(detail.document.contentHash)}
               </p>
               <p>
                 Approvals and acknowledgment retain the exact version. Customer
                 acknowledgment is not a signed construction contract.
               </p>
               <ul>
-                {detail.events.map((event) => (
-                  <li key={event.id}>
-                    {readable(event.eventType)}
-                    {event.payload?.selfApproved
-                      ? " (administrator self-approval)"
-                      : ""}{" "}
-                    · {new Date(event.createdAt).toLocaleString()}
-                  </li>
-                ))}
+                {eventsForVersion(detail.events, detail.versionId).map(
+                  (event) => (
+                    <li key={event.id}>
+                      {eventLabel(event.eventType)}
+                      {event.payload?.selfApproved
+                        ? " (administrator self-approval)"
+                        : ""}{" "}
+                      · {new Date(event.createdAt).toLocaleString()}
+                      {eventMessage(event) && (
+                        <p className="proposal-comment-text">
+                          {eventMessage(event)}
+                        </p>
+                      )}
+                    </li>
+                  ),
+                )}
               </ul>
             </details>
           </section>

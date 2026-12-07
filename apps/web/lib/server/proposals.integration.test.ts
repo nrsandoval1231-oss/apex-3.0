@@ -375,6 +375,40 @@ describe.skipIf(!process.env.DATABASE_URL)(
         );
       expect(rows).toHaveLength(1);
     });
+    it("returns the homeowner's email from the proposal's own opportunity and the customer name in the list", async () => {
+      const ownLead = crypto.randomUUID();
+      await db.insert(s.leads).values({
+        id: ownLead,
+        customerId,
+        propertyId,
+        tenantId,
+        name: "Contact fixture opportunity",
+        email: "contact-fixture@example.test",
+        division: "designer-pools",
+        details: "Contact prefill fixture",
+        source: "test",
+      });
+      const created = await generateProposal(db, manager, {
+        opportunityId: ownLead,
+        requestedType: "preliminary",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      const detail = await getProposal(db, manager, created.id);
+      expect(detail.customerEmail).toBe("contact-fixture@example.test");
+      const other = await generateProposal(db, manager, {
+        opportunityId,
+        requestedType: "preliminary",
+        idempotencyKey: crypto.randomUUID(),
+      });
+      expect((await getProposal(db, manager, other.id)).customerEmail).toBe(
+        "proposal@example.test",
+      );
+      const listed = (await listProposals(db, manager, ownLead)).proposals.find(
+        (entry) => entry.id === created.id,
+      );
+      expect(listed?.customerName).toBe(detail.document.customerName);
+      expect(listed?.customerName).not.toBe("");
+    });
     it("resolves an exact existing Design Studio revision without relying on the active unmerged geometry branch", async () => {
       const design = await createDesign(db, manager, {
         opportunityId,

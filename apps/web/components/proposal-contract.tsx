@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { readJsonBody } from "../lib/read-json";
 import {
   ContractPanel,
+  type AcceptanceDefaults,
   type AcceptanceMethod,
   type ContractState,
   type ContractView,
@@ -212,6 +213,8 @@ export interface ProposalContractProps {
   readonly termsRevision?: string;
   /** Manager or administrator; gates contract creation and voiding. */
   readonly canManage: boolean;
+  /** Signer details already known (customer and online acknowledgment). */
+  readonly acceptanceDefaults?: AcceptanceDefaults;
 }
 
 export function ProposalContract({
@@ -220,6 +223,7 @@ export function ProposalContract({
   versionNumber,
   termsRevision = DEFAULT_TERMS_REVISION,
   canManage,
+  acceptanceDefaults,
 }: ProposalContractProps) {
   const [contract, setContract] = useState<ContractView | null>(null);
   const [loading, setLoading] = useState(true);
@@ -345,6 +349,7 @@ export function ProposalContract({
         canVoid={canManage}
         busy={busy || loading}
         error={error}
+        acceptanceDefaults={acceptanceDefaults}
         onCreate={() => void create()}
         onRecordAcceptance={(input) => void recordAcceptance(input)}
         onVoid={(reason) => void voidContract(reason)}

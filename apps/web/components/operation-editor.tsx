@@ -1,4 +1,5 @@
 "use client";
+import { disambiguateStaff } from "../lib/staff-labels";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
@@ -48,7 +49,7 @@ export function OperationEditor(props: EditorProps) {
       : `Add ${kind}`;
   // Members can only assign tasks to themselves (the server enforces it too).
   const memberTask = kind === "task" && data.role === "member";
-  const users = memberTask ? [data.currentUser] : data.users;
+  const users = disambiguateStaff(memberTask ? [data.currentUser] : data.users);
   const r = record as unknown as Record<string, string | null> | undefined;
   const field = (name: string, label: string, type = "text") => (
     <label key={name}>

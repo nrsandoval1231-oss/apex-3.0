@@ -79,3 +79,10 @@ const EVENT_TEXT: Record<string, string> = {
 export function proposalEventText(eventType: string | undefined): string {
   return (eventType && EVENT_TEXT[eventType]) || "Response recorded";
 }
+
+/**
+ * Shown to the homeowner after they acknowledge a proposal. The last sentence is the
+ * approved disclaimer and must stay: acknowledgment is not a signed contract.
+ */
+export const ACKNOWLEDGMENT_NOTICE =
+  "Thank you for reviewing your proposal. Acknowledgment recorded for this proposal version. Your APEX team will follow up with you about the construction contract. No construction contract has been signed.";

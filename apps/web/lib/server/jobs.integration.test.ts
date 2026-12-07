@@ -163,7 +163,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
       opportunityTitle = "Fictional job opportunity",
       customerRef,
       rawSnapshot,
+      division = "designer-pools",
     }: {
+      /** The opportunity's division, carried onto the project. */
+      division?: string;
       /** Replaces the stored snapshot wholesale (an unreadable shape). */
       rawSnapshot?: Record<string, unknown>;
       state?: "executed" | "pending-signature" | "voided";
@@ -191,7 +194,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         customerId: customer,
         name: "Fictional job opportunity",
         email: `${opportunityId}@example.test`,
-        division: "designer-pools",
+        division,
         details: "Job creation fixture",
         source: "test",
       });
@@ -317,6 +320,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
           await tx
             .delete(table)
             .where(sql`${table.tenantId} in (${tenantId},${otherTenant})`);
+        await tx
+          .delete(s.activity)
+          .where(sql`${s.activity.tenantId} in (${tenantId},${otherTenant})`);
         await tx
           .delete(s.projects)
           .where(sql`${s.projects.tenantId} in (${tenantId},${otherTenant})`);
@@ -509,6 +515,37 @@ describe.skipIf(!process.env.DATABASE_URL)(
           .from(s.projects)
           .where(eq(s.projects.id, firstCall.projectId)),
       ).toHaveLength(1);
+    });
+
+    it("files the project under the opportunity's division and records one creation activity", async () => {
+      const seed = await seedContract({ division: "concrete-coating" });
+      const created = await ensure(seed.contractId);
+      await ensure(seed.contractId);
+      const project = first(
+        await db
+          .select()
+          .from(s.projects)
+          .where(
+            and(
+              eq(s.projects.tenantId, tenantId),
+              eq(s.projects.id, created.projectId),
+            ),
+          ),
+      );
+      expect(project.division).toBe("concrete-coating");
+      const rows = await db
+        .select()
+        .from(s.activity)
+        .where(
+          and(
+            eq(s.activity.tenantId, tenantId),
+            eq(s.activity.projectId, created.projectId),
+          ),
+        );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.eventType).toBe("projects.created");
+      expect(rows[0]?.actorId).toBe(managerId);
+      expect(rows[0]?.summary).toContain("Project created from contract");
     });
 
     it("serializes concurrent calls for one contract into a single job", async () => {

@@ -1,4 +1,5 @@
 "use client";
+import { disambiguateStaff } from "../lib/staff-labels";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
@@ -153,6 +154,7 @@ export function OpportunitiesView() {
       />
     );
   const leads = crm.leads;
+  const staffNames = disambiguateStaff(data.users);
   const active = leads.filter((lead) => !["won", "lost"].includes(lead.stage));
   const serverView = filters.view === "all";
   const page = remote && remote.params === searchParams ? remote : null;
@@ -356,13 +358,13 @@ export function OpportunitiesView() {
             >
               <option value="">All owners</option>
               <option value="unassigned">Unassigned</option>
-              {data.users
-                .filter((u) => u.role !== "member")
-                .map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
+              {disambiguateStaff(
+                data.users.filter((u) => u.role !== "member"),
+              ).map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
             </select>
           </label>
           <label>
@@ -458,7 +460,7 @@ export function OpportunitiesView() {
                   stage={lead.stage}
                 />
                 <small>
-                  {data.users.find((u) => u.id === lead.ownerId)?.name ||
+                  {staffNames.find((u) => u.id === lead.ownerId)?.name ||
                     "Unassigned"}
                 </small>
               </div>
@@ -471,13 +473,19 @@ export function OpportunitiesView() {
                     : ""
                 }
               >
-                <span>
-                  <CalendarClock size={14} />
-                  {dateLabel(lead.nextFollowUp)}
-                </span>
-                <small>
-                  {lead.nextFollowUp ? "Next follow-up" : "Set a follow-up"}
-                </small>
+                {["won", "lost"].includes(lead.stage) ? (
+                  <small>No follow-up needed ({label(lead.stage)})</small>
+                ) : (
+                  <>
+                    <span>
+                      <CalendarClock size={14} />
+                      {dateLabel(lead.nextFollowUp)}
+                    </span>
+                    <small>
+                      {lead.nextFollowUp ? "Next follow-up" : "Set a follow-up"}
+                    </small>
+                  </>
+                )}
               </div>
             </article>
           ))}
@@ -784,13 +792,13 @@ function LeadForm({
               Owner
               <select {...register("ownerId")}>
                 <option value="">Unassigned</option>
-                {data?.users
-                  .filter((u) => u.role !== "member")
-                  .map((u) => (
-                    <option value={u.id} key={u.id}>
-                      {u.name}
-                    </option>
-                  ))}
+                {disambiguateStaff(
+                  data?.users.filter((u) => u.role !== "member") ?? [],
+                ).map((u) => (
+                  <option value={u.id} key={u.id}>
+                    {u.name}
+                  </option>
+                ))}
               </select>
             </label>
             <label>
@@ -1003,10 +1011,12 @@ export function OpportunityDetail({ id }: { id: string }) {
             {lead.phone}
           </a>
         )}
-        <span>
-          <CalendarClock size={16} />
-          Follow-up: {dateLabel(lead.nextFollowUp)}
-        </span>
+        {!["won", "lost"].includes(lead.stage) && (
+          <span>
+            <CalendarClock size={16} />
+            Follow-up: {dateLabel(lead.nextFollowUp)}
+          </span>
+        )}
       </div>
       <div className="crm-detail-grid">
         <div>

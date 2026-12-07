@@ -124,6 +124,41 @@ export interface AcceptanceForm {
   readonly evidenceSha256: string;
 }
 
+export interface AcceptanceDefaults {
+  readonly signerName?: string;
+  readonly signerEmail?: string | null;
+}
+
+/**
+ * The current UTC minute as a datetime-local value. Seconds are dropped, so the value is
+ * never in the future.
+ */
+export function currentUtcMinute(now: Date): string {
+  return now.toISOString().slice(0, 16);
+}
+
+/** The acceptance form before staff type anything, from what is already known. */
+export function initialAcceptanceForm(
+  defaults?: AcceptanceDefaults,
+): AcceptanceForm {
+  return {
+    signerName: defaults?.signerName?.trim() ?? "",
+    signerEmail: defaults?.signerEmail?.trim() ?? "",
+    method: "click-accept",
+    // The online acknowledgment is not a signature, so its time is never reused here.
+    acceptedAt: "",
+    evidenceSha256: "",
+  };
+}
+
+/** Only a signed document has a fingerprint to show; click-to-accept has none. */
+export function showsDocumentFingerprint(signer: {
+  readonly method: AcceptanceMethod;
+  readonly evidenceSha256: string | null;
+}): boolean {
+  return isEvidenceMethod(signer.method) || signer.evidenceSha256 !== null;
+}
+
 export type AcceptanceFieldErrors = Partial<
   Record<keyof AcceptanceForm, string>
 >;
@@ -134,6 +169,8 @@ export interface ContractPanelProps {
   readonly canVoid: boolean;
   readonly busy: boolean;
   readonly error: string | null;
+  /** Known facts that start the acceptance form; staff can still change every field. */
+  readonly acceptanceDefaults?: AcceptanceDefaults;
   onCreate(): void;
   onRecordAcceptance(input: RecordAcceptanceInput): void;
   onVoid(reason: string): void;
@@ -326,25 +363,20 @@ const STATE_LABELS: Readonly<Record<ContractState, string>> = {
   voided: "Voided",
 };
 
-const EMPTY_FORM: AcceptanceForm = {
-  signerName: "",
-  signerEmail: "",
-  method: "click-accept",
-  acceptedAt: "",
-  evidenceSha256: "",
-};
-
 export function ContractPanel({
   contract,
   canCreate,
   canVoid,
   busy,
   error,
+  acceptanceDefaults,
   onCreate,
   onRecordAcceptance,
   onVoid,
 }: ContractPanelProps) {
-  const [form, setForm] = useState<AcceptanceForm>(EMPTY_FORM);
+  const [form, setForm] = useState<AcceptanceForm>(() =>
+    initialAcceptanceForm(acceptanceDefaults),
+  );
   const [attempted, setAttempted] = useState(false);
   // The missing-file message waits until the file input has been used or left.
   const [evidenceTouched, setEvidenceTouched] = useState(false);
@@ -517,6 +549,14 @@ export function ContractPanel({
                 execution time.
               </p>
 
+              {acceptanceDefaults &&
+                (acceptanceDefaults.signerName ||
+                  acceptanceDefaults.signerEmail) && (
+                  <p className="contract-panel-hint">
+                    Name and email were filled in from the customer record;
+                    change them if someone else signed.
+                  </p>
+                )}
               <label htmlFor="contract-signer-name">Signer name</label>
               <input
                 id="contract-signer-name"
@@ -525,9 +565,13 @@ export function ContractPanel({
                 autoComplete="name"
                 value={form.signerName}
                 maxLength={MAX_SIGNER_NAME}
-                aria-invalid={errors.signerName ? true : undefined}
+                aria-invalid={
+                  errors.signerName && show("signerName") ? true : undefined
+                }
                 aria-describedby={
-                  errors.signerName ? "contract-signer-name-error" : undefined
+                  errors.signerName && show("signerName")
+                    ? "contract-signer-name-error"
+                    : undefined
                 }
                 onChange={(event) =>
                   update("signerName", event.currentTarget.value)
@@ -551,9 +595,13 @@ export function ContractPanel({
                 type="email"
                 autoComplete="email"
                 value={form.signerEmail}
-                aria-invalid={errors.signerEmail ? true : undefined}
+                aria-invalid={
+                  errors.signerEmail && show("signerEmail") ? true : undefined
+                }
                 aria-describedby={
-                  errors.signerEmail ? "contract-signer-email-error" : undefined
+                  errors.signerEmail && show("signerEmail")
+                    ? "contract-signer-email-error"
+                    : undefined
                 }
                 onChange={(event) =>
                   update("signerEmail", event.currentTarget.value)
@@ -590,14 +638,27 @@ export function ContractPanel({
                 name="acceptedAt"
                 type="datetime-local"
                 value={form.acceptedAt}
-                aria-invalid={errors.acceptedAt ? true : undefined}
+                aria-invalid={
+                  errors.acceptedAt && show("acceptedAt") ? true : undefined
+                }
                 aria-describedby={
-                  errors.acceptedAt ? "contract-accepted-at-error" : undefined
+                  errors.acceptedAt && show("acceptedAt")
+                    ? "contract-accepted-at-error"
+                    : undefined
                 }
                 onChange={(event) =>
                   update("acceptedAt", event.currentTarget.value)
                 }
               />
+              <button
+                type="button"
+                className="contract-panel-now"
+                onClick={() =>
+                  update("acceptedAt", currentUtcMinute(new Date()))
+                }
+              >
+                Use current time
+              </button>
               {errors.acceptedAt && show("acceptedAt") && (
                 <p
                   className="contract-panel-field-error"
@@ -702,18 +763,20 @@ export function ContractPanel({
                     <dt>Accepted</dt>
                     <dd>{formatContractInstant(contract.signer.acceptedAt)}</dd>
                   </div>
-                  <div>
-                    <dt>Signed document fingerprint</dt>
-                    <dd>
-                      {contract.signer.evidenceSha256 ? (
-                        <code title={contract.signer.evidenceSha256}>
-                          {contract.signer.evidenceSha256}
-                        </code>
-                      ) : (
-                        "Not recorded"
-                      )}
-                    </dd>
-                  </div>
+                  {showsDocumentFingerprint(contract.signer) && (
+                    <div>
+                      <dt>Signed document fingerprint</dt>
+                      <dd>
+                        {contract.signer.evidenceSha256 ? (
+                          <code title={contract.signer.evidenceSha256}>
+                            {contract.signer.evidenceSha256}
+                          </code>
+                        ) : (
+                          "Not recorded"
+                        )}
+                      </dd>
+                    </div>
+                  )}
                   {contract.executedAt && (
                     <div>
                       <dt>Executed</dt>

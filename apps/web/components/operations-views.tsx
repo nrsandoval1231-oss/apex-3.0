@@ -1,4 +1,6 @@
 "use client";
+import { disambiguateStaff } from "../lib/staff-labels";
+import { divisionLabels } from "../lib/crm";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -204,7 +206,7 @@ export function TasksView() {
           <select value={owner} onChange={(e) => setOwner(e.target.value)}>
             <option value="">All owners</option>
             <option value="unassigned">Unassigned</option>
-            {data.users.map((u) => (
+            {disambiguateStaff(data.users).map((u) => (
               <option key={u.id} value={u.id}>
                 {u.name}
               </option>
@@ -281,13 +283,15 @@ export function ProjectView({ id }: { id: string }) {
       (a.plannedDate || "9999").localeCompare(b.plannedDate || "9999"),
     );
   const details = {
-    "Project identifier": p.id,
     Customer:
       data.customers.find((c) => c.id === p.customerId)?.name || "Not assigned",
     Address: p.address || "Not set",
     Location: p.location || "Not set",
     "Project type": p.projectType || "Not set",
-    Division: p.division || "Not set",
+    Division:
+      divisionLabels[p.division as keyof typeof divisionLabels] ||
+      p.division ||
+      "Not set",
     "Project manager":
       data.users.find((u) => u.id === p.managerId)?.name || "Unassigned",
     "Planned start": p.plannedStart || "Not set",
@@ -316,6 +320,9 @@ export function ProjectView({ id }: { id: string }) {
             </div>
           ))}
         </dl>
+        <p className="operation-reference" title={p.id}>
+          Ref {p.id.slice(0, 8)}
+        </p>
       </section>
       <section className="panel operations-section">
         <h2>Needs attention</h2>
