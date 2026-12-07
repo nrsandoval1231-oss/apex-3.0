@@ -5,6 +5,7 @@
 //   manifest --dir <.open-next> --out <dir>      hash the build output
 //   current-version --file <deployments.json>    print the one live version id
 //   view-version --file <versions-view.json>     print the id of a viewed version
+//   version-sha --file <versions-view.json>      print the commit a version was deployed from
 //   deployed-version --file <wrangler-output>    print the version id just deployed
 //   smoke --base-url <url> --out <file> [--web <apps/web>] [--timeout <s>]
 //   receipt --dir <dir> --out <file>             compose release-receipt.json
@@ -118,6 +119,25 @@ function viewVersion(opts) {
   const version = parseLoose(readFileSync(opts.file, "utf8"), "{", "}");
   if (!UUID.test(version?.id ?? "")) throw new Error("No version id in output");
   console.log(version.id);
+}
+
+/**
+ * Deploys write `apex <sha> run <id>` as the version message, which `versions view`
+ * reports as annotations["workers/message"]. The annotation belongs to the version, so
+ * unlike a deployment message it never names a commit that was rolled back from.
+ */
+function versionSha(opts) {
+  need(opts, "file");
+  const version = parseLoose(readFileSync(opts.file, "utf8"), "{", "}");
+  const message = version?.annotations?.["workers/message"];
+  const match = /^apex ([0-9a-f]{40}) run \d+$/.exec(
+    typeof message === "string" ? message : "",
+  );
+  if (!match)
+    throw new Error(
+      "The live version's message is not an automatic or manual deploy (apex <sha> run <id>)",
+    );
+  console.log(match[1]);
 }
 
 /** WRANGLER_OUTPUT_FILE_PATH is newline-delimited JSON; the deploy entry has version_id. */
@@ -257,6 +277,8 @@ function receipt(opts) {
           ? "failed-and-rolled-back"
           : "failed",
     sha: env.RECEIPT_SHA,
+    event: env.RECEIPT_EVENT_NAME || null,
+    ciRunId: env.RECEIPT_CI_RUN_ID || null,
     ciReceiptExistedForSha: env.RECEIPT_CI_RECEIPT === "true",
     repository: env.RECEIPT_REPOSITORY,
     run: {
@@ -287,6 +309,7 @@ const commands = {
   manifest,
   "current-version": currentVersion,
   "view-version": viewVersion,
+  "version-sha": versionSha,
   "deployed-version": deployedVersion,
   smoke,
   receipt,
