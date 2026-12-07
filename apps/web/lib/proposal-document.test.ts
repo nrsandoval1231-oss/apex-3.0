@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import {
   createProposalDocument,
   proposalCustomerDisclosures,
@@ -35,18 +36,19 @@ import { documentFixture } from "./proposal-test-fixture";
 import {
   detectPoolFeatures,
   DEFAULT_PROPOSAL_PALETTE,
+  PLAN_PAINTED_NOTE,
   PROPOSAL_PALETTES,
 } from "./proposal-art";
 
 describe("customer-safe architectural proposal document", () => {
   it("pins the one-colour charcoal lockup, derived from the official one, and sets it unframed", async () => {
-    expect(logo.width).toBe(800);
+    expect(logo.width).toBe(774);
     expect(logo.height).toBe(228);
     expect(logo.originalSha256).toBe(
       "2da2dcea33383e81e00ba10b413615fe9022cf7d4a73a08c4a9b9c47864c6646",
     );
     expect(logo.sha256).toBe(
-      "1c666cbbb22388c7afceab5b404e5a2fecfa0f117982bbba3ffb550db781f510",
+      "914be07737867456ca3d0b6fe4185c9d947417bfe2fd5d89b35704a60305c4ec",
     );
     expect(PROPOSAL_ASSET_MANIFEST.logo.sha256).toBe(logo.sha256);
     expect(PROPOSAL_ASSET_MANIFEST.planImage.sha256).toBe(planImage.sha256);
@@ -59,12 +61,43 @@ describe("customer-safe architectural proposal document", () => {
     const html = renderProposalHtml(documentFixture());
     expect(html).toContain('class="brand"');
     expect(html).toContain('class="head-rule"');
-    expect(html).toContain('width="800" height="228"');
+    expect(html).toContain('width="774" height="228"');
     // No charcoal box behind the logo: it sits straight on the paper.
     expect(html).not.toContain("proposal-brand");
     expect(html).not.toContain("background:#2b2b2b");
   });
 
+  it("embeds exactly the pinned asset files, and their hashes match", async () => {
+    const sha = async (bytes: Uint8Array) =>
+      Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest("SHA-256", bytes as BufferSource),
+        ),
+        (value) => value.toString(16).padStart(2, "0"),
+      ).join("");
+    const decode = (base64: string) =>
+      Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    for (const [asset, file] of [
+      [logo, "assets/proposal/apex-designer-pools-charcoal.png"],
+      [planImage, "assets/proposal/pool-plan-illustration-1200.jpg"],
+    ] as const) {
+      expect(await sha(decode(asset.base64))).toBe(asset.sha256);
+      const onDisk = new Uint8Array(readFileSync(file));
+      expect(decode(asset.base64)).toEqual(onDisk);
+      expect(await sha(onDisk)).toBe(asset.sha256);
+    }
+    expect(planImage.sourceSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(PROPOSAL_ASSET_MANIFEST.planImage.sourceSha256).toBe(
+      planImage.sourceSha256,
+    );
+    expect(
+      await sha(
+        new Uint8Array(
+          readFileSync("public/media/generated/pool-design-sketch-1536.jpg"),
+        ),
+      ),
+    ).toBe(planImage.sourceSha256);
+  });
   it("renders the concept, investment and closing pages with escaped customer data and agreed money", () => {
     const doc = documentFixture();
     doc.customerName = '<script>alert("private")</script>';
@@ -729,10 +762,10 @@ describe("customer-safe architectural proposal document", () => {
         const html = renderProposalHtml(doc);
         expect(html).toContain("<figcaption>");
         expect(visibleHtmlText(html)).toContain(
-          "Artist's illustration — furnishings, planting, steps and finishes are illustrative; the scope and selections pages govern.",
+          "Representative illustration — furnishings, planting, steps and finishes are illustrative; the scope and selections pages govern.",
         );
         expect(html).toContain(
-          'Artist&#39;s illustration — furnishings, planting, steps and finishes are illustrative; the scope and selections pages govern."',
+          'Representative illustration — furnishings, planting, steps and finishes are illustrative; the scope and selections pages govern."',
         );
       }
       expect(
@@ -927,8 +960,8 @@ describe("customer-safe architectural proposal document", () => {
         expect(html).not.toMatch(/<img[^>]+src="https?:/);
         expect(html).not.toMatch(/(href|src)="https?:/);
         expect(html).not.toContain("<script");
-        expect(html).toContain("<feTurbulence");
       }
+      expect(renderProposalHtml(doc)).toContain("<feTurbulence");
       expect(renderProposalHtml(doc)).toContain("<feDisplacementMap");
     });
     it("shows the painted illustration only for a spa with a sun shelf, with its captions", () => {
@@ -937,8 +970,11 @@ describe("customer-safe architectural proposal document", () => {
         '<img class="vision-plan" src="data:image/jpeg;base64,',
       );
       expect(painted).not.toContain('<svg class="vision-plan"');
-      expect(painted).toContain("Illustration shows a representative design.");
-      expect(painted).toContain("Artist&#39;s illustration");
+      expect(painted).toContain(PLAN_PAINTED_NOTE.replace(/'/g, "&#39;"));
+      expect(painted).toContain(
+        'alt="Representative illustration of a pool with a spa and sun shelf; not your pool&#39;s layout. Preliminary plan, not for construction."',
+      );
+      expect(painted).toContain("Representative illustration");
       expect(painted).toContain('class="dim-pill"');
       expect(proposalPages(rich()).vision.plan?.raster).toBe(true);
       const drawn = rich();
@@ -946,10 +982,31 @@ describe("customer-safe architectural proposal document", () => {
       const vector = renderProposalHtml(drawn);
       expect(vector).toContain('<svg class="vision-plan"');
       expect(vector).not.toContain("data:image/jpeg");
-      expect(vector).not.toContain(
-        "Illustration shows a representative design.",
-      );
+      expect(vector).not.toContain(PLAN_PAINTED_NOTE);
       expect(proposalPages(drawn).vision.plan?.raster).toBe(false);
+    });
+    it("falls back to the drawn plan when the scope rules out what the painting shows", () => {
+      for (const excluded of [
+        "Pergola not included",
+        "Sheer descents excluded",
+        "Water features by others",
+        "Outdoor furniture not included",
+        "Dining set not included",
+      ]) {
+        const doc = rich();
+        doc.scope.exclusions = [excluded];
+        expect(proposalPages(doc).vision.plan?.raster, excluded).toBe(false);
+        expect(renderProposalHtml(doc)).toContain('<svg class="vision-plan"');
+      }
+      const unrelated = rich();
+      unrelated.scope.exclusions = ["Permit approval not included"];
+      expect(proposalPages(unrelated).vision.plan?.raster).toBe(true);
+    });
+    it("does not draw a spa the scope excludes or only preps", () => {
+      expect(detectPoolFeatures(["Excludes spa"]).spa).toBe(false);
+      expect(detectPoolFeatures(["Spa prep only"]).spa).toBe(false);
+      expect(detectPoolFeatures(["Rough-in for spa"]).spa).toBe(false);
+      expect(detectPoolFeatures(["Raised spa with spillway"]).spa).toBe(true);
     });
     it("escapes customer text everywhere, including beside the illustration", () => {
       const doc = rich();

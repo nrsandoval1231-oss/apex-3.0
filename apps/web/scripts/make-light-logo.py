@@ -3,26 +3,33 @@
 Input:  public/brand/apex-designer-pools.png (the official lockup; unchanged).
 Output: assets/proposal/apex-designer-pools-charcoal.png
 
-Pure pixel transform, nothing is redrawn and the 800x228 proportions are kept:
+Pure pixel transform, nothing is redrawn:
 - the lion's black outline becomes Charcoal #2B2B2B;
 - the lion's white face and the blue tile behind it become transparent;
 - the blue APEX frame and letters become Charcoal;
 - the white "DESIGNER POOLS" lettering becomes Charcoal.
-Anti-aliasing is preserved as alpha. Run from apps/web:
+Anti-aliasing is preserved as alpha. The empty transparent strip left of the lion is cropped
+so the artwork's edge lines up with the page margin; height and every other pixel are kept.
+
+Reproduced with Pillow 13.0.0 (the output bytes depend on the PNG encoder). Run from apps/web:
     python scripts/make-light-logo.py
-then copy the printed sha256 into lib/proposal-assets.ts (PROPOSAL_ASSET_MANIFEST).
+then copy the printed sha256, width and height into lib/proposal-assets.ts.
 """
 
 import hashlib
 
 from PIL import Image
 
+SOURCE = "public/brand/apex-designer-pools.png"
+SOURCE_SHA256 = "2da2dcea33383e81e00ba10b413615fe9022cf7d4a73a08c4a9b9c47864c6646"
 TILE_RIGHT = 224  # x where the lion tile ends
-TILE_BOTTOM = 185  # y where the wordmark starts
 CHARCOAL = (43, 43, 43)
 BLUE_B = 208  # the brand blue is (0, 137, 208)
 
-image = Image.open("public/brand/apex-designer-pools.png").convert("RGBA")
+if hashlib.sha256(open(SOURCE, "rb").read()).hexdigest() != SOURCE_SHA256:
+    raise SystemExit("The official lockup does not match its pinned sha256")
+
+image = Image.open(SOURCE).convert("RGBA")
 pixels = image.load()
 width, height = image.size
 for y in range(height):
@@ -36,12 +43,11 @@ for y in range(height):
             continue
         # Lion tile: only the black outline survives. Its ink share is how far the pixel
         # sits from the blue tile (blue/black mixes) or from white (grey mixes).
-        if b - r > 40:
-            ink = 1 - b / BLUE_B
-        else:
-            ink = 1 - r / 255
-        ink = max(0.0, min(1.0, ink * 1.0))
+        ink = 1 - b / BLUE_B if b - r > 40 else 1 - r / 255
+        ink = max(0.0, min(1.0, ink))
         pixels[x, y] = (*CHARCOAL, round(a * ink))
+left = image.getchannel("A").getbbox()[0]
+image = image.crop((left, 0, width, height))
 image.save("assets/proposal/apex-designer-pools-charcoal.png", optimize=False)
 data = open("assets/proposal/apex-designer-pools-charcoal.png", "rb").read()
 print("sha256", hashlib.sha256(data).hexdigest())

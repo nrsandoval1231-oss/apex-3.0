@@ -6,7 +6,12 @@ import { chromium } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import { PROPOSAL_PALETTES } from "../lib/proposal-art";
 import { renderProposalHtml } from "../lib/proposal-document";
-import { documentFixture } from "../lib/proposal-test-fixture";
+import { renderProposalPdf } from "../lib/proposal-pdf";
+import {
+  documentFixture,
+  layoutSweep,
+  sweepDocument,
+} from "../lib/proposal-test-fixture";
 import { extractPdfPages } from "../lib/proposal-test-support";
 
 async function main() {
@@ -59,6 +64,35 @@ async function main() {
         sheets,
         articles,
         `${label} printed to ${sheets} A4 sheets, not ${articles}`,
+      );
+      await page.close();
+    }
+    // Typical, crowded and sparse documents print to exactly the pages the layout planned, and
+    // the PDF has the same number, so "n / N" is true in both.
+    for (const name of Object.keys(layoutSweep)) {
+      const doc = sweepDocument(name);
+      const html = renderProposalHtml(doc, PROPOSAL_PALETTES[0]);
+      const articles = (html.match(/<article /g) ?? []).length;
+      const page = await browser.newPage();
+      await page.setContent(html);
+      await page.emulateMedia({ media: "print" });
+      const sheets = (
+        await PDFDocument.load(
+          await page.pdf({ preferCSSPageSize: true, printBackground: true }),
+        )
+      ).getPageCount();
+      assert.equal(
+        sheets,
+        articles,
+        `${name}: ${sheets} sheets, ${articles} pages`,
+      );
+      const pdfPages = (
+        await PDFDocument.load((await renderProposalPdf(doc)).bytes)
+      ).getPageCount();
+      assert.equal(
+        pdfPages,
+        articles,
+        `${name}: PDF has ${pdfPages} pages, HTML ${articles}`,
       );
       await page.close();
     }

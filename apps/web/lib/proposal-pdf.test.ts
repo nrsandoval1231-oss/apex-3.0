@@ -8,9 +8,17 @@ import {
   PDFRawStream,
 } from "pdf-lib";
 import { investmentTableRows, renderProposalPdf } from "./proposal-pdf";
-import { documentFixture } from "./proposal-test-fixture";
+import {
+  documentFixture,
+  layoutSweep,
+  sweepDocument,
+} from "./proposal-test-fixture";
 import { PROPOSAL_PALETTES } from "./proposal-art";
-import { proposalCustomerDisclosures } from "./proposal-document";
+import {
+  proposalCustomerDisclosures,
+  PROPOSAL_NO_SUBSTITUTES,
+  renderProposalHtml,
+} from "./proposal-document";
 import { customerTextProblems, extractPdfPages } from "./proposal-test-support";
 
 describe("deterministic proposal PDF", () => {
@@ -264,7 +272,7 @@ describe("deterministic proposal PDF", () => {
     expect(first.assetManifest.planImage.sha256).toMatch(/^[a-f0-9]{64}$/);
     const text = (await extractPdfPages(first.bytes)).join(" ");
     expect(text.replace(/\s+/g, " ")).toContain(
-      "Illustration shows a representative design.",
+      "Representative illustration; not to scale and not your pool's layout.",
     );
     expect(text).toContain("20 × 10 FT");
     const drawn = documentFixture();
@@ -274,10 +282,69 @@ describe("deterministic proposal PDF", () => {
       "/DCTDecode",
     );
     expect((await extractPdfPages(other.bytes)).join(" ")).not.toContain(
-      "Illustration shows a representative design.",
+      "Representative illustration; not to scale and not your pool's layout.",
     );
   });
-  it("lays the same pages out as the browser: the concept page, investment, then next steps", async () => {
+  it("never loses page-one content or draws it under the footer band, however much there is", async () => {
+    const longVision = documentFixture();
+    longVision.vision =
+      "A long, detailed vision of the finished backyard and how the family will use it. "
+        .repeat(30)
+        .trim();
+    const painted = sweepDocument("painted plan, 10 materials");
+    const crowded = sweepDocument(
+      "3 materials, 3 inclusions, 250-character vision",
+    );
+    const drawn: { text: string; y: number }[] = [];
+    const original = PDFPage.prototype.drawText;
+    const spy = vi
+      .spyOn(PDFPage.prototype, "drawText")
+      .mockImplementation(function (this: PDFPage, text, options) {
+        drawn.push({ text, y: options!.y! });
+        return original.call(this, text, options);
+      });
+    try {
+      for (const doc of [longVision, painted, crowded]) {
+        drawn.length = 0;
+        const pages = (
+          await extractPdfPages((await renderProposalPdf(doc)).bytes)
+        ).map((page) => page.replace(/\s+/g, ""));
+        const all = pages.join("");
+        if (doc === longVision) {
+          // A vision this long runs onto a continued page, so the page header sits between two
+          // of its lines: every word of it must still be there, in the right number.
+          for (const word of ["detailed", "finished", "backyard", "family"])
+            expect(all.split(word).length - 1, word).toBe(30);
+        } else expect(all).toContain(doc.vision.replace(/\s+/g, ""));
+        expect(all).toContain(PROPOSAL_NO_SUBSTITUTES.replace(/\s+/g, ""));
+        for (const material of doc.materials)
+          expect(all).toContain(material.name.replace(/\s+/g, ""));
+        for (const { text, y } of drawn) {
+          // Only the footer band's own lines sit below the content floor.
+          if (y < 65) expect([48, 30], `"${text}"`).toContain(y);
+          else
+            expect(y, `"${text}" is under the band`).toBeGreaterThanOrEqual(76);
+        }
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  });
+  it("splits into the same number of pages as the browser document, and numbers its own footers truthfully", async () => {
+    for (const name of Object.keys(layoutSweep)) {
+      const doc = sweepDocument(name);
+      const articles = (renderProposalHtml(doc).match(/<article /g) ?? [])
+        .length;
+      const pdfPages = await extractPdfPages(
+        (await renderProposalPdf(doc)).bytes,
+      );
+      expect(pdfPages.length, name).toBe(articles);
+      pdfPages.forEach((page, index) =>
+        expect(page, name).toContain(`${index + 1} / ${pdfPages.length}`),
+      );
+    }
+  });
+  it("lays the same pages: the concept page, investment, then next steps", async () => {
     const doc = documentFixture();
     doc.vision = "A retreat with a raised spa, a sun shelf and deck bubblers.";
     const pages = (
@@ -288,7 +355,7 @@ describe("deterministic proposal PDF", () => {
     expect(pages[0]).toContain("Fictional measured pool");
     expect(pages[0]).toContain("20 × 10 ft");
     expect(pages[0]).toContain(
-      "Artist's illustration — furnishings, planting, steps and finishes are illustrative; the scope and selections pages govern.",
+      "Representative illustration — furnishings, planting, steps and finishes are illustrative; the scope and selections pages govern.",
     );
     expect(pages[0]).toContain("Your Private Retreat");
     expect(pages[0]).toContain("The Details");

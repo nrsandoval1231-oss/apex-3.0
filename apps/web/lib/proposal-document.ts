@@ -9,6 +9,7 @@ import {
   PROPOSAL_TO_BE_CONFIRMED,
 } from "./proposal-labels";
 import { PROPOSAL_TOTAL_LABEL } from "./proposal-investment";
+import { proposalLayout, type ProposalBlock } from "./proposal-layout";
 export { proposalDateLabel, proposalReferenceLabel };
 export { formatProposalMoney } from "./proposal-money";
 import { z } from "zod";
@@ -33,6 +34,7 @@ import {
   DEFAULT_PROPOSAL_PALETTE,
   detectPoolFeatures,
   formatDimensions,
+  PLAN_PAINTED_NOTE,
   planCaveat,
   primsToSvg,
   SWATCH_CATEGORY_LABELS,
@@ -265,11 +267,8 @@ export const PROPOSAL_HEADLINE = {
   lead: "Your ",
   accent: "Private Retreat",
 } as const;
-export const PROPOSAL_ILLUSTRATION_NOTE =
-  "Illustration shows a representative design.";
 export type ProposalPages = {
   vision: {
-    headline: string;
     subtitle: string;
     preparedFor: string;
     title: string;
@@ -350,35 +349,13 @@ export function proposalPoolFeatures(d: ProposalDocument): PoolFeatures {
 /** The painted illustration stands in for the drawn plan when the pool has a spa and a shelf. */
 export const usesPaintedPlan = (features: PoolFeatures) =>
   features.spa && features.shelf;
-/**
- * Whether next steps, disclosures and the acknowledgment need a page of their own. A rough
- * height estimate shared by the browser and PDF renderers (in PDF points, conservative so a
- * borderline document gets the third page rather than a crowded second one).
- */
-export function proposalNeedsClosingPage(
-  all: Pick<ProposalPages, "vision" | "investment">,
-): boolean {
-  const inv = all.investment;
-  const lines = (text: string, chars: number) =>
-      Math.max(1, Math.ceil(text.length / chars)),
-    rows = inv.investment
-      ? inv.investment.rows.reduce(
-          (sum, row) => sum + 43 + (lines(row.label, 60) - 1) * 16,
-          0,
-        ) + 70
-      : 0,
-    paragraphs = [...inv.paragraphs, ...inv.terms].reduce(
-      (sum, t) => sum + lines(t, 92) * 16 + 6,
-      0,
-    ),
-    steps = inv.nextSteps.reduce((sum, t) => sum + lines(t, 88) * 15 + 3, 0),
-    design = all.vision.design.reduce(
-      (sum, t) => sum + lines(t, 100) * 13 + 4,
-      40,
-    ),
-    fine = inv.disclosures.reduce((sum, t) => sum + lines(t, 105) * 12 + 12, 0);
-  return rows + paragraphs + design + steps + fine + 130 > 590;
-}
+// The painted picture shows a pergola, sheer descents, a dining set and loungers. When the
+// scope rules any of that out, only the drawn plan (which shows none of it) is honest.
+const PAINTED_EXTRAS =
+  /\b(?:pergolas?|sheer descents?|water features?|fountains?|(?:outdoor )?furniture|dining (?:sets?|tables?)|loungers?)\b/i;
+/** Alt text for the painted illustration, which is generic and not this pool's layout. */
+export const PLAN_PAINTED_ALT =
+  "Representative illustration of a pool with a spa and sun shelf; not your pool's layout.";
 /**
  * One shared content model drives browser and PDF; no re-computed financial
  * values. The palette is internal for now; the coming catalog will pass the chosen one.
@@ -429,7 +406,6 @@ export function proposalPages(
   });
   return {
     vision: {
-      headline: `${PROPOSAL_HEADLINE.lead}${PROPOSAL_HEADLINE.accent}`,
       subtitle: "A custom pool design by APEX",
       preparedFor: `Prepared for ${d.customerName}`,
       title: d.title,
@@ -446,7 +422,9 @@ export function proposalPages(
             geometry,
             preliminary: !verified,
             features: proposalPoolFeatures(d),
-            raster: usesPaintedPlan(proposalPoolFeatures(d)),
+            raster:
+              usesPaintedPlan(proposalPoolFeatures(d)) &&
+              !d.scope.exclusions.some((item) => PAINTED_EXTRAS.test(item)),
             dimensions: formatDimensions(geometry),
           }
         : null,
@@ -502,13 +480,12 @@ export function renderProposalPlanSvg(
   const scene = buildPoolScene(plan, { features, palette });
   return `<svg class="vision-plan" viewBox="0 0 ${scene.width} ${scene.height}" role="img" aria-label="${escape(`${preliminary ? PROPOSAL_PRELIMINARY_PLAN_LABEL : "Plan drawing of your pool showing its length and width"}. ${planCaveat(plan)}`)}" xmlns="http://www.w3.org/2000/svg"><defs>${scene.defs}</defs>${primsToSvg(scene.prims)}${scene.labels.map((l) => `<text x="${l.x}" y="${l.y}" font-size="${l.size}" text-anchor="${l.anchor}" fill="${l.fill}" font-family="Montserrat,sans-serif">${escape(l.text)}</text>`).join("")}</svg>`;
 }
-const GRAIN = `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .42 0 0 0 0 .34 0 0 0 0 .22 0 0 0 .09 0'/></filter><rect width='100%25' height='100%25' filter='url(%23g)'/></svg>")`;
 const SERIF = `'Cormorant Garamond',Georgia,'Times New Roman',serif`;
 const CAPS = `font-family:Montserrat,sans-serif;font-weight:500;text-transform:uppercase;letter-spacing:.16em`;
-const PAPER_HEX = "#faead4";
+const PAPER_HEX = "#ffffff";
 const CSS = `*{box-sizing:border-box}html{background:#e6e2d8;color:#2b2b2b}body{margin:0;font:15px/1.7 'Open Sans',sans-serif}.proposal-book{max-width:1050px;margin:24px auto;padding:0 18px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.proposal-page{--px:56px;position:relative;display:flex;flex-direction:column;background-color:${PAPER_HEX};background-image:${GRAIN};border:1px solid #e3d3b8;box-shadow:0 12px 35px #28282814;margin:24px 0;padding:38px var(--px) 0;min-height:720px;overflow-wrap:anywhere}
+.proposal-page{--px:56px;position:relative;display:flex;flex-direction:column;background-color:${PAPER_HEX};border:1px solid #e3d3b8;box-shadow:0 12px 35px #28282814;margin:24px 0;padding:38px var(--px) 0;min-height:720px;overflow-wrap:anywhere}
 .page-body{flex:1;padding-bottom:30px;position:relative}
 header{position:relative;z-index:2;display:flex;align-items:center;gap:22px;padding-bottom:16px;border-bottom:1px solid #b08d57}
 .brand{display:block;flex:none;line-height:0}header img{width:168px;height:auto}.head-rule{flex:none;width:1px;height:44px;background:#8a6a3a;opacity:.7}.head-title{flex:1;min-width:0}
@@ -527,7 +504,7 @@ h1{font-size:42px;line-height:1.08}h1 em{font-style:italic;color:#8a6a3a}
 .plan.raster{margin:-26px calc(-1*var(--px)) 0;z-index:0}.plan.raster img{display:block;width:100%;height:auto;-webkit-mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,transparent,#000 12%,#000 88%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,transparent,#000 12%,#000 88%,transparent);mask-composite:intersect}
 .plan figcaption{text-align:center;font-size:12.5px;line-height:1.5;color:#5a5142;margin:2px 0 0}.plan figcaption span{display:block}.plan .plan-prelim{font-size:11.5px;color:#1f3443;letter-spacing:.14em}
 .plan.raster figcaption{position:relative;z-index:1;margin:-40px 0 0;padding:0 var(--px)}
-.dim-pill{position:relative;z-index:1;display:flex;align-items:center;gap:22px;margin:12px 0 0}.dim-rule{flex:1;height:1px;background:#b08d57}.dim-text{flex:none;padding:7px 24px;background:#f1dcc0;border-radius:6px;font-size:13px;line-height:1.3;letter-spacing:.2em;color:#4a4339}
+.dim-pill{position:relative;z-index:1;display:flex;align-items:center;gap:22px;margin:12px 0 0}.dim-rule{flex:1;height:1px;background:#b08d57}.dim-text{flex:none;padding:7px 24px;background:#f1ede6;border-radius:6px;font-size:13px;line-height:1.3;letter-spacing:.2em;color:#4a4339}
 .label-heading{display:flex;align-items:center;gap:16px;margin:0 0 12px;font-size:11px;line-height:1.4;color:#1f3443}.label-heading::before,.label-heading::after{content:"";flex:1;height:1px;background:#b08d57}.label-heading.left::before{display:none}
 .vision-copy{position:relative;z-index:1;max-width:72ch;margin:14px auto 0;text-align:center}.vision-copy .lead{font:italic 500 24px/1.38 ${SERIF};color:#1f3443;margin:0 0 8px}.design p{font-size:13px;line-height:1.6;color:#5a5142;margin:4px 0}.design{margin-top:24px}
 p{margin:12px 0}li{margin:7px 0}.intro{max-width:78ch;color:#4a4339}
@@ -544,21 +521,20 @@ p{margin:12px 0}li{margin:7px 0}.intro{max-width:78ch;color:#4a4339}
 .investment{width:100%;border-collapse:collapse;margin-top:20px}.investment caption{text-align:left;font-size:10.5px;line-height:1.5;color:#8a6a3a;padding-bottom:6px}
 .investment td{padding:14px 0;border-bottom:1px solid #d9c7a8;vertical-align:baseline}.investment td:last-child{text-align:right;font:500 20px/1.3 ${SERIF};color:#1f3443;white-space:nowrap}
 .investment .total td{padding:22px 0 18px;border-bottom:1px solid #b08d57;border-top:1px solid #b08d57}.investment .total td:first-child{font:italic 500 26px/1.2 ${SERIF};color:#1f3443}.investment .total td:last-child{font-size:46px;line-height:1.1}
-.investment{margin-top:26px}.terms-grid{margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:0 40px}.terms p,.terms li{font-size:13px;line-height:1.6}.terms ul{padding-left:18px;margin:8px 0}
-.closing .terms-grid{margin-top:8px}
+.investment{margin-top:26px}.design,.terms,.invest+.design{margin-top:26px}.terms p,.terms li{font-size:13px;line-height:1.6}.terms ul{padding-left:18px;margin:8px 0}
 .fine{margin-top:26px;padding-top:14px;border-top:1px solid #b08d57;font-size:12px;line-height:1.55;color:#4a4339}.fine p{margin:6px 0}
 .foot{margin:0 calc(-1*var(--px));background:#1f3443;color:#f4efe3;padding:14px var(--px) 12px}
 footer{display:flex;align-items:center;justify-content:space-between;gap:20px;font-size:10px;line-height:1.5;color:#f4efe3}footer span:last-child{text-align:right;color:#d8c398;padding-bottom:2px;border-bottom:1px solid #d8c398;letter-spacing:.2em}
 .receipt{display:flex;justify-content:space-between;gap:20px;margin-top:6px;font-size:10px;line-height:1.5;color:#c9d0d6;word-break:break-all}.receipt span:last-child{white-space:nowrap;flex:none}
 .proposal-page :is(h1,h2,h3,.prep,.lead,.spec,.project,.investment td:last-child,.investment .total td:first-child){font-variant-numeric:lining-nums;font-feature-settings:"lnum"}
-@media(max-width:600px){.proposal-book{padding:0 8px;margin:8px auto}.proposal-page{--px:18px;padding-top:22px;min-height:0}header{flex-wrap:wrap;gap:10px 14px}.head-rule{display:none}.head-title{order:3;flex-basis:100%}header img{width:132px}.head-status{font-size:8.5px;margin-left:auto}h1{font-size:34px}.cover h1{font-size:44px}.subtitle{font-size:9.5px;letter-spacing:.2em}.project{font-size:18px}.plan.raster{margin-top:-14px}.plan.raster figcaption{margin-top:-18px}.dim-text{font-size:11px;padding:6px 12px;letter-spacing:.12em}.dim-pill{gap:10px}.vision-copy .lead{font-size:21px}.details-head h2{font-size:32px}.entries{grid-template-columns:1fr 1fr}.entry,.entry:nth-child(5n+1),.entry:nth-child(5n){padding:10px 12px 10px 0;border-left:0}.lists{grid-auto-flow:row;grid-auto-columns:auto;margin-top:12px}.scope,.scope:last-child{padding:18px 0 0;margin-top:18px;border-left:0;border-top:1px solid #d9c7a8}.scope:first-child{padding-top:0;margin-top:0;border-top:0}.terms-grid{grid-template-columns:1fr}.investment td:last-child{font-size:18px}.investment .total td:last-child{font-size:32px}footer,.receipt{font-size:9px}}
+@media(max-width:600px){.proposal-book{padding:0 8px;margin:8px auto}.proposal-page{--px:18px;padding-top:22px;min-height:0}header{flex-wrap:wrap;gap:10px 14px}.head-rule{display:none}.head-title{order:3;flex-basis:100%}header img{width:132px}.head-status{font-size:8.5px;margin-left:auto}h1{font-size:34px}.cover h1{font-size:44px}.subtitle{font-size:9.5px;letter-spacing:.2em}.project{font-size:18px}.plan.raster{margin-top:-14px}.plan.raster figcaption{margin-top:-18px}.dim-text{font-size:11px;padding:6px 12px;letter-spacing:.12em}.dim-pill{gap:10px}.vision-copy .lead{font-size:21px}.details-head h2{font-size:32px}.entries{grid-template-columns:1fr 1fr}.entry,.entry:nth-child(5n+1),.entry:nth-child(5n){padding:10px 12px 10px 0;border-left:0}.lists{grid-auto-flow:row;grid-auto-columns:auto;margin-top:12px}.scope,.scope:last-child{padding:18px 0 0;margin-top:18px;border-left:0;border-top:1px solid #d9c7a8}.scope:first-child{padding-top:0;margin-top:0;border-top:0}.investment td:last-child{font-size:18px}.investment .total td:last-child{font-size:32px}footer,.receipt{font-size:9px}}
 @page{size:A4;margin:0}
 @media print{html{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}.proposal-book{max-width:none;margin:0;padding:0}.proposal-page{--px:14mm;page-break-after:always;break-after:page;box-shadow:none;border:0;margin:0;min-height:296.5mm;height:auto;padding:9mm var(--px) 0}.proposal-page:last-child{page-break-after:auto;break-after:auto}.page-body{padding-bottom:2mm}
 body{font-size:13px;line-height:1.5}header{padding-bottom:10px}header img{width:150px}.head-rule{height:38px}.prep{font-size:17px}.head-status{font-size:10px;letter-spacing:.06em}h1{font-size:36px}.cover{padding-top:8px}.cover h1{font-size:54px;margin-bottom:6px}.subtitle{font-size:10.5px}.cover .gold-rule{margin-top:8px}.project{margin-top:8px;font-size:18px}.site{margin-top:0;font-size:12px}.vision-plan{max-height:112mm}.plan figcaption{margin:0}.vision-copy{margin-top:8px}.vision-copy .lead{font-size:22px;line-height:1.3;margin-bottom:6px}.design{margin-top:14px}.label-heading{margin-bottom:8px}
 .plan.raster{margin:-6mm 8mm 0}.plan.raster figcaption{margin:-11mm -8mm 0;padding:0}.dim-pill{margin-top:6px}.dim-text{padding:5px 20px;font-size:12px}
 .details-head{margin-top:12px}.details-head h2{font-size:34px}.details .gold-rule{margin:6px 0 8px}.entries{margin:6px 0 10px}.entry h3{font-size:17px}.entry .spec{font-size:13px}.lists{margin-top:8px;padding-top:10px}.scope li{font-size:12.5px;margin:3px 0}.scope h2{font-size:23px}.scope ul{margin-top:6px}
 .kicker-line{margin-top:16px}.gold-rule{margin:10px 0 4px}p{margin:8px 0}li{margin:5px 0}
-.investment{margin-top:18px}.terms-grid{margin-top:20px}.investment .total td:first-child{font-size:22px}.investment td{padding:9px 0}.investment .total td{padding:14px 0 12px}.investment .total td:last-child{font-size:40px}.fine{margin-top:14px;padding-top:10px}.entry,.vision-plan,.scope,.vision-copy{break-inside:avoid}.foot{padding:10px var(--px) 9px}}`;
+.investment{margin-top:18px}.design,.terms{margin-top:16px}.investment .total td:first-child{font-size:22px}.investment td{padding:9px 0}.investment .total td{padding:14px 0 12px}.investment .total td:last-child{font-size:40px}.fine{margin-top:14px;padding-top:10px}.entry,.vision-plan,.scope,.vision-copy{break-inside:avoid}.foot{padding:10px var(--px) 9px}}`;
 /** A line icon for one scope item: a check, or a circle-slash for what is not included. */
 const itemIcon = (title: string) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/>${title === "Not included" ? '<path d="M5 19L19 5"/>' : title === "Included" ? '<path d="M7.5 12.5l3 3 6-7"/>' : '<circle cx="12" cy="12" r="1.8"/>'}</svg>`;
@@ -577,31 +553,64 @@ export function renderProposalHtml(
     status = proposalStatusLabel(d),
     footerLabel = proposalFooterLabel(d),
     dataLogo = `data:${logo.mimeType};base64,${logo.base64}`,
-    closing = proposalNeedsClosingPage(pages),
-    total = closing ? 3 : 2;
+    layout = proposalLayout(pages),
+    total = layout.length;
   const v = pages.vision,
     dt = pages.details,
     iv = pages.investment;
-  const frame = (i: number, body: string) =>
-    `<article class="proposal-page" aria-labelledby="section-${i}"><header><span class="brand"><img src="${dataLogo}" alt="APEX Designer Pools" width="${logo.width}" height="${logo.height}"></span><span class="head-rule" aria-hidden="true"></span><div class="head-title"><span class="kicker">Custom pool design proposal</span><em class="prep">${escape(v.preparedFor)}</em></div><span class="head-status">${escape(status.line1)}<br>${escape(status.line2)}</span></header><div class="page-body">${body}</div><div class="foot"><footer><span>APEX Designer Pools</span><span>${escape(v.status)}</span></footer><div class="receipt"><span>${escape(footerLabel)}</span><span>${i + 1} / ${total}</span></div></div></article>`;
+  const frame = (i: number, body: string, labelled: boolean) =>
+    `<article class="proposal-page"${labelled ? ` aria-labelledby="section-${i}"` : ""}><header><span class="brand"><img src="${dataLogo}" alt="APEX Designer Pools" width="${logo.width}" height="${logo.height}"></span><span class="head-rule" aria-hidden="true"></span><div class="head-title"><span class="kicker">Custom pool design proposal</span><em class="prep">${escape(v.preparedFor)}</em></div><span class="head-status">${escape(status.line1)}<br>${escape(status.line2)}</span></header><div class="page-body">${body}</div><div class="foot"><footer><span>APEX Designer Pools</span><span>${escape(v.status)}</span></footer><div class="receipt"><span>${escape(footerLabel)}</span><span>${i + 1} / ${total}</span></div></div></article>`;
   const ul = (items: string[]) =>
     `<ul>${items.map((item) => `<li>${escape(item)}</li>`).join("")}</ul>`;
   const scopeUl = (title: string, items: string[]) =>
     `<ul>${items.map((item) => (item === PROPOSAL_TO_BE_CONFIRMED ? `<li class="pending">${escape(item)}</li>` : `<li>${itemIcon(title)}${escape(item)}</li>`)).join("")}</ul>`;
   const planLabel = (plan: NonNullable<typeof v.plan>) =>
-    `${plan.preliminary ? PROPOSAL_PRELIMINARY_PLAN_LABEL : "Plan drawing of your pool showing its length and width"}. ${planCaveat(plan.geometry)}`;
+    plan.raster
+      ? `${PLAN_PAINTED_ALT}${plan.preliminary ? ` ${PROPOSAL_PRELIMINARY_PLAN_LABEL}.` : ""}`
+      : `${plan.preliminary ? PROPOSAL_PRELIMINARY_PLAN_LABEL : "Plan drawing of your pool showing its length and width"}. ${planCaveat(plan.geometry)}`;
   const planFigure = (plan: NonNullable<typeof v.plan>) =>
     plan.raster
-      ? `<figure class="plan raster"><img class="vision-plan" src="data:${planImage.mimeType};base64,${planImage.base64}" alt="${escape(planLabel(plan))}" width="${planImage.width}" height="${planImage.height}"><figcaption>${plan.preliminary ? `<span class="plan-prelim">${PROPOSAL_PRELIMINARY_PLAN_LABEL}</span>` : ""}<span>${escape(planCaveat(plan.geometry))}</span><span>${PROPOSAL_ILLUSTRATION_NOTE}</span></figcaption></figure><div class="dim-pill"><span class="dim-rule"></span><span class="dim-text">${escape(plan.dimensions)}</span><span class="dim-rule"></span></div>`
+      ? `<figure class="plan raster"><img class="vision-plan" src="data:${planImage.mimeType};base64,${planImage.base64}" alt="${escape(planLabel(plan))}" width="${planImage.width}" height="${planImage.height}"><figcaption>${plan.preliminary ? `<span class="plan-prelim">${PROPOSAL_PRELIMINARY_PLAN_LABEL}</span>` : ""}<span>${escape(planCaveat(plan.geometry))}</span><span>${escape(PLAN_PAINTED_NOTE)}</span></figcaption></figure><div class="dim-pill"><span class="dim-rule"></span><span class="dim-text">${escape(plan.dimensions)}</span><span class="dim-rule"></span></div>`
       : `<figure class="plan">${renderProposalPlanSvg(plan.geometry, plan.preliminary, plan.features, palette)}<figcaption>${plan.preliminary ? `<span class="plan-prelim">${PROPOSAL_PRELIMINARY_PLAN_LABEL}</span>` : ""}<span>${escape(planCaveat(plan.geometry))}</span></figcaption></figure>`;
-  const page1 = `<div class="cover"><h1 id="section-0">${escape(PROPOSAL_HEADLINE.lead)}<em>${escape(PROPOSAL_HEADLINE.accent)}</em></h1><p class="subtitle">${escape(v.subtitle)}</p><span class="gold-rule"></span><p class="project">${escape(v.title)}</p><p class="site">${escape(v.site)}</p></div>${v.plan ? planFigure(v.plan) : ""}<div class="vision-copy"><h2 class="sr-only">Your vision</h2><p class="lead">${escape(v.vision)}</p></div><section class="details"><div class="details-head"><h2 id="details-title">${escape(dt.title)}</h2><p class="kicker-line">${escape(dt.eyebrow)}</p></div><span class="gold-rule"></span>${dt.intro.map((t) => `<p class="intro">${escape(t)}</p>`).join("")}${dt.entries.length ? `<div class="entries" style="--n:${Math.min(dt.entries.length, 5)}">${dt.entries.map(renderProposalEntry).join("")}</div>` : ""}<div class="lists">${dt.lists.map((list) => `<section class="scope"><h2>${escape(list.title)}</h2>${scopeUl(list.title, list.items)}</section>`).join("")}</div></section>`;
-  const inv = iv.investment;
-  const terms = `<div class="terms-grid"><section class="terms"><h2 class="label-heading left">Terms</h2>${iv.terms.map((t) => `<p>${escape(t)}</p>`).join("")}</section>${closing ? "" : `<section class="terms"><h2 class="label-heading left">Next steps</h2>${ul(iv.nextSteps)}</section>`}</div>`;
-  const fine = `<div class="fine">${iv.disclosures.map((t) => `<p>${escape(t)}</p>`).join("")}</div>`;
-  const page2 = `<p class="kicker-line">${escape(iv.eyebrow)}</p><h1 id="section-1">${escape(iv.title)}</h1><span class="gold-rule"></span>${iv.paragraphs.map((t) => `<p class="intro">${escape(t)}</p>`).join("")}${inv ? `<table class="investment"><caption>Your estimate</caption><tbody>${inv.rows.map((row) => `<tr><td>${escape(row.label)}</td><td>${formatProposalMoney(row.amountMinor, inv.currency)}</td></tr>`).join("")}<tr class="total"><td>${PROPOSAL_TOTAL_LABEL}</td><td>${formatProposalMoney(inv.totalMinor, inv.currency)}</td></tr></tbody></table>` : ""}<section class="design"><h2 class="label-heading left">The design</h2>${v.design.map((t) => `<p>${escape(t)}</p>`).join("")}</section>${terms}${closing ? "" : fine}`;
-  const page3 = `<div class="closing"><p class="kicker-line">Before you decide</p><h1 id="section-2">Next steps</h1><span class="gold-rule"></span><div class="terms-grid"><section class="terms"><h2 class="label-heading left">What happens next</h2>${ul(iv.nextSteps)}</section></div>${fine}</div>`;
+  const idAttr = (id: string | null) => (id ? ` id="${id}"` : "");
+  const blocks: Record<
+    ProposalBlock,
+    (id: string | null, first: boolean) => string
+  > = {
+    details: (id) =>
+      `<section class="details"><div class="details-head"><h2${idAttr(id)}>${escape(dt.title)}</h2><p class="kicker-line">${escape(dt.eyebrow)}</p></div><span class="gold-rule"></span>${dt.intro.map((t) => `<p class="intro">${escape(t)}</p>`).join("")}${dt.entries.length ? `<div class="entries" style="--n:${Math.min(dt.entries.length, 5)}">${dt.entries.map(renderProposalEntry).join("")}</div>` : ""}<div class="lists">${dt.lists.map((list) => `<section class="scope"><h2>${escape(list.title)}</h2>${scopeUl(list.title, list.items)}</section>`).join("")}</div></section>`,
+    investment: (id) => {
+      const inv = iv.investment;
+      return `<section class="invest"><p class="kicker-line">${escape(iv.eyebrow)}</p><h1${idAttr(id)}>${escape(iv.title)}</h1><span class="gold-rule"></span>${iv.paragraphs.map((t) => `<p class="intro">${escape(t)}</p>`).join("")}${inv ? `<table class="investment"><caption>Your estimate</caption><tbody>${inv.rows.map((row) => `<tr><td>${escape(row.label)}</td><td>${formatProposalMoney(row.amountMinor, inv.currency)}</td></tr>`).join("")}<tr class="total"><td>${PROPOSAL_TOTAL_LABEL}</td><td>${formatProposalMoney(inv.totalMinor, inv.currency)}</td></tr></tbody></table>` : ""}</section>`;
+    },
+    design: (id) =>
+      `<section class="design"><h2 class="label-heading left"${idAttr(id)}>The design</h2>${v.design.map((t) => `<p>${escape(t)}</p>`).join("")}</section>`,
+    terms: (id) =>
+      `<section class="terms"><h2 class="label-heading left"${idAttr(id)}>Terms</h2>${iv.terms.map((t) => `<p>${escape(t)}</p>`).join("")}</section>`,
+    nextSteps: (id, first) =>
+      first
+        ? `<section class="terms"><p class="kicker-line">Before you decide</p><h1${idAttr(id)}>Next steps</h1><span class="gold-rule"></span>${ul(iv.nextSteps)}</section>`
+        : `<section class="terms"><h2 class="label-heading left"${idAttr(id)}>Next steps</h2>${ul(iv.nextSteps)}</section>`,
+    fine: () =>
+      `<div class="fine">${iv.disclosures.map((t) => `<p>${escape(t)}</p>`).join("")}</div>`,
+  };
+  const articles = layout.map((page, i) => {
+    // The first heading on each sheet names it for assistive technology.
+    let named = i === 0,
+      cover = "";
+    if (i === 0)
+      cover = `<div class="cover"><h1 id="section-0">${escape(PROPOSAL_HEADLINE.lead)}<em>${escape(PROPOSAL_HEADLINE.accent)}</em></h1><p class="subtitle">${escape(v.subtitle)}</p><span class="gold-rule"></span><p class="project">${escape(v.title)}</p><p class="site">${escape(v.site)}</p></div>${v.plan ? planFigure(v.plan) : ""}<div class="vision-copy"><h2 class="sr-only">Your vision</h2><p class="lead">${escape(v.vision)}</p></div>`;
+    const body = page
+      .map((block, at) => {
+        const id =
+          !named && block !== "fine" ? ((named = true), `section-${i}`) : null;
+        return blocks[block](id, at === 0);
+      })
+      .join("");
+    return frame(i, cover + body, named);
+  });
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(d.title)} · APEX Designer Pools</title><style>
 @font-face{font-family:Montserrat;src:url(data:${headingFont.mimeType};base64,${headingFont.base64}) format('woff');font-weight:500;font-display:block}@font-face{font-family:'Open Sans';src:url(data:${bodyFont.mimeType};base64,${bodyFont.base64}) format('woff');font-weight:400;font-display:block}@font-face{font-family:'Cormorant Garamond';src:url(data:${serifFont.mimeType};base64,${serifFont.base64}) format('woff');font-weight:500;font-style:normal;font-display:block}@font-face{font-family:'Cormorant Garamond';src:url(data:${serifItalicFont.mimeType};base64,${serifItalicFont.base64}) format('woff');font-weight:500;font-style:italic;font-display:block}
 ${CSS}
-</style></head><body><main class="proposal-book">${frame(0, page1)}${frame(1, page2)}${closing ? frame(2, page3) : ""}</main></body></html>`;
+</style></head><body><main class="proposal-book">${articles.join("")}</main></body></html>`;
 }
