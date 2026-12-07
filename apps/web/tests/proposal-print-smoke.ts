@@ -10,6 +10,7 @@ import { renderProposalPdf } from "../lib/proposal-pdf";
 import {
   documentFixture,
   layoutSweep,
+  randomSweepDocument,
   sweepDocument,
 } from "../lib/proposal-test-fixture";
 import { extractPdfPages } from "../lib/proposal-test-support";
@@ -69,8 +70,22 @@ async function main() {
     }
     // Typical, crowded and sparse documents print to exactly the pages the layout planned, and
     // the PDF has the same number, so "n / N" is true in both.
-    for (const name of Object.keys(layoutSweep)) {
-      const doc = sweepDocument(name);
+    const cases: [string, ReturnType<typeof sweepDocument>][] = [
+      ...Object.keys(layoutSweep).map(
+        (name): [string, ReturnType<typeof sweepDocument>] => [
+          name,
+          sweepDocument(name),
+        ],
+      ),
+      ...Array.from(
+        { length: 12 },
+        (_, i): [string, ReturnType<typeof sweepDocument>] => [
+          `seed ${i + 1}`,
+          randomSweepDocument(i + 1),
+        ],
+      ),
+    ];
+    for (const [name, doc] of cases) {
       const html = renderProposalHtml(doc, PROPOSAL_PALETTES[0]);
       const articles = (html.match(/<article /g) ?? []).length;
       const page = await browser.newPage();
@@ -132,7 +147,8 @@ async function main() {
           `${label}: content printed after "Your investment"`,
         );
       }
-      for (let n = 1; n <= total; n++) {
+      // A page count is printed only when the layout can promise it.
+      for (let n = 1; html.includes(` / ${total}<`) && n <= total; n++) {
         const count = flat.split(`${n}/${total}`).length - 1;
         assert.equal(
           count,

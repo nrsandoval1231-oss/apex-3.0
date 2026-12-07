@@ -11,11 +11,13 @@ import { investmentTableRows, renderProposalPdf } from "./proposal-pdf";
 import {
   documentFixture,
   layoutSweep,
+  randomSweepDocument,
   sweepDocument,
 } from "./proposal-test-fixture";
-import { PROPOSAL_PALETTES } from "./proposal-art";
+import { PLAN_PAINTED_NOTE, PROPOSAL_PALETTES } from "./proposal-art";
 import {
   proposalCustomerDisclosures,
+  proposalPages,
   PROPOSAL_NO_SUBSTITUTES,
   renderProposalHtml,
 } from "./proposal-document";
@@ -32,7 +34,7 @@ describe("deterministic proposal PDF", () => {
     expect(pdf.getPageCount()).toBe(3);
     expect(pdf.getTitle()).toBe(doc.title);
     expect(pdf.getSubject()).toContain(doc.contentHash);
-    expect(first.rendererVersion).toBe("apex-proposal-vector-v10-concept");
+    expect(first.rendererVersion).toBe("apex-proposal-vector-v11-concept");
     expect(first.assetManifest.logo.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(first.assetManifest.fonts.map((f) => f.family)).toEqual([
       "Montserrat",
@@ -258,7 +260,7 @@ describe("deterministic proposal PDF", () => {
       },
     };
     const output = await renderProposalPdf(stored);
-    expect(output.rendererVersion).toBe("apex-proposal-vector-v10-concept");
+    expect(output.rendererVersion).toBe("apex-proposal-vector-v11-concept");
     expect((await PDFDocument.load(output.bytes)).getPageCount()).toBe(2);
   });
   it("embeds the painted illustration only for a spa with a sun shelf, deterministically", async () => {
@@ -271,9 +273,10 @@ describe("deterministic proposal PDF", () => {
     expect(raw).toContain("/DCTDecode");
     expect(first.assetManifest.planImage.sha256).toMatch(/^[a-f0-9]{64}$/);
     const text = (await extractPdfPages(first.bytes)).join(" ");
-    expect(text.replace(/\s+/g, " ")).toContain(
-      "Representative illustration; not to scale and not your pool's layout.",
-    );
+    const flat = text.replace(/\s+/g, " ");
+    // One caption, not two: the painted note replaces the drawn plan's caveat.
+    expect(flat).toContain(PLAN_PAINTED_NOTE);
+    expect(flat.split("Representative illustration").length - 1).toBe(1);
     expect(text).toContain("20 × 10 FT");
     const drawn = documentFixture();
     drawn.scope.inclusions = ["Raised spa"];
@@ -282,9 +285,72 @@ describe("deterministic proposal PDF", () => {
       "/DCTDecode",
     );
     expect((await extractPdfPages(other.bytes)).join(" ")).not.toContain(
-      "Representative illustration; not to scale and not your pool's layout.",
+      "not your pool's layout",
     );
   });
+  it("starts the painted plan below the project site line, never over it", async () => {
+    const original = PDFPage.prototype.drawImage,
+      originalText = PDFPage.prototype.drawText,
+      tops: number[] = [],
+      siteLines: number[] = [];
+    const doc = documentFixture();
+    doc.scope.inclusions = ["Raised spa", "Sun shelf", "Deck bubblers"];
+    const site = proposalPages(doc).vision.site.replace(/\s+/g, " ");
+    const spies = [
+      vi.spyOn(PDFPage.prototype, "drawImage").mockImplementation(function (
+        this: PDFPage,
+        image,
+        options,
+      ) {
+        // The logo is drawn in the header; the plan is the large picture.
+        if (options!.width! > 400) tops.push(options!.y! + options!.height!);
+        return original.call(this, image, options);
+      }),
+      vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (
+        this: PDFPage,
+        text,
+        options,
+      ) {
+        if (
+          text.trim().length >= 12 &&
+          options!.y! > 500 &&
+          site.includes(text.trim())
+        )
+          siteLines.push(options!.y!);
+        return originalText.call(this, text, options);
+      }),
+    ];
+    try {
+      await renderProposalPdf(doc);
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
+    expect(tops).toHaveLength(1);
+    expect(siteLines.length).toBeGreaterThan(0);
+    expect(tops[0]).toBeLessThan(Math.min(...siteLines) - 2);
+  });
+  it("numbers the browser footer only when it can promise the PDF's page count", async () => {
+    let exact = 0,
+      checked = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const doc = randomSweepDocument(seed),
+        html = renderProposalHtml(doc),
+        articles = (html.match(/<article /g) ?? []).length,
+        pdfPages = await extractPdfPages((await renderProposalPdf(doc)).bytes);
+      checked++;
+      if (html.includes(`1 / ${articles}`)) {
+        exact++;
+        expect(pdfPages.length, `seed ${seed}`).toBe(articles);
+        pdfPages.forEach((page, index) =>
+          expect(page, `seed ${seed}`).toContain(
+            `${index + 1} / ${pdfPages.length}`,
+          ),
+        );
+      }
+    }
+    // The generated proposals are realistic ones, so nearly all of them are promised exactly.
+    expect(exact).toBeGreaterThanOrEqual(checked - 4);
+  }, 120_000);
   it("never loses page-one content or draws it under the footer band, however much there is", async () => {
     const longVision = documentFixture();
     longVision.vision =

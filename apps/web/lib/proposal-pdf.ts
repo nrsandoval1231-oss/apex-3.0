@@ -20,8 +20,7 @@ import {
 import {
   buildPoolScene,
   DEFAULT_PROPOSAL_PALETTE,
-  PLAN_PAINTED_NOTE,
-  planCaveat,
+  planCaption,
   type Prim,
   type ProposalPalette,
 } from "./proposal-art";
@@ -37,7 +36,13 @@ import {
   validateProposalDocument,
   type ProposalDocument,
 } from "./proposal-document";
-import { proposalLayout, type ProposalBlock } from "./proposal-layout";
+import {
+  detailsAsColumns,
+  PLAN_GROW,
+  planGrows,
+  proposalLayout,
+  type ProposalBlock,
+} from "./proposal-layout";
 
 const bytes = (base64: string) =>
   Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
@@ -532,11 +537,24 @@ export async function renderProposalPdf(
       measuredLists = lists.map((list) =>
         listLines(list.items, listWidth, listSize),
       ),
-      listsHeight =
-        lists.length > 1
+      asColumns = detailsAsColumns(d2),
+      stacked = lists.map((list) =>
+        list.items.map((item) =>
+          wrap(`• ${item}`, body, listSize, contentWidth - 8),
+        ),
+      ),
+      listsHeight = !lists.length
+        ? 0
+        : asColumns
           ? 30 +
             Math.max(...measuredLists.map((m) => m.length)) * listSize * 1.45
-          : lists.reduce((sum, list) => sum + 22 + list.items.length * 13, 0),
+          : stacked.reduce(
+              (sum, items) =>
+                sum +
+                28 +
+                items.reduce((s, l) => s + l.length * listSize * 1.55 + 2, 0),
+              0,
+            ),
       introLines = d2.intro.flatMap((text) =>
         wrap(text, body, 9, contentWidth),
       );
@@ -549,6 +567,7 @@ export async function renderProposalPdf(
       listSize,
       measuredLists,
       listsHeight,
+      asColumns,
       introLines,
       height:
         50 +
@@ -558,10 +577,7 @@ export async function renderProposalPdf(
         6,
     };
   };
-  const drawDetails = (
-    m: ReturnType<typeof measureDetails>,
-    floorAt = floor,
-  ) => {
+  const drawSelections = (m: ReturnType<typeof measureDetails>) => {
     // The Details: serif title with the small-caps kicker beside it and a short gold rule.
     ensure(60);
     y -= 8;
@@ -614,8 +630,11 @@ export async function renderProposalPdf(
       y -= height;
     }
     if (m.rows.length) y -= 10;
+  };
+  const drawLists = (m: ReturnType<typeof measureDetails>) => {
     if (!m.lists.length) return;
-    if (m.lists.length > 1 && y - m.listsHeight - 6 >= floorAt) {
+    if (m.asColumns) {
+      ensure(m.listsHeight + 6);
       rule(margin, y, contentWidth, hairline, 0.6);
       y -= 6;
       const top = y;
@@ -698,48 +717,41 @@ export async function renderProposalPdf(
   y = coverBottom;
   // Everything below the plan is measured first so the plan takes the space that is left.
   const captionLines = v.plan
-      ? wrap(planCaveat(v.plan.geometry), body, 8.5, contentWidth)
-      : [],
-    noteLines = v.plan?.raster
-      ? wrap(PLAN_PAINTED_NOTE, body, 8.5, contentWidth)
+      ? wrap(planCaption(v.plan), body, 8.5, contentWidth)
       : [],
     captionHeight = v.plan
-      ? (v.plan.preliminary ? 12 : 0) +
-        (captionLines.length + noteLines.length) * 10.5 +
-        6
+      ? (v.plan.preliminary ? 12 : 0) + captionLines.length * 10.5 + 6
       : 0,
     pillHeight = v.plan?.raster ? 38 : 0,
     leadFont = display(v.vision, serifItalic),
     leadSize = 14.5,
     leadLines = wrap(v.vision, leadFont, leadSize, contentWidth - 60),
     visionHeight = leadLines.length * 19.5 + 14;
-  const details = measureDetails(),
-    planMin = v.plan?.raster ? 200 * 0.78 : 150,
+  // The layout decides what sits on the cover; the plan takes the space that is left. When The
+  // Details have left the cover the painted plan is drawn wider than the page body.
+  const detailsOnCover = layout[0].includes("details"),
+    details = measureDetails(),
+    grow = planGrows(pages, layout) ? PLAN_GROW : 1,
     planFull = v.plan?.raster
-      ? (pageWidth * planImage.height) / planImage.width
+      ? (pageWidth * grow * planImage.height) / planImage.width
       : 0;
   const base = captionHeight + pillHeight + visionHeight + 6;
-  const room = coverBottom - pageOneFloor;
-  // The plan the layout planned fits only if The Details really fits beside it; otherwise it
-  // moves to the next page rather than being squeezed or drawn under the footer band.
-  const detailsOnCover =
-    layout[0].includes("details") && room - base - details.height >= planMin;
   const below = base + (detailsOnCover ? details.height : 0);
   // With The Details on the cover the plan's faded foot sits under the caption; without it
   // there is room to keep the caption clear of the picture.
-  const fall = detailsOnCover ? 0.78 : 0.88;
+  const fall = detailsOnCover ? 0.78 : 0.94;
   const planTop = y;
   let belowTop = y;
   let coverDrawn = false;
   if (v.plan?.raster) {
-    // The painted plan is full width with soft edges: the top fade sits under the headline
-    // block and the bottom fade under the caption, so it consumes less than its full height.
-    const imageHeight = Math.max(
+    // The painted plan has soft edges and starts below the headline block; its bottom fade sits
+    // under the caption, so it consumes less than its full height.
+    const imageTop = planTop - 6,
+      imageHeight = Math.max(
         200,
-        Math.min(planFull, (planTop - pageOneFloor - below) / fall),
+        Math.min(planFull, (imageTop - pageOneFloor - below) / fall),
       ),
-      imageWidth = (imageHeight * planImage.width) / planImage.height,
-      imageTop = planTop + imageHeight * 0.12;
+      imageWidth = (imageHeight * planImage.width) / planImage.height;
     page.drawImage(planPicture!, {
       x: (pageWidth - imageWidth) / 2,
       y: imageTop - imageHeight,
@@ -748,7 +760,7 @@ export async function renderProposalPdf(
     });
     drawCover();
     coverDrawn = true;
-    belowTop = planTop - imageHeight * fall;
+    belowTop = imageTop - imageHeight * fall;
   } else if (v.plan) {
     const scene = buildPoolScene(v.plan.geometry, {
         features: v.plan.features,
@@ -789,7 +801,7 @@ export async function renderProposalPdf(
       );
       y -= 12;
     }
-    for (const line of [...captionLines, ...noteLines]) {
+    for (const line of captionLines) {
       centred(line, y, 8.5, body, mute);
       y -= 10.5;
     }
@@ -835,7 +847,10 @@ export async function renderProposalPdf(
     y -= 19.5;
   }
   y -= 8;
-  if (detailsOnCover) drawDetails(details, pageOneFloor);
+  if (detailsOnCover) {
+    drawSelections(details);
+    drawLists(details);
+  }
 
   const drawInvestment = () => {
     ensure(140);
@@ -917,7 +932,8 @@ export async function renderProposalPdf(
     }
   };
   const drawBlock = (block: ProposalBlock, first: boolean) => {
-    if (block === "details") drawDetails(measureDetails());
+    if (block === "details") drawSelections(measureDetails());
+    else if (block === "scope") drawLists(measureDetails());
     else if (block === "investment") drawInvestment();
     else if (block === "design") {
       sectionHeading("The design");
@@ -939,11 +955,10 @@ export async function renderProposalPdf(
         paragraph(`• ${item}`, 10, body, 8, 3, mute);
     } else drawFine();
   };
-  const later = layout.slice(1).map((blocks) => [...blocks]);
-  if (layout[0].includes("details") && !detailsOnCover)
-    later[0].unshift("details");
+  const later = layout.slice(1);
   const pageTitles: Record<ProposalBlock, string> = {
     details: d2.title,
+    scope: d2.title,
     investment: p3.title,
     nextSteps: "Next steps",
     design: "Your proposal",

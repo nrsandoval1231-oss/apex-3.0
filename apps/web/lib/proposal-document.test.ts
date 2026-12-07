@@ -971,6 +971,7 @@ describe("customer-safe architectural proposal document", () => {
       );
       expect(painted).not.toContain('<svg class="vision-plan"');
       expect(painted).toContain(PLAN_PAINTED_NOTE.replace(/'/g, "&#39;"));
+      expect(painted.split("Representative illustration").length - 1).toBe(2);
       expect(painted).toContain(
         'alt="Representative illustration of a pool with a spa and sun shelf; not your pool&#39;s layout. Preliminary plan, not for construction."',
       );
@@ -992,6 +993,11 @@ describe("customer-safe architectural proposal document", () => {
         "Water features by others",
         "Outdoor furniture not included",
         "Dining set not included",
+        "Shade structure by others",
+        "Ramada excluded",
+        "Cabana not included",
+        "Arbor not included",
+        "Patio furniture not included",
       ]) {
         const doc = rich();
         doc.scope.exclusions = [excluded];
@@ -1006,6 +1012,18 @@ describe("customer-safe architectural proposal document", () => {
       expect(detectPoolFeatures(["Excludes spa"]).spa).toBe(false);
       expect(detectPoolFeatures(["Spa prep only"]).spa).toBe(false);
       expect(detectPoolFeatures(["Rough-in for spa"]).spa).toBe(false);
+      for (const phrase of [
+        "Spa by owner",
+        "Spa (separate contract)",
+        "Spa quoted separately",
+        "Spa alternate",
+        "Add alternate: spa",
+        "Pre-plumb spa",
+        "Pre-plumbed spa",
+        "Spa allowance only",
+        "Owner-supplied spa",
+      ])
+        expect(detectPoolFeatures([phrase]).spa, phrase).toBe(false);
       expect(detectPoolFeatures(["Raised spa with spillway"]).spa).toBe(true);
     });
     it("escapes customer text everywhere, including beside the illustration", () => {

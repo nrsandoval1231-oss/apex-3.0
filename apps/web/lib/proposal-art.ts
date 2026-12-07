@@ -283,10 +283,10 @@ const FEATURE_PATTERNS: Record<keyof PoolFeatures, RegExp> = {
 // "existing" is deliberately here: an existing spa is not part of the new work, and drawing
 // nothing is the safe error for an illustration.
 const NEGATED_BEFORE =
-  /\b(?:no|without|remove|removal|demolish|demolition|demo|existing|optional|future|stub|exclude|excludes|excluding|excluded|prep|rough-in|rough in)\b/i;
+  /\b(?:no|without|remove|removal|demolish|demolition|demo|existing|optional|future|stub|exclude|excludes|excluding|excluded|prep|rough-in|rough in|pre-?plumb(?:ed)?|alternate|separate|allowance|owner[- ](?:supplied|provided)|by owner)\b/i;
 // Words after the feature that rule it out, defer it or hand it to someone else.
 const NEGATED_AFTER =
-  /\b(?:not|excluded|omitted|removed|by others|optional|future|ready|stub|later|phase|prep|rough-in|rough in)\b/i;
+  /\b(?:not|excluded|omitted|removed|by others|by owner|owner[- ]supplied|owner[- ]provided|separate(?:ly)?|alternate|allowance only|optional|future|ready|stub|later|phase|prep|rough-in|rough in)\b/i;
 /**
  * Features come only from the items given (scope inclusions and selected material names).
  * Within an item a match is ignored when a hyphen follows ("spa-like") or when it is
@@ -308,6 +308,8 @@ export function detectPoolFeatures(items: readonly string[]): PoolFeatures {
             .slice(0, match.index)
             .split(/[,;:.()]/)
             .pop() ?? "";
+        // "Add alternate: spa" names the feature after a colon, so the whole item is read.
+        if (/\balternates?\b/i.test(item)) continue;
         const after = item.slice(end).split(/[;.\n]/)[0];
         if (NEGATED_AFTER.test(after)) continue;
         if (NEGATED_BEFORE.test(clause.trim().split(/\s+/).slice(-3).join(" ")))
@@ -322,7 +324,7 @@ export const PLAN_ILLUSTRATION_CAVEAT =
   "Representative illustration — furnishings, planting, steps and finishes are illustrative; the scope and selections pages govern.";
 /** Always shown with the painted illustration, which is a generic design and not this pool. */
 export const PLAN_PAINTED_NOTE =
-  "Representative illustration; not to scale and not your pool's layout. Structures, furniture and water features shown are not included unless listed in your scope.";
+  "Representative illustration, not to scale and not your pool's layout. Furnishings, planting, steps and finishes are illustrative; structures, furniture and water features are not included unless listed in your scope. The scope and selections pages govern.";
 export const PLAN_NOT_TO_SCALE = "Not to scale.";
 /** The pool's drawn aspect ratio is held to a drawable range; outside it the plan is not to scale. */
 export const planRatio = (plan: { length: number; width: number }) =>
@@ -334,6 +336,11 @@ export const planCaveat = (plan: { length: number; width: number }) =>
   planIsClamped(plan)
     ? `${PLAN_ILLUSTRATION_CAVEAT} ${PLAN_NOT_TO_SCALE}`
     : PLAN_ILLUSTRATION_CAVEAT;
+/** The one caption under a plan: the painted picture's own note, or the drawn plan's caveat. */
+export const planCaption = (plan: {
+  geometry: { length: number; width: number };
+  raster: boolean;
+}) => (plan.raster ? PLAN_PAINTED_NOTE : planCaveat(plan.geometry));
 /** One formatter for the plan label and the design text. */
 export const formatDimensions = (plan: {
   length: number;
