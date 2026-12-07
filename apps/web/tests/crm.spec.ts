@@ -733,3 +733,38 @@ test("an inquiry address becomes the customer's property and the proposal's proj
     "500 Fictional Cove, Lubbock, TX 79423",
   );
 });
+
+test("the calendar shows an open opportunity's consultation and follow-up, linking to it", async ({
+  page,
+}, info) => {
+  await signIn(page);
+  const today = localDateKey();
+  const name = `Fictional calendar lead ${info.project.name}-${randomUUID()}`;
+  const created = await page.request.post("/api/opportunities", {
+    headers,
+    data: {
+      name,
+      email: "calendar-lead@example.com",
+      division: "designer-pools",
+      details: "Fictional consultation fixture",
+      source: "manual",
+      consultationDate: today,
+      nextFollowUp: today,
+    },
+  });
+  expect(created.ok()).toBe(true);
+  const { id } = await created.json();
+  await page.goto(`/calendar?date=${today}`);
+  await page
+    .getByRole("button", { name: `All day, Consultation: ${name}` })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(`Consultation: ${name}`);
+  await expect(
+    dialog.getByRole("link", { name: /Open opportunity/ }),
+  ).toHaveAttribute("href", `/opportunities/${id}`);
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: `All day, Follow up: ${name}` }),
+  ).toBeVisible();
+});

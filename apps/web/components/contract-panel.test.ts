@@ -74,7 +74,7 @@ describe("formatContractInstant", () => {
   it("formats an ISO instant in the viewer's zone with a short zone name", () => {
     expect(
       formatContractInstant("2026-11-28T14:30:00.000Z", "America/Chicago"),
-    ).toBe("Nov 28, 2026, 8:30 AM CST");
+    ).toBe("Nov 28, 2026, 8:30 AM CST (14:30 UTC)");
     expect(formatContractInstant("2026-11-28T14:30:00.000Z", "UTC")).toBe(
       "Nov 28, 2026, 2:30 PM UTC",
     );

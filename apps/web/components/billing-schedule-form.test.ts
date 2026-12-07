@@ -34,6 +34,14 @@ describe("milestoneHeading", () => {
       "Start of work · Deposit",
     );
   });
+  it("matches the kind as a whole word only", () => {
+    expect(milestoneHeading("Finalization", "Final")).toBe(
+      "Finalization · Final",
+    );
+    expect(milestoneHeading("Final walkthrough", "Final")).toBe(
+      "Final walkthrough",
+    );
+  });
   it("does not repeat the kind after a change-order label", () => {
     expect(
       milestoneHeading("Change order #1", milestoneKindLabel("change-order")),

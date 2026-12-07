@@ -20,6 +20,7 @@ import {
   INQUIRY_RECEIPT_SUMMARY,
   inquiryFacts,
   isInquiryReceipt,
+  withoutDuplicateReceipts,
 } from "../lib/inquiry-display";
 import {
   divisionLabels as divisions,
@@ -969,7 +970,9 @@ export function OpportunityDetail({ id }: { id: string }) {
         action={<Button onClick={refreshDetail}>Retry</Button>}
       />
     );
-  const activities = loaded?.activities ?? snapshotActivities;
+  const activities = withoutDuplicateReceipts(
+    loaded?.activities ?? snapshotActivities,
+  );
   const inquiries = loaded?.inquiries ?? snapshotInquiries;
   async function addNote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

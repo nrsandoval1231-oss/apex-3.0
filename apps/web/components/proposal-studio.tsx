@@ -6,6 +6,7 @@ import type { contractReviewPacket } from "../lib/proposal-handoff";
 import type { ProposalDesignOption } from "./proposal-launchpad";
 import { ProposalContract } from "./proposal-contract";
 import type { ContractState } from "./contract-panel";
+import { isEstimateLocked } from "../lib/estimate-lock";
 import { formatStaffDate, formatStaffDateTime } from "../lib/staff-time";
 import { statusLabel } from "../lib/status-label";
 import {
@@ -94,14 +95,12 @@ export function ProposalStudio({
   const [designRevisionId, setDesignRevisionId] = useState("");
   // The library shows a loading note until the first fetch settles, never "No proposals yet".
   const [sourcesLoaded, setSourcesLoaded] = useState<Loaded>("loading");
-  // Proposals whose contract is executed (from GET /api/contracts and the contract panel).
-  const [executedProposals, setExecutedProposals] = useState<
-    ReadonlySet<string>
-  >(new Set());
-  const [opportunityStage, setOpportunityStage] = useState<{
-    id: string;
-    stage: string;
-  } | null>(null);
+  // Each proposal's contract state (from GET /api/contracts and the contract panel). The
+  // estimate lock depends on it, so it is unknown until the first answer settles.
+  const [contractStates, setContractStates] = useState<
+    ReadonlyMap<string, string>
+  >(new Map());
+  const [contractsStatus, setContractsStatus] = useState<Loaded>("loading");
   const [selected, setSelected] = useState(initialProposalId);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [selectedVersion, setSelectedVersion] = useState("");
@@ -156,34 +155,32 @@ export function ProposalStudio({
     });
     setSourcesLoaded("ready");
   }, []);
-  // Which proposals have an executed contract; a failure only hides the library badge.
+  // Merges the contract states into what is known; a failure keeps the lock "unknown".
   const loadContracts = useCallback(async () => {
     try {
       const response = await fetch("/api/contracts", { cache: "no-store" });
       const result = await readJsonBody(response);
-      if (!response.ok || !Array.isArray(result)) return;
-      setExecutedProposals(
-        new Set(
-          result
-            .filter(
-              (row: { state?: string; proposalId?: string }) =>
-                row.state === "executed" && typeof row.proposalId === "string",
-            )
-            .map((row: { proposalId: string }) => row.proposalId),
-        ),
-      );
+      if (!response.ok || !Array.isArray(result))
+        throw new Error("contracts unavailable");
+      setContractStates((previous) => {
+        const next = new Map(previous);
+        for (const row of result as { state?: string; proposalId?: string }[])
+          if (typeof row.proposalId === "string" && row.state)
+            next.set(row.proposalId, row.state);
+        return next;
+      });
+      setContractsStatus("ready");
     } catch {
-      // The contract panel still reports the state for the selected proposal.
+      setContractsStatus("failed");
     }
   }, []);
   const noteContract = useCallback(
     (proposalId: string, state: ContractState | null) => {
-      setExecutedProposals((previous) => {
-        if (previous.has(proposalId) === (state === "executed"))
-          return previous;
-        const next = new Set(previous);
-        if (state === "executed") next.add(proposalId);
-        else next.delete(proposalId);
+      setContractStates((previous) => {
+        if ((previous.get(proposalId) ?? null) === state) return previous;
+        const next = new Map(previous);
+        if (state === null) next.delete(proposalId);
+        else next.set(proposalId, state);
         return next;
       });
     },
@@ -204,35 +201,17 @@ export function ProposalStudio({
       setSourcesLoaded("failed");
       setError(cause.message);
     });
-    void loadContracts();
-  }, [loadSources, loadContracts]);
+  }, [loadSources]);
+  const manager = data?.role === "manager" || data?.role === "admin";
+  useEffect(() => {
+    if (manager) void loadContracts();
+  }, [manager, loadContracts]);
   // The estimate belongs to the opportunity, which a proposal opened by link (?id=) also
   // names: the builder must load for it, and nothing is generated until it has.
   const effectiveOpportunityId =
     opportunityId ||
     sources.proposals.find((entry) => entry.id === selected)?.opportunityId ||
     "";
-  // A won opportunity's estimate is locked; its stage comes from the opportunity itself.
-  useEffect(() => {
-    if (!effectiveOpportunityId) return;
-    let alive = true;
-    void fetch(
-      `/api/opportunities/${encodeURIComponent(effectiveOpportunityId)}`,
-      { cache: "no-store" },
-    )
-      .then(async (response) => {
-        const result = await readJsonBody(response);
-        if (alive && response.ok && typeof result?.lead?.stage === "string")
-          setOpportunityStage({
-            id: effectiveOpportunityId,
-            stage: result.lead.stage,
-          });
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [effectiveOpportunityId]);
   useEffect(() => {
     setHandoff(null);
     if (!selected) {
@@ -269,10 +248,16 @@ export function ProposalStudio({
         description="A manager or administrator is required to prepare and approve proposals."
       />
     );
-  const estimateLocked =
-    (opportunityStage?.id === effectiveOpportunityId &&
-      opportunityStage?.stage === "won") ||
-    (detail?.status === "accepted" && executedProposals.has(detail.id));
+  // Locked only by an executed contract on a proposal of this opportunity; until that
+  // is known (or if it could not be checked) nothing may be saved or generated.
+  const estimateLocked = isEstimateLocked({
+    opportunityId: effectiveOpportunityId,
+    proposals: sources.proposals,
+    contracts: contractStates,
+  });
+  const lockUnknown =
+    !!effectiveOpportunityId && contractsStatus !== "ready" && !estimateLocked;
+  const generateBlocked = estimateLocked || lockUnknown;
   const builderDesigns = sources.designs.filter(
     (entry) => entry.opportunityId === effectiveOpportunityId,
   );
@@ -503,18 +488,25 @@ export function ProposalStudio({
             <Button
               type="button"
               variant="primary"
-              disabled={waitingForEstimate || estimateLocked}
+              disabled={waitingForEstimate || generateBlocked}
               onClick={() => void generate("preliminary")}
             >
               {busy ? "Working…" : "Generate Proposal"}
             </Button>
             <Button
               type="button"
-              disabled={waitingForEstimate || estimateLocked}
+              disabled={waitingForEstimate || generateBlocked}
               onClick={() => void generate("contract-ready")}
             >
               Generate contract-ready proposal
             </Button>
+            {lockUnknown && (
+              <p role={contractsStatus === "failed" ? "alert" : "status"}>
+                {contractsStatus === "failed"
+                  ? "The contract status could not be checked, so generating is turned off. Reload to try again."
+                  : "Checking contract…"}
+              </p>
+            )}
             <p>
               Generate Proposal makes a preliminary draft; anything missing is
               marked “to be confirmed”. A contract-ready proposal can be
@@ -578,7 +570,7 @@ export function ProposalStudio({
                   </span>
                   <span>
                     Created {formatStaffDate(proposal.createdAt)}
-                    {executedProposals.has(proposal.id) &&
+                    {contractStates.get(proposal.id) === "executed" &&
                       " · Contract executed"}
                   </span>
                 </button>
@@ -722,7 +714,7 @@ export function ProposalStudio({
                 )}
               <Button
                 type="button"
-                disabled={waitingForEstimate || estimateLocked}
+                disabled={waitingForEstimate || generateBlocked}
                 onClick={() => void generate("preliminary", true)}
               >
                 Generate revised proposal

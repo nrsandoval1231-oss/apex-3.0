@@ -206,6 +206,11 @@ export function EstimateBuilder({
   useEffect(() => {
     stateCallback.current = onStateChange;
   });
+  // A locked estimate never restores kept edits, reports unsaved work or guards leaving.
+  const readOnlyRef = useRef(readOnly);
+  useEffect(() => {
+    readOnlyRef.current = readOnly;
+  });
 
   const badPrice = draft.lines.find((line) => badMoney(prices[line.id] ?? ""));
   const feeInvalid =
@@ -215,6 +220,7 @@ export function EstimateBuilder({
     (draft.fee.kind === "fixed" && badMoney(feeAmount));
   const unparsed = !!badPrice || feeInvalid;
   const dirty =
+    !readOnly &&
     loaded &&
     (unparsed || JSON.stringify(draft) !== (saved ? saved.json : baseline));
   useEffect(() => {
@@ -347,7 +353,7 @@ export function EstimateBuilder({
         opportunityId,
         version,
       });
-      const kept = readSavedDraft(key);
+      const kept = readOnlyRef.current ? null : readSavedDraft(key);
       if (kept) {
         try {
           const keptDraft = parseEstimateDraft(JSON.parse(kept));
@@ -376,7 +382,7 @@ export function EstimateBuilder({
         tenantId: result.tenantId,
         opportunityId,
       }).find((entry) => entry.key !== key);
-      setOlder(other ?? null);
+      setOlder(readOnlyRef.current ? null : (other ?? null));
       setLoaded(true);
     })().catch((cause) => {
       if (alive)
@@ -404,11 +410,28 @@ export function EstimateBuilder({
   useEffect(() => {
     keyRef.current = storageKey;
   });
+  // Locking after load drops anything typed: the saved estimate is what is shown.
   useEffect(() => {
-    if (!storageKey || !loaded) return;
+    if (!readOnly || !loaded) return;
+    try {
+      adopt(
+        saved
+          ? parseEstimateDraft(JSON.parse(saved.json))
+          : emptyEstimateDraft(),
+        saved ? { id: saved.id, version: saved.version } : null,
+      );
+    } catch {
+      setReloadKey((key) => key + 1);
+    }
+    setOlder(null);
+    // Only the moment the lock turns on matters, not later changes to `saved`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readOnly, loaded]);
+  useEffect(() => {
+    if (readOnly || !storageKey || !loaded) return;
     if (dirty) writeSavedDraft(storageKey, JSON.stringify(draft));
     else clearSavedDraft(storageKey);
-  }, [storageKey, loaded, dirty, draft]);
+  }, [readOnly, storageKey, loaded, dirty, draft]);
 
   // Prefill the pool title and description once per chosen design revision (blanks only),
   // so clearing a field on purpose is never undone.
@@ -856,7 +879,7 @@ export function EstimateBuilder({
         </div>
       </div>
       {readOnly && (
-        <p className="proposal-notice" role="note">
+        <p className="proposal-notice" id="estimate-locked-note" role="status">
           {ESTIMATE_LOCKED_NOTE}
         </p>
       )}
@@ -875,7 +898,7 @@ export function EstimateBuilder({
           {notice}
         </p>
       )}
-      {older && (
+      {older && !readOnly && (
         <div className="proposal-notice" role="group" aria-label="Kept edits">
           <p>
             Unsaved edits are kept in this browser tab from{" "}
@@ -893,7 +916,11 @@ export function EstimateBuilder({
         </div>
       )}
 
-      <fieldset className="estimate-lock" disabled={readOnly}>
+      <fieldset
+        className="estimate-lock"
+        disabled={readOnly}
+        aria-describedby={readOnly ? "estimate-locked-note" : undefined}
+      >
         <fieldset className="estimate-section">
           <legend>Pool</legend>
           <label>

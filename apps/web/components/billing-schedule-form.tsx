@@ -250,7 +250,9 @@ export function milestoneKindLabel(kind: string): string {
  * ("Deposit", "Change order #1").
  */
 export function milestoneHeading(label: string, kindLabel: string): string {
-  return label.trim().toLowerCase().startsWith(kindLabel.trim().toLowerCase())
+  const text = label.trim().toLowerCase();
+  const kind = kindLabel.trim().toLowerCase();
+  return text === kind || text.startsWith(`${kind} `)
     ? label
     : `${label} · ${kindLabel}`;
 }

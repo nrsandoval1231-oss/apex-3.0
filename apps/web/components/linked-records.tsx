@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { readJsonBody } from "../lib/read-json";
+import { useOperations } from "./operations-provider";
 import {
   opportunityHref,
   opportunityLinks,
@@ -29,7 +30,11 @@ function useLinks(load: () => Promise<RecordLink[]>, key: string) {
     key: string;
     links: RecordLink[];
   } | null>(null);
+  // Proposals and jobs are for managers and administrators; members get no lookup.
+  const { data } = useOperations();
+  const allowed = !!data && data.role !== "member";
   useEffect(() => {
+    if (!allowed) return;
     let alive = true;
     load()
       .then((links) => {
@@ -44,7 +49,7 @@ function useLinks(load: () => Promise<RecordLink[]>, key: string) {
     };
     // `load` is rebuilt every render; `key` names what it reads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, allowed]);
   return state?.key === key ? state.links : [];
 }
 

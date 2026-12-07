@@ -242,7 +242,7 @@ function CalendarWorkspace({
                           openerRef.current = interaction.currentTarget;
                           setInspected(event);
                         }}
-                        aria-label={`${timeLabel(event.time)}, ${calendarKindLabels[event.kind].name}: ${event.title}`}
+                        aria-label={`${timeLabel(event.time)}, ${event.title}`}
                       >
                         <span className="event-time">
                           {timeLabel(event.time)}

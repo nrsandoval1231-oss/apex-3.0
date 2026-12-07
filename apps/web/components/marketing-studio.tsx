@@ -774,6 +774,16 @@ export function MarketingStudio() {
                   </span>
                 </article>
               ))}
+            {!hasLoaded && (
+              <Empty
+                title={loading ? "Loading campaigns…" : "Campaigns unavailable"}
+                detail={
+                  loading
+                    ? "Marketing records are loading."
+                    : "Load current marketing records to see campaigns."
+                }
+              />
+            )}
             {hasLoaded &&
               !snapshot.campaigns.some(
                 (c) => c.division === selectedDivision,

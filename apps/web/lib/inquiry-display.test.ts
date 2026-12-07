@@ -4,6 +4,7 @@ import {
   inquiryFacts,
   isInquiryReceipt,
   landingPagePath,
+  withoutDuplicateReceipts,
 } from "./inquiry-display";
 
 const inquiry = (payload: Record<string, unknown>) => ({
@@ -11,6 +12,11 @@ const inquiry = (payload: Record<string, unknown>) => ({
   payload: {
     submissionId: "11111111-1111-4111-8111-111111111111",
     consent: true,
+    details: "I would like a quote for a new pool.",
+    serviceInterest: "New pool",
+    email: "fictional@example.test",
+    phone: "",
+    projectAddress: "12 Fictional Way",
     landingPage: "https://example.test/contact?utm_source=google#form",
     attribution: {},
     ...payload,
@@ -49,6 +55,10 @@ describe("inquiryFacts", () => {
     const facts = inquiryFacts(inquiry({}), "America/Chicago");
     expect(facts).toEqual([
       { label: "Received", value: "Dec 7, 2026, 7:48 AM CST" },
+      { label: "Message", value: "I would like a quote for a new pool." },
+      { label: "Service interest", value: "New pool" },
+      { label: "Email", value: "fictional@example.test" },
+      { label: "Project address", value: "12 Fictional Way" },
       { label: "Consent given", value: "Yes" },
       { label: "Landing page", value: "/contact" },
     ]);
@@ -61,11 +71,39 @@ describe("inquiryFacts", () => {
     );
     expect(facts.map((f) => f.label)).toEqual([
       "Received",
+      "Message",
+      "Service interest",
+      "Email",
+      "Project address",
       "Consent given",
       "Landing page",
       "Attribution",
     ]);
-    expect(facts[1].value).toBe("No");
+    expect(facts.find((f) => f.label === "Consent given")?.value).toBe("No");
+  });
+});
+
+describe("withoutDuplicateReceipts", () => {
+  const entry = (id: string, eventType: string, createdAt: string) => ({
+    id,
+    eventType,
+    createdAt,
+  });
+  it("drops the submission entry written with the new lead but keeps a later one", () => {
+    expect(
+      withoutDuplicateReceipts([
+        entry("a", "lead.created", "2026-12-07T13:48:19.000Z"),
+        entry("b", "inquiry.received", "2026-12-07T13:48:19.000Z"),
+        entry("c", "inquiry.received", "2026-12-09T09:00:00.000Z"),
+      ]).map((e) => e.id),
+    ).toEqual(["a", "c"]);
+  });
+  it("keeps a submission entry when no creation entry sits beside it", () => {
+    expect(
+      withoutDuplicateReceipts([
+        entry("b", "inquiry.received", "2026-12-07T13:48:19.000Z"),
+      ]),
+    ).toHaveLength(1);
   });
 });
 

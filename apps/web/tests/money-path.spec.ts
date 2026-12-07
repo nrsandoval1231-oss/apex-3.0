@@ -527,6 +527,24 @@ test("demo fixes: wet-ink acceptance by choosing the file, a readable project, a
   await expect(
     related.getByRole("link", { name: /^Project: / }),
   ).toHaveAttribute("href", `/projects/${jobs[0].project.id}`);
+  // The project links back to the customer's opportunity and its proposal.
+  await page.goto(`/projects/${jobs[0].project.id}`);
+  const projectRelated = page.getByRole("region", {
+    name: "Related records",
+    ...exact,
+  });
+  await expect(
+    projectRelated.getByRole("link", {
+      name: "Customer's opportunity",
+      ...exact,
+    }),
+  ).toHaveAttribute("href", `/opportunities/${leadId}`);
+  await expect(
+    projectRelated.getByRole("link", {
+      name: "Proposal and contract",
+      ...exact,
+    }),
+  ).toHaveAttribute("href", `/proposal-studio?id=${proposalId}`);
   // An accepted proposal with an executed contract is read-only in Proposal Studio.
   await page.goto(`/proposal-studio?id=${proposalId}`);
   await expect(

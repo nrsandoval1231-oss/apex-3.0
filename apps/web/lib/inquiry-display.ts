@@ -49,7 +49,7 @@ export function attributionText(attribution: unknown): string | null {
   return parts.length ? parts.join(" · ") : null;
 }
 
-/** Received, Consent given, Landing page and, only when present, Attribution. */
+/** Received, what the customer wrote, Consent given, Landing page and, when present, Attribution. */
 export function inquiryFacts(
   inquiry: { createdAt: string; payload: Record<string, unknown> },
   timeZone?: string,
@@ -57,11 +57,26 @@ export function inquiryFacts(
   const { payload } = inquiry;
   const path = landingPagePath(payload.landingPage);
   const attribution = attributionText(payload.attribution);
+  // What the customer wrote: a repeat inquiry from an existing lead lives only here.
+  const written = (
+    [
+      ["Message", payload.details],
+      ["Service interest", payload.serviceInterest],
+      ["Email", payload.email],
+      ["Phone", payload.phone],
+      ["Project address", payload.projectAddress],
+    ] as const
+  ).flatMap(([label, value]) =>
+    typeof value === "string" && value.trim()
+      ? [{ label, value: value.trim() }]
+      : [],
+  );
   return [
     {
       label: "Received",
       value: formatStaffDateTime(inquiry.createdAt, timeZone),
     },
+    ...written,
     { label: "Consent given", value: payload.consent === true ? "Yes" : "No" },
     ...(path ? [{ label: "Landing page", value: path }] : []),
     ...(attribution ? [{ label: "Attribution", value: attribution }] : []),
@@ -73,3 +88,22 @@ export function isInquiryReceipt(eventType: unknown): boolean {
   return eventType === "inquiry.received";
 }
 export const INQUIRY_RECEIPT_SUMMARY = "Website form submitted";
+
+/**
+ * The activity entries to show. The submission entry written with a new lead repeats the
+ * "Website inquiry received" entry beside it, so it is dropped; a later submission stays.
+ */
+export function withoutDuplicateReceipts<
+  T extends { eventType: string; createdAt: string },
+>(activities: readonly T[]): T[] {
+  const created = activities
+    .filter((entry) => entry.eventType === "lead.created")
+    .map((entry) => Date.parse(entry.createdAt));
+  return activities.filter(
+    (entry) =>
+      !isInquiryReceipt(entry.eventType) ||
+      !created.some(
+        (time) => Math.abs(time - Date.parse(entry.createdAt)) <= 60_000,
+      ),
+  );
+}
