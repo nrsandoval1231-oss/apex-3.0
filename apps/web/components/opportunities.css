@@ -126,6 +126,8 @@
   gap: 14px;
   min-width: 0;
 }
+/* `.crm-lead-row > div > span` also matches the avatar and would pin the letter left. */
+.crm-lead-row .crm-avatar,
 .crm-avatar {
   display: grid;
   place-items: center;
