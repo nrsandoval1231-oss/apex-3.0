@@ -24,9 +24,20 @@ describe("deterministic proposal PDF", () => {
     expect(pdf.getPageCount()).toBe(3);
     expect(pdf.getTitle()).toBe(doc.title);
     expect(pdf.getSubject()).toContain(doc.contentHash);
-    expect(first.rendererVersion).toBe("apex-proposal-vector-v8-three-page");
+    expect(first.rendererVersion).toBe("apex-proposal-vector-v9-editorial");
     expect(first.assetManifest.logo.sha256).toMatch(/^[a-f0-9]{64}$/);
-    expect(first.assetManifest.fonts).toHaveLength(2);
+    expect(first.assetManifest.fonts.map((f) => f.family)).toEqual([
+      "Montserrat",
+      "Open Sans",
+      "Cormorant Garamond",
+      "Cormorant Garamond Italic",
+    ]);
+    for (const font of first.assetManifest.fonts)
+      expect(font.sha256).toMatch(/^[a-f0-9]{64}$/);
+    // The display serif is embedded, not referenced.
+    const raw = new TextDecoder("latin1").decode(first.bytes);
+    expect(raw).toContain("APEXCormorant");
+    expect(raw).toContain("APEXCormorantItalic");
   });
   it("paginates long scope without silently discarding it", async () => {
     const doc = documentFixture();
@@ -215,10 +226,16 @@ describe("deterministic proposal PDF", () => {
     );
     const emptyText = (
       await extractPdfPages((await renderProposalPdf(empty)).bytes)
-    ).join(" ");
+    )
+      .join(" ")
+      .replace(/\s+/g, " ");
+    // Site, design, Included, Not included, Allowances, Investment; the materials line has its own wording.
     expect(
       emptyText.split("To be confirmed with your APEX team.").length - 1,
-    ).toBe(7);
+    ).toBe(6);
+    expect(emptyText).toContain(
+      "Material selections will be confirmed with your APEX designer.",
+    );
   });
   it("still renders a document stored by the previous renderer", async () => {
     const stored = {
@@ -233,7 +250,7 @@ describe("deterministic proposal PDF", () => {
       },
     };
     const output = await renderProposalPdf(stored);
-    expect(output.rendererVersion).toBe("apex-proposal-vector-v8-three-page");
+    expect(output.rendererVersion).toBe("apex-proposal-vector-v9-editorial");
     expect((await PDFDocument.load(output.bytes)).getPageCount()).toBe(3);
   });
   it("lays the same three pages out as the browser: vision, details, investment", async () => {
@@ -250,8 +267,12 @@ describe("deterministic proposal PDF", () => {
       "Artist's illustration — furnishings, planting, steps and finishes are illustrative; the scope and selections pages govern.",
     );
     expect(pages[1]).toContain(
-      "Sample palette — final selections confirmed with your designer",
+      "Preliminary selections. Final materials will be confirmed with your APEX team.",
     );
+    expect(pages[1]).toContain("Included");
+    expect(pages[1]).toContain("Not included");
+    for (const gone of ["Sample palette", "SAMPLE", "Tiles show texture"])
+      for (const page of pages) expect(page).not.toContain(gone);
     expect(pages[2]).toContain("Estimated total");
     expect(pages[2]).toContain("USD 1,150.01");
     for (const wording of doc.disclosures) {

@@ -1,6 +1,7 @@
-// Self-contained, deterministic proposal artwork: the top-down pool plan and the material
-// swatch tiles. Both are described once as a list of vector shapes ("prims") and drawn by
-// the HTML renderer (inline SVG) and the PDF renderer (pdf-lib paths), so the two agree.
+// Self-contained, deterministic proposal artwork: the watercolour top-down pool plan. It is
+// described once as a list of vector shapes ("prims") and drawn by the HTML renderer (inline
+// SVG, with painterly filters) and the PDF renderer (pdf-lib paths, layered translucent
+// washes), so the two agree.
 // No images, no network, no randomness at render time (a seeded generator only).
 // Every number is formatted here; no customer text is ever interpolated into a shape.
 
@@ -198,20 +199,6 @@ export const PROPOSAL_PALETTES: readonly ProposalPalette[] = [
   },
 ];
 export const DEFAULT_PROPOSAL_PALETTE = PROPOSAL_PALETTES[0];
-const NEUTRAL = { label: "", base: "#dedbd4", accent: "#9b968b" } as const;
-/** Texture-only swatches for a chosen product: no palette colour, so no product colour is implied. */
-export const NEUTRAL_SWATCHES: Record<
-  SwatchCategory | "selection",
-  PaletteSwatch
-> = {
-  interior: { ...NEUTRAL, texture: "speckle" },
-  waterline: { ...NEUTRAL, texture: "tile" },
-  coping: { ...NEUTRAL, texture: "stone" },
-  decking: { ...NEUTRAL, texture: "pavers" },
-  accents: { ...NEUTRAL, texture: "glow" },
-  selection: { ...NEUTRAL, texture: "speckle" },
-};
-
 export type Prim = {
   d: string;
   fill?: string;
@@ -223,7 +210,7 @@ export type Prim = {
   sop?: number;
   dash?: string;
   /** Consecutive prims with the same effect share one filtered SVG group. */
-  fx?: "ripple";
+  fx?: "ripple" | "wc" | "edge" | "soft";
   only?: "svg" | "pdf";
   /** Raw SVG markup (built from numbers only), browser only. */
   raw?: string;
@@ -425,38 +412,69 @@ export function buildPoolScene(
       (_, i) => `<stop offset="${n(i / 8)}" stop-color="${waterAt(i / 8)}"/>`,
     )
     .join("");
-  const defs = `<linearGradient id="pp-water" x1="0" x2="1" y1="0" y2="0">${stops}</linearGradient><linearGradient id="pp-deck" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="${palette.deck.alt}"/><stop offset="1" stop-color="${palette.deck.base}"/></linearGradient><radialGradient id="pp-spa" cx=".5" cy=".5" r=".7"><stop offset="0" stop-color="${mix(palette.water.shallow, "#ffffff", 0.35)}"/><stop offset="1" stop-color="${palette.water.shallow}"/></radialGradient><clipPath id="pp-clip"><path d="${rectD(px, py, poolW, poolH, 5)}"/></clipPath><filter id="pp-ripple" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.03" numOctaves="2" seed="5" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="9" xChannelSelector="R" yChannelSelector="G"/></filter><filter id="pp-caustic" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.045 0.06" numOctaves="3" seed="4" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 9 0 0 -4.4" result="c"/><feGaussianBlur in="c" stdDeviation="0.7"/></filter><filter id="pp-paper" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="4" seed="9" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0.45 0 0 0 0 0.38 0 0 0 0 0.28 0 0 0 0.55 -0.12"/></filter>`;
+  const deckTone = mix(palette.deck.base, palette.deck.joint, 0.25),
+    defs = `<linearGradient id="pp-water" x1="0" x2="1" y1="0" y2="0">${stops}</linearGradient><linearGradient id="pp-deck" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="${palette.deck.alt}"/><stop offset="0.55" stop-color="${deckTone}"/><stop offset="1" stop-color="${mix(palette.deck.base, palette.deck.joint, 0.5)}"/></linearGradient><radialGradient id="pp-spa" cx=".5" cy=".5" r=".7"><stop offset="0" stop-color="${mix(palette.water.shallow, "#ffffff", 0.35)}"/><stop offset="1" stop-color="${palette.water.shallow}"/></radialGradient><clipPath id="pp-clip"><path d="${rectD(px, py, poolW, poolH, 5)}"/></clipPath><filter id="pp-ripple" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.03" numOctaves="2" seed="5" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="9" xChannelSelector="R" yChannelSelector="G"/></filter><filter id="pp-wc" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.022" numOctaves="3" seed="7" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="7" xChannelSelector="R" yChannelSelector="G" result="d"/><feGaussianBlur in="d" stdDeviation="0.9"/></filter><filter id="pp-edge" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.016" numOctaves="3" seed="11" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="36" xChannelSelector="R" yChannelSelector="G" result="d"/><feGaussianBlur in="d" stdDeviation="8"/></filter><filter id="pp-soft" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="0.9"/></filter>`;
 
-  // 1. Deck, with running-bond pavers and a watercolour wash.
+  // 1. Deck: a soft watercolour wash of paving whose edges feather into the paper margin.
+  const I = 22,
+    washD = rectD(I, I, Wc - 2 * I, Hc - 2 * I, 34);
   add({
-    d: rectD(0, 0, Wc, Hc, 16),
+    d: washD,
     fill: palette.deck.base,
     svgFill: "url(#pp-deck)",
+    only: "svg",
+    fx: "edge",
   });
+  // The PDF stacks translucent insets, strongest at the centre, for the same feathered edge.
+  for (let layer = 0; layer < 8; layer++) {
+    const k = layer * 5;
+    add({
+      d: rectD(I + k, I + k, Wc - 2 * (I + k), Hc - 2 * (I + k), 34),
+      fill: deckTone,
+      op: layer === 7 ? 0.5 : 0.24,
+      only: "pdf",
+    });
+  }
+  // Pigment pooling: a few larger, softer patches of the alternate and joint colours.
+  for (let i = 0; i < 12; i++)
+    add({
+      d: ellD(
+        I + 30 + random() * (Wc - 2 * I - 60),
+        I + 30 + random() * (Hc - 2 * I - 60),
+        30 + random() * 70,
+        18 + random() * 40,
+        random() * 180,
+      ),
+      fill: i % 2 ? palette.deck.alt : palette.deck.joint,
+      op: i % 2 ? 0.34 : 0.24,
+      fx: "wc",
+    });
   const rowH = 26,
-    paverW = 56;
+    paverW = 56,
+    P = I + 16;
   let joints = "";
-  for (let row = 0; row * rowH < Hc; row++) {
-    const y = row * rowH,
+  for (let row = 0; P + row * rowH + rowH <= Hc - P; row++) {
+    const y = P + row * rowH,
       off = (row % 2) * (paverW / 2);
-    joints += `M0 ${n(y)}H${n(Wc)}`;
-    for (let x = -off; x < Wc; x += paverW) {
-      const inside =
-        x >= 10 && x + paverW <= Wc - 10 && y >= 10 && y + rowH <= Hc - 10;
-      if (x > 0) joints += `M${n(x)} ${n(y)}V${n(Math.min(y + rowH, Hc))}`;
+    joints += `M${n(P)} ${n(y)}H${n(Wc - P)}`;
+    for (let x = P - off; x < Wc - P; x += paverW) {
+      const inside = x >= P && x + paverW <= Wc - P;
+      if (x > P) joints += `M${n(x)} ${n(y)}V${n(y + rowH)}`;
       if (random() < 0.4 && inside)
         add({
           d: rectD(x + 0.8, y + 0.8, paverW - 1.6, rowH - 1.6),
           fill: random() < 0.5 ? palette.deck.alt : palette.deck.joint,
-          op: 0.22,
+          op: 0.14,
+          fx: "soft",
         });
     }
   }
-  add({ d: joints, stroke: palette.deck.joint, sw: 0.7, sop: 0.5 });
   add({
-    d: "",
-    only: "svg",
-    raw: `<rect width="${n(Wc)}" height="${n(Hc)}" rx="16" filter="url(#pp-paper)" opacity=".5"/>`,
+    d: joints,
+    stroke: palette.deck.joint,
+    sw: 0.7,
+    sop: 0.3,
+    fx: "soft",
   });
 
   // 2. Pool: soft shadow, coping band, water.
@@ -488,6 +506,7 @@ export function buildPoolScene(
     d: rectD(px, py, poolW, poolH, 5),
     fill: waterAt(0.5),
     svgFill: "url(#pp-water)",
+    fx: "wc",
   });
   // Browser gets a real gradient; the PDF steps the same colours in thin strips.
   const strips = 28;
@@ -515,11 +534,39 @@ export function buildPoolScene(
       fx: "ripple",
     });
   }
-  add({
-    d: "",
-    only: "svg",
-    raw: `<g clip-path="url(#pp-clip)"><rect x="${n(px)}" y="${n(py)}" width="${n(poolW)}" height="${n(poolH)}" filter="url(#pp-caustic)" opacity=".3"/></g>`,
-  });
+  // Painted washes: overlapping translucent pools of deep and light water colour.
+  for (let i = 0; i < 6; i++) {
+    const deep = i % 2 === 0;
+    add({
+      d: ellD(
+        px + poolW * (0.12 + random() * 0.76),
+        py + poolH * (0.15 + random() * 0.7),
+        Math.min(poolW * 0.3, 40 + random() * 90),
+        Math.min(poolH * 0.32, 22 + random() * 46),
+        random() * 40 - 20,
+      ),
+      fill: deep
+        ? palette.water.deep
+        : mix(palette.water.shallow, "#ffffff", 0.45),
+      op: deep ? 0.2 : 0.3,
+      fx: "wc",
+    });
+  }
+  // Painted caustic highlights: loose white brush strokes and soft pools of light.
+  const strokes = Math.round((poolW * poolH) / 1500);
+  for (let i = 0; i < strokes; i++) {
+    const x = px + 12 + random() * (poolW - 40),
+      y = py + 10 + random() * (poolH - 20),
+      len = 12 + random() * 26,
+      bend = (random() - 0.5) * 12;
+    add({
+      d: `M${n(x)} ${n(y)}Q${n(x + len / 2)} ${n(y + bend)} ${n(x + len)} ${n(y + bend / 3)}`,
+      stroke: "#ffffff",
+      sw: 1.4 + random() * 2.4,
+      sop: 0.3 + random() * 0.3,
+      fx: "wc",
+    });
+  }
   const blobs = Math.round((poolW * poolH) / 2600);
   for (let i = 0; i < blobs; i++)
     add({
@@ -531,8 +578,8 @@ export function buildPoolScene(
         random() * 180,
       ),
       fill: "#ffffff",
-      op: 0.06 + random() * 0.1,
-      only: i % 3 === 0 ? undefined : "pdf",
+      op: 0.08 + random() * 0.14,
+      fx: "wc",
     });
   add({
     d: rectD(px + 2, py + 2, poolW - 4, poolH - 4, 4),
@@ -697,12 +744,19 @@ export function buildPoolScene(
     }
   }
 
-  // 7. Planting: palms in the corners, shrubs along the edges.
+  // 7. Planting: watercolour foliage, with darker accents and light touches.
   const shrub = (cx: number, cy: number, r: number) => {
     add({
-      d: ellD(cx + 3, cy + 5, r * 1.15, r * 0.9),
+      d: ellD(cx + 3, cy + 5, r * 1.3, r * 1.05),
       fill: "#2c3a22",
-      op: 0.16,
+      op: 0.14,
+      fx: "wc",
+    });
+    add({
+      d: ellD(cx, cy, r * 1.08, r * 0.95, random() * 180),
+      fill: "#3f8a45",
+      op: 0.5,
+      fx: "wc",
     });
     const greens = ["#2f6b3a", "#3f8a45", "#58a553", "#7fbf6a"];
     for (let i = 0; i < 7; i++) {
@@ -717,20 +771,39 @@ export function buildPoolScene(
           random() * 180,
         ),
         fill: greens[Math.min(3, Math.floor(i / 2))],
-        op: 0.95,
+        op: 0.72,
+        fx: "wc",
       });
     }
+    for (let i = 0; i < 3; i++)
+      add({
+        d: ellD(
+          cx + (random() - 0.4) * r * 0.9,
+          cy + (random() - 0.2) * r * 0.9,
+          r * (0.18 + random() * 0.14),
+          r * (0.14 + random() * 0.1),
+          random() * 180,
+        ),
+        fill: "#1d4a2a",
+        op: 0.6,
+        fx: "wc",
+      });
     for (let i = 0; i < 4; i++)
       add({
         d: ellD(cx + (random() - 0.5) * r, cy + (random() - 0.5) * r, 2.2, 2.2),
-        fill: random() < 0.5 ? "#f2b8c6" : "#f7dc7a",
+        fill: ["#9a86c4", "#f2b8c6", "#f7dc7a", "#f3ecd6"][
+          Math.floor(random() * 4)
+        ],
+        op: 0.85,
+        fx: "soft",
       });
   };
   const palm = (cx: number, cy: number, r: number) => {
     add({
-      d: ellD(cx + 4, cy + 6, r * 0.95, r * 0.8),
+      d: ellD(cx + 4, cy + 6, r * 1.05, r * 0.9),
       fill: "#22301b",
-      op: 0.18,
+      op: 0.14,
+      fx: "wc",
     });
     const rot = random() * 40;
     for (let i = 0; i < 10; i++) {
@@ -744,19 +817,22 @@ export function buildPoolScene(
           r * 0.15,
           (a * 180) / Math.PI,
         ),
-        fill: i % 2 ? "#2f7a3d" : "#3f9448",
-        op: 0.97,
-        stroke: "#245f30",
-        sw: 0.5,
+        fill: i % 2 ? "#2f7a3d" : "#4aa254",
+        op: 0.8,
+        stroke: "#1f5a2c",
+        sw: 0.6,
+        sop: 0.5,
+        fx: "wc",
       });
       add({
         d: `M${n(cx)} ${n(cy)}L${n(cx + Math.cos(a) * len)} ${n(cy + Math.sin(a) * len)}`,
         stroke: "#a7d38d",
         sw: 0.8,
-        sop: 0.7,
+        sop: 0.6,
+        fx: "wc",
       });
     }
-    add({ d: ellD(cx, cy, r * 0.13, r * 0.13), fill: "#7a5a3a" });
+    add({ d: ellD(cx, cy, r * 0.13, r * 0.13), fill: "#7a5a3a", fx: "wc" });
   };
   for (let x = 120; x < Wc - 100; x += 74 + random() * 18)
     shrub(x, 28 + random() * 6, 17 + random() * 6);
@@ -779,16 +855,17 @@ export function buildPoolScene(
     cx = Wc / 2;
   add({
     d: `M${n(px)} ${n(pillY + 17)}H${n(cx - pillW / 2)}M${n(cx + pillW / 2)} ${n(pillY + 17)}H${n(px + poolW)}M${n(px)} ${n(pillY + 11)}V${n(pillY + 23)}M${n(px + poolW)} ${n(pillY + 11)}V${n(pillY + 23)}`,
-    stroke: "#6f695b",
+    stroke: "#b08d57",
     sw: 1,
-    sop: 0.65,
+    sop: 0.8,
   });
   add({
     d: rectD(cx - pillW / 2, pillY, pillW, 34, 17),
-    fill: "#faf7ef",
-    op: 0.92,
-    stroke: "#d7d0c3",
-    sw: 1,
+    fill: "#fbf8f1",
+    op: 0.96,
+    stroke: "#b08d57",
+    sw: 0.8,
+    sop: 0.55,
   });
   labels.push({
     text: dims,
@@ -808,99 +885,29 @@ export function buildPoolScene(
   };
 }
 
-/** Swatch art in a 120 x 84 box. Muted when it is a sample rather than a chosen product. */
-export function buildSwatchPrims(swatch: PaletteSwatch, seed: number): Prim[] {
-  const random = rand(seed),
-    prims: Prim[] = [],
-    add = (p: Prim) => prims.push(p),
-    { base, accent } = swatch;
-  add({ d: rectD(0, 0, 120, 84), fill: base });
-  if (swatch.texture === "speckle") {
-    for (let i = 0; i < 70; i++)
-      add({
-        d: ellD(
-          random() * 120,
-          random() * 84,
-          0.6 + random() * 1.5,
-          0.6 + random() * 1.3,
-        ),
-        fill: random() < 0.6 ? accent : mix(base, "#000000", 0.3),
-        op: 0.28 + random() * 0.3,
-      });
-  } else if (swatch.texture === "tile") {
-    let grid = "";
-    for (let x = 0; x <= 120; x += 15) grid += `M${x} 0V84`;
-    for (let y = 0; y <= 84; y += 14) grid += `M0 ${y}H120`;
-    add({ d: grid, stroke: accent, sw: 1, sop: 0.55 });
-    for (let x = 0; x < 120; x += 15)
-      for (let y = 0; y < 84; y += 14)
-        if (random() < 0.35)
-          add({
-            d: rectD(x + 1, y + 1, 13, 12),
-            fill: accent,
-            op: 0.2 + random() * 0.2,
-          });
-    add({ d: "M0 84L60 0H90L30 84Z", fill: "#ffffff", op: 0.12 });
-  } else if (swatch.texture === "stone") {
-    for (let i = 0; i < 46; i++)
-      add({
-        d: ellD(
-          random() * 120,
-          random() * 84,
-          3 + random() * 6,
-          0.5 + random() * 0.8,
-        ),
-        fill: accent,
-        op: 0.5,
-      });
-    add({ d: "M0 42H120", stroke: accent, sw: 0.8, sop: 0.6 });
-    add({ d: rectD(0, 0, 120, 6), fill: "#ffffff", op: 0.25 });
-  } else if (swatch.texture === "pavers") {
-    let grid = "";
-    for (let row = 0; row < 4; row++) {
-      const y = row * 21,
-        off = (row % 2) * 20;
-      grid += `M0 ${y}H120`;
-      for (let x = -off; x < 120; x += 40) grid += `M${x} ${y}V${y + 21}`;
-      for (let x = -off; x < 120; x += 40)
-        add({
-          d: rectD(x + 1, y + 1, 38, 19),
-          fill: random() < 0.5 ? accent : "#ffffff",
-          op: 0.14,
-        });
-    }
-    add({ d: grid, stroke: accent, sw: 1.1, sop: 0.8 });
-  } else {
-    for (const [r, o] of [
-      [40, 0.08],
-      [28, 0.14],
-      [18, 0.22],
-      [9, 0.45],
-    ] as const)
-      add({ d: ellD(60, 42, r, r * 0.8), fill: accent, op: o });
-    add({ d: ellD(60, 42, 3.4, 3.4), fill: "#ffffff" });
-  }
-  add({ d: rectD(0.5, 0.5, 119, 83), stroke: "#000000", sw: 1, sop: 0.12 });
-  return prims;
-}
-
 const attr = (p: Prim, svgPaint: boolean) => {
   const fill = p.fill ? (svgPaint && p.svgFill ? p.svgFill : p.fill) : "none";
   return `<path d="${p.d}" fill="${fill}"${p.fill && p.op !== undefined ? ` fill-opacity="${n(p.op)}"` : ""}${p.stroke ? ` stroke="${p.stroke}" stroke-width="${n(p.sw ?? 1)}" stroke-opacity="${n(p.sop ?? p.op ?? 1)}"${p.dash ? ` stroke-dasharray="${p.dash}"` : ""}` : ""}/>`;
 };
+const FILTER_ID = {
+  ripple: "pp-ripple",
+  wc: "pp-wc",
+  edge: "pp-edge",
+  soft: "pp-soft",
+} as const;
 /** Inline SVG markup for a list of prims (browser draw path). */
 export function primsToSvg(prims: Prim[]): string {
   let out = "",
-    open = false;
+    open: Prim["fx"];
   for (const p of prims) {
     if (p.only === "pdf") continue;
-    if (open && p.fx !== "ripple") {
+    if (open && p.fx !== open) {
       out += "</g>";
-      open = false;
+      open = undefined;
     }
-    if (p.fx === "ripple" && !open) {
-      out += '<g filter="url(#pp-ripple)">';
-      open = true;
+    if (p.fx && !open) {
+      out += `<g filter="url(#${FILTER_ID[p.fx]})">`;
+      open = p.fx;
     }
     out += p.raw ?? attr(p, true);
   }

@@ -7,7 +7,9 @@ import {
   proposalPages,
   proposalPoolFeatures,
   materialCategory,
-  PROPOSAL_SAMPLE_PALETTE_NOTE,
+  PROPOSAL_MATERIALS_PENDING,
+  renderProposalEntry,
+  safeProposalPhoto,
   PROPOSAL_TO_BE_CONFIRMED,
   renderProposalHtml,
   validateProposalDocument,
@@ -77,7 +79,7 @@ describe("customer-safe architectural proposal document", () => {
     expect(html).toContain("data:font/woff;base64,");
     expect(html.match(/<article /g)).toHaveLength(3);
     expect(html).toContain('class="vision-plan"');
-    expect(html).toContain('<filter id="pp-caustic"');
+    expect(html).toContain('<filter id="pp-wc"');
   });
   it("validates and allowlists projection rather than exposing internal fields", () => {
     const raw = {
@@ -291,8 +293,10 @@ describe("customer-safe architectural proposal document", () => {
     const doc = emptyFixture();
     expect(allProblems(doc)).toEqual([]);
     const text = visibleHtmlText(renderProposalHtml(doc));
-    // Site, design, materials, Included, Not included, Allowances, Investment.
-    expect(text.split(PROPOSAL_TO_BE_CONFIRMED).length - 1).toBe(7);
+    // Site, design, Included, Not included, Allowances, Investment. The materials line has
+    // its own wording and is not counted.
+    expect(text.split(PROPOSAL_TO_BE_CONFIRMED).length - 1).toBe(6);
+    expect(text).toContain(PROPOSAL_MATERIALS_PENDING);
     expect(text).not.toContain("expires");
     const pages = renderProposalHtml(doc).match(/\d+ \/ (\d+)<\/span>/g);
     expect(pages).toEqual([1, 2, 3].map((n) => `${n} / 3</span>`));
@@ -356,9 +360,9 @@ describe("customer-safe architectural proposal document", () => {
         noneApply: true,
       },
     ];
-    expect(proposalPages(none).details.selections[0].items).toEqual([
+    expect(proposalPages(none).details.entries[0].spec).toBe(
       "No specific products or finishes apply to this proposal.",
-    ]);
+    );
     const noted = documentFixture();
     noted.investment!.notes = [
       "Some taxes are not included in this estimate.",
@@ -492,8 +496,7 @@ describe("customer-safe architectural proposal document", () => {
     // Missing or unconfirmed materials say so and that nothing was substituted.
     const missing = { ...documentFixture(), materials: [] };
     expect(proposalPages(missing).details.intro).toEqual([
-      "To be confirmed with your APEX team.",
-      "No substitute products have been assumed.",
+      "Material selections will be confirmed with your APEX designer.",
     ]);
     expect(proposalPages(documentFixture()).details.intro).toEqual([
       "Preliminary selections. Final materials will be confirmed with your APEX team.",
@@ -740,27 +743,157 @@ describe("customer-safe architectural proposal document", () => {
         '<span class="plan-prelim">Preliminary plan, not for construction</span>',
       );
     });
-    it("shows sample tiles only while selections are preliminary, never on ready or verified proposals", () => {
-      const sampleCount = (doc: ReturnType<typeof documentFixture>) =>
-        proposalPages(doc).details.swatches.filter((s) => s.placeholder).length;
-      const nothing = { ...documentFixture(), materials: [] };
-      expect(sampleCount(nothing)).toBe(5);
-      expect(sampleCount({ ...nothing, readiness: "ready" as const })).toBe(0);
-      expect(sampleCount({ ...nothing, materialsVerified: true })).toBe(0);
-      expect(
-        proposalPages({ ...readyFixture(), materials: [] }).details.swatchNote,
-      ).toBeNull();
-      // A chosen product is drawn in neutral texture only, never a palette colour.
-      const chosen = { ...readyFixture() };
-      chosen.materials = [
-        { name: "Fictional travertine coping", description: "Bullnose" },
+    it("sets each real selection as an editorial entry, with no swatches, tiles or invented products", () => {
+      const doc = documentFixture();
+      doc.materials = [
+        {
+          name: "Fictional travertine coping",
+          description: "Bullnose",
+          productReference: "TRV-1",
+          provenance: "Fictional Maker",
+        },
+        { name: "Ocean quartz interior finish", description: "Quartz plaster" },
+        { name: "Fictional accent piece", description: "Hand finished" },
       ];
-      const html = renderProposalHtml(chosen, PROPOSAL_PALETTES[3]);
-      const tile = html.match(/<svg class="chip"[\s\S]*?<\/svg>/)![0];
-      expect(tile).toContain("#dedbd4");
-      expect(tile).not.toContain(PROPOSAL_PALETTES[3].swatches.coping.base);
-      expect(visibleHtmlText(html)).toContain("Fictional travertine coping");
-      expect(visibleHtmlText(html)).not.toContain("Sample palette");
+      expect(proposalPages(doc).details.entries).toEqual([
+        {
+          category: "Coping",
+          name: "Fictional travertine coping",
+          spec: "Bullnose · Product reference: TRV-1 · Manufacturer: Fictional Maker",
+          photo: null,
+        },
+        {
+          category: "Interior finish",
+          name: "Ocean quartz interior finish",
+          spec: "Quartz plaster",
+          photo: null,
+        },
+        {
+          category: "Selection",
+          name: "Fictional accent piece",
+          spec: "Hand finished",
+          photo: null,
+        },
+      ]);
+      const html = renderProposalHtml(doc, PROPOSAL_PALETTES[3]);
+      expect(html.match(/<div class="entry"/g)).toHaveLength(3);
+      for (const gone of [
+        'class="board',
+        'class="chip"',
+        "Sample palette",
+        "Tiles show texture",
+        'class="entry-photo"',
+      ])
+        expect(html).not.toContain(gone);
+      const text = visibleHtmlText(html);
+      for (const shown of [
+        "Fictional travertine coping",
+        "Bullnose",
+        "Product reference: TRV-1",
+        "Coping",
+      ])
+        expect(text).toContain(shown);
+    });
+    it("shows a photo tile only for a selection that has a photo, and only from an embedded image", () => {
+      const doc = documentFixture();
+      doc.materials = [
+        { name: "Fictional travertine coping", description: "Bullnose" },
+        { name: "Ocean quartz interior finish", description: "Quartz plaster" },
+      ];
+      const photo = {
+        src: "data:image/png;base64,iVBORw0KGgo=",
+        alt: "A sample of the travertine coping",
+      };
+      const html = renderProposalHtml(doc, DEFAULT_PROPOSAL_PALETTE, {
+        photos: [photo, null],
+      });
+      expect(html.match(/class="entry-photo"/g)).toHaveLength(1);
+      expect(html).toContain('alt="A sample of the travertine coping"');
+      expect(
+        proposalPages(doc, undefined, { photos: [photo] }).details.entries[0]
+          .photo,
+      ).toEqual(photo);
+      expect(proposalPages(doc).details.entries.map((e) => e.photo)).toEqual([
+        null,
+        null,
+      ]);
+      const entry = proposalPages(doc).details.entries[0];
+      for (const src of [
+        "https://example.com/a.png",
+        "javascript:alert(1)",
+        "data:image/svg+xml;base64,PHN2Zz4=",
+        'data:image/png;base64,AAAA"onerror="x',
+      ]) {
+        expect(safeProposalPhoto({ src, alt: "x" })).toBeNull();
+        expect(
+          renderProposalEntry({ ...entry, photo: { src, alt: "x" } }),
+        ).not.toContain("entry-photo");
+      }
+      expect(safeProposalPhoto({ src: photo.src, alt: " " })).toBeNull();
+    });
+    it("says one plain line when the proposal names no selections", () => {
+      const none = { ...documentFixture(), materials: [] };
+      const details = proposalPages(none).details;
+      expect(details.entries).toEqual([]);
+      expect(details.intro).toEqual([PROPOSAL_MATERIALS_PENDING]);
+      expect(PROPOSAL_MATERIALS_PENDING).toBe(
+        "Material selections will be confirmed with your APEX designer.",
+      );
+      const html = renderProposalHtml(none);
+      expect(visibleHtmlText(html)).toContain(PROPOSAL_MATERIALS_PENDING);
+      expect(html).not.toContain('class="entries"');
+      // A confirmed "no product selections apply" record is shown as that record, nothing more.
+      const noneApply = {
+        ...readyFixture(),
+        materials: [
+          {
+            name: "No product selections",
+            description:
+              "No specific products or finishes apply to this proposal.",
+            noneApply: true,
+          },
+        ],
+      };
+      expect(proposalPages(noneApply).details.entries).toHaveLength(1);
+      expect(renderProposalHtml(noneApply)).not.toContain('class="board"');
+    });
+    it("sets the pages as an editorial portfolio: serif title, APEX subtitle, three scope columns, footer band", () => {
+      const html = renderProposalHtml(documentFixture());
+      expect(html).toContain(
+        '<h1 id="section-0">Fictional measured <em>pool</em></h1>',
+      );
+      const text = visibleHtmlText(html);
+      for (const shown of [
+        "A custom pool design by APEX",
+        "Custom pool design proposal",
+        "Prepared for Fictional Test Homeowner",
+        "APEX Designer Pools",
+      ])
+        expect(text).toContain(shown);
+      expect(html).toContain("font-family:'Cormorant Garamond'");
+      // The title is the customer's own words: one word has no accent, and nothing is invented.
+      expect(
+        renderProposalHtml({ ...documentFixture(), title: "Courtyard" }),
+      ).toContain('<h1 id="section-0">Courtyard</h1>');
+      expect(
+        renderProposalHtml({
+          ...documentFixture(),
+          title: "A <b>big</b> yard",
+        }),
+      ).toContain(
+        '<h1 id="section-0">A &lt;b&gt;big&lt;/b&gt; <em>yard</em></h1>',
+      );
+      // Three scope columns with line icons per real item, none for a "to be confirmed" line.
+      expect(html.match(/<section class="scope">/g)).toHaveLength(3);
+      expect(html).toContain('aria-hidden="true"><circle');
+      const empty = renderProposalHtml(emptyFixture());
+      expect(empty).toContain(
+        '<li class="pending">To be confirmed with your APEX team.</li>',
+      );
+      expect(empty).not.toContain("<li><svg");
+      expect(html).toContain(
+        '<div class="foot"><footer><span>APEX Designer Pools</span>',
+      );
     });
     it("keeps the plan's aspect ratio and labels the dimensions lightly", () => {
       const html = renderProposalHtml(documentFixture());
@@ -796,48 +929,6 @@ describe("customer-safe architectural proposal document", () => {
       expect(html).not.toContain("<script>x()");
       expect(html).not.toContain("<b>Finish</b>");
       expect(html).toContain("&lt;b&gt;Finish&lt;/b&gt; plaster");
-    });
-    it("shows a sample palette as samples, and the proposal's own selections as selections", () => {
-      const none = { ...documentFixture(), materials: [] };
-      const sample = proposalPages(none).details;
-      expect(sample.swatches.map((s) => s.placeholder)).toEqual([
-        true,
-        true,
-        true,
-        true,
-        true,
-      ]);
-      expect(sample.swatchNote).toBe(PROPOSAL_SAMPLE_PALETTE_NOTE);
-      expect(PROPOSAL_SAMPLE_PALETTE_NOTE).toBe(
-        "Sample palette — final selections confirmed with your designer",
-      );
-      expect(visibleHtmlText(renderProposalHtml(none))).toContain(
-        PROPOSAL_SAMPLE_PALETTE_NOTE,
-      );
-      const real = documentFixture();
-      real.materials = [
-        { name: "Fictional travertine coping", description: "Bullnose" },
-      ];
-      const swatches = proposalPages(real).details.swatches;
-      expect(swatches.find((s) => s.category === "coping")).toMatchObject({
-        name: "Fictional travertine coping",
-        placeholder: false,
-      });
-      expect(swatches.filter((s) => s.placeholder)).toHaveLength(4);
-      // A confirmed "no product selections apply" record draws no board at all.
-      const noneApply = {
-        ...readyFixture(),
-        materials: [
-          {
-            name: "No product selections",
-            description:
-              "No specific products or finishes apply to this proposal.",
-            noneApply: true,
-          },
-        ],
-      };
-      expect(proposalPages(noneApply).details.swatches).toEqual([]);
-      expect(renderProposalHtml(noneApply)).not.toContain('class="board"');
     });
     it("reads a selection's category from its own words", () => {
       const cat = (name: string) => materialCategory({ name, description: "" });

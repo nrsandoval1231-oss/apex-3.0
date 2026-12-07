@@ -71,7 +71,7 @@ async function main() {
     assert.equal(response.headers.get("x-proposal-content-sha256"), digest);
     assert.equal(
       response.headers.get("x-proposal-renderer"),
-      "apex-proposal-vector-v8-three-page",
+      "apex-proposal-vector-v9-editorial",
     );
     assert.equal(
       response.headers.get("x-proposal-storage"),

@@ -1006,10 +1006,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
       for (const text of [bare.html, bare.pdf]) {
         expect(text).toMatch(
-          /Included\s*•?\s*To be confirmed with your APEX team\./,
+          /Included\s*•?\s*To be confirmed with your APEX team\./i,
         );
         expect(text).toMatch(
-          /Not included\s*•?\s*To be confirmed with your APEX team\./,
+          /Not included\s*•?\s*To be confirmed with your APEX team\./i,
         );
       }
       // S3: the no-product record reads that way only once confirmed.
@@ -1025,7 +1025,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       );
       expect(unconfirmedNone.html).not.toContain("No product selections");
       expect(unconfirmedNone.html).toContain(
-        "To be confirmed with your APEX team.",
+        "Material selections will be confirmed with your APEX designer.",
       );
       // S4: unconfirmed materials and prices are called preliminary.
       const unconfirmed = await homeowner(() => undefined, []);
@@ -1058,10 +1058,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
       for (const text of [unmeasured.html, unmeasured.pdf])
         expect(text).toContain("Preliminary dimensions, not for construction");
       expect(unmeasured.markup).toContain(
-        'aria-label="Preliminary plan, not for construction"',
+        'aria-label="Preliminary plan, not for construction. ',
       );
+      // The label is real caption text beside the drawing, not text inside it.
       expect(unmeasured.markup).toContain(
-        ">Preliminary plan, not for construction</text>",
+        '<span class="plan-prelim">Preliminary plan, not for construction</span>',
       );
       expect(unmeasured.pdf).toContain(
         "Preliminary plan, not for construction",
