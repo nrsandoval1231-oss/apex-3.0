@@ -86,13 +86,10 @@ test("CRM one-click creates a private preliminary proposal and a verified revisi
   expect(first.document.investment).toBeNull();
   const preview = page.frameLocator("iframe.proposal-preview");
   for (const heading of [
-    "The Invitation",
-    "The Vision",
-    "The Design",
-    "The Material Atelier",
-    "The Craft",
-    "The Investment",
-    "The Next Chapter",
+    "Your vision",
+    "The Details",
+    "Your investment",
+    "Next steps",
   ])
     await expect(
       preview.getByRole("heading", { name: heading, exact: true }),
@@ -139,7 +136,7 @@ test("CRM one-click creates a private preliminary proposal and a verified revisi
     `${origin}/api/proposals/${proposalId}/preview?versionId=${revised.versionId}`,
   );
   await expect(
-    documentPage.getByRole("heading", { name: "The Invitation", exact: true }),
+    documentPage.getByRole("heading", { name: "Your investment", exact: true }),
   ).toBeVisible();
   const documentAccessibility = await new AxeBuilder({
     page: documentPage,
@@ -158,7 +155,7 @@ test("CRM one-click creates a private preliminary proposal and a verified revisi
   expect(pdfResponse.headers()["cache-control"]).toContain("no-store");
   const pdfBytes = await pdfResponse.body();
   const pdf = await PDFDocument.load(pdfBytes);
-  expect(pdf.getPageCount()).toBeGreaterThanOrEqual(7);
+  expect([2, 3]).toContain(pdf.getPageCount());
   expect(pdf.getSubject()).toContain(revised.document.contentHash);
   await page
     .getByRole("button", { name: "Submit for internal review", exact: true })
@@ -922,7 +919,7 @@ test("a preliminary proposal reads as plain English on the homeowner review page
     await expect(customerPage.getByRole("heading", { level: 1 })).toBeVisible();
     const frame = customerPage.frameLocator("iframe.proposal-preview");
     await expect(
-      frame.getByRole("heading", { name: "The Invitation", exact: true }),
+      frame.getByRole("heading", { name: "Your investment", exact: true }),
     ).toBeVisible();
     const frameText = await frame.locator("body").innerText();
     expect(frameText).toContain(
