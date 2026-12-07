@@ -486,7 +486,7 @@ export function BillingPanel({
                   canRequestInvoice;
                 return (
                   <tr role="row" key={milestone.id}>
-                    <td role="cell" data-label="#">
+                    <td role="cell" data-label="#" className="billing-number">
                       {milestoneNumberLabel(milestone.kind, milestone.sequence)}
                     </td>
                     <td role="cell" data-label="Milestone">

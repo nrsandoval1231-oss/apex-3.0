@@ -154,7 +154,8 @@
   border-bottom: 0;
 }
 
-.billing-amount {
+.billing-amount,
+.billing-number {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -300,7 +301,11 @@
   .billing-section {
     padding: 16px;
   }
+}
 
+/* The nine-column table only fits from about 1100px; narrower windows
+   (including laptop windows) get one card per milestone instead. */
+@media (max-width: 1099px) {
   .billing-table thead {
     position: absolute;
     width: 1px;
