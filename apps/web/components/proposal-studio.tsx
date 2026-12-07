@@ -6,7 +6,12 @@ import type { contractReviewPacket } from "../lib/proposal-handoff";
 import type { ProposalDesignOption } from "./proposal-launchpad";
 import { ProposalContract } from "./proposal-contract";
 import type { ContractState } from "./contract-panel";
-import { isEstimateLocked } from "../lib/estimate-lock";
+import {
+  CONTRACT_LIST_CAP,
+  isEstimateLocked,
+  isLockUnknown,
+  mergeContractStates,
+} from "../lib/estimate-lock";
 import { formatStaffDate, formatStaffDateTime } from "../lib/staff-time";
 import { statusLabel } from "../lib/status-label";
 import {
@@ -101,6 +106,10 @@ export function ProposalStudio({
     ReadonlyMap<string, string>
   >(new Map());
   const [contractsStatus, setContractsStatus] = useState<Loaded>("loading");
+  // The list is capped: a proposal it does not name is then unknown, not unlocked.
+  const [contractsTruncated, setContractsTruncated] = useState(false);
+  // Proposals whose state the contract panel reported; the list never overwrites those.
+  const reportedContracts = useRef(new Set<string>());
   const [selected, setSelected] = useState(initialProposalId);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [selectedVersion, setSelectedVersion] = useState("");
@@ -162,13 +171,10 @@ export function ProposalStudio({
       const result = await readJsonBody(response);
       if (!response.ok || !Array.isArray(result))
         throw new Error("contracts unavailable");
-      setContractStates((previous) => {
-        const next = new Map(previous);
-        for (const row of result as { state?: string; proposalId?: string }[])
-          if (typeof row.proposalId === "string" && row.state)
-            next.set(row.proposalId, row.state);
-        return next;
-      });
+      setContractStates((previous) =>
+        mergeContractStates(previous, result, reportedContracts.current),
+      );
+      setContractsTruncated(result.length >= CONTRACT_LIST_CAP);
       setContractsStatus("ready");
     } catch {
       setContractsStatus("failed");
@@ -176,6 +182,7 @@ export function ProposalStudio({
   }, []);
   const noteContract = useCallback(
     (proposalId: string, state: ContractState | null) => {
+      reportedContracts.current.add(proposalId);
       setContractStates((previous) => {
         if ((previous.get(proposalId) ?? null) === state) return previous;
         const next = new Map(previous);
@@ -256,7 +263,15 @@ export function ProposalStudio({
     contracts: contractStates,
   });
   const lockUnknown =
-    !!effectiveOpportunityId && contractsStatus !== "ready" && !estimateLocked;
+    !estimateLocked &&
+    isLockUnknown({
+      opportunityId: effectiveOpportunityId,
+      sourcesLoaded: sourcesLoaded === "ready",
+      proposals: sources.proposals,
+      contracts: contractStates,
+      contractsStatus,
+      contractsTruncated,
+    });
   const generateBlocked = estimateLocked || lockUnknown;
   const builderDesigns = sources.designs.filter(
     (entry) => entry.opportunityId === effectiveOpportunityId,
@@ -501,10 +516,22 @@ export function ProposalStudio({
               Generate contract-ready proposal
             </Button>
             {lockUnknown && (
-              <p role={contractsStatus === "failed" ? "alert" : "status"}>
-                {contractsStatus === "failed"
-                  ? "The contract status could not be checked, so generating is turned off. Reload to try again."
-                  : "Checking contract…"}
+              <p role={contractsStatus === "loading" ? "status" : "alert"}>
+                {contractsStatus === "loading" || sourcesLoaded === "loading"
+                  ? "Checking contract…"
+                  : "The contract status could not be confirmed, so generating is turned off."}{" "}
+                {contractsStatus !== "loading" &&
+                  sourcesLoaded !== "loading" && (
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        setContractsStatus("loading");
+                        void loadContracts();
+                      }}
+                    >
+                      Retry
+                    </Button>
+                  )}
               </p>
             )}
             <p>
@@ -525,6 +552,7 @@ export function ProposalStudio({
             ref={estimateController}
             onStateChange={onEstimateState}
             readOnly={estimateLocked}
+            inputsDisabled={lockUnknown}
           />
         )}
         <section className="proposal-library">

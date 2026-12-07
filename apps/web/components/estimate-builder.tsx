@@ -134,14 +134,17 @@ export function EstimateBuilder({
   ref,
   onStateChange,
   readOnly = false,
+  inputsDisabled = false,
 }: {
   opportunityId: string;
   designs: ProposalDesignOption[];
   designRevisionId: string;
   ref: Ref<EstimateController>;
   onStateChange: (state: EstimateBuilderState) => void;
-  /** Locked after the proposal was accepted and its contract executed (or the deal is won). */
+  /** Locked after the proposal was accepted and its contract executed. */
   readOnly?: boolean;
+  /** Fields are off while it is not yet known whether the estimate is locked. */
+  inputsDisabled?: boolean;
 }) {
   const { data } = useOperations();
   const userId = data?.currentUser.id ?? "";
@@ -870,7 +873,7 @@ export function EstimateBuilder({
             <Button
               type="button"
               variant="primary"
-              disabled={saving || !dirty}
+              disabled={saving || !dirty || inputsDisabled}
               onClick={() => void save()}
             >
               Save estimate
@@ -918,7 +921,7 @@ export function EstimateBuilder({
 
       <fieldset
         className="estimate-lock"
-        disabled={readOnly}
+        disabled={readOnly || inputsDisabled}
         aria-describedby={readOnly ? "estimate-locked-note" : undefined}
       >
         <fieldset className="estimate-section">
