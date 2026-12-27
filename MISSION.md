@@ -1,11 +1,9 @@
-# apex-3.0 mission
+# APEX 3.0 mission
 
-Connect a pool company’s public website and staff workspace through one application.
+Connect the pool company's public website and staff workspace through one operating system, carrying customer, property, opportunity, proposal and delivery evidence through the business lifecycle.
 
 ## Scope and acceptance
 
-For acceptance, apply the constraint in [MEMORY.md](MEMORY.md). Use the [project overview](README.md) and the following references to assess proposed changes.
+The [master blueprint](docs/product/APEX-3.0-MASTER-BLUEPRINT.md) governs product direction. The [Design Studio and Material Atelier vision](docs/product/APEX-DESIGN-STUDIO-MATERIAL-ATELIER-VISION.md) specifies the approved precision 2D takeoff and material experience. Validate changes against the blueprint, the owner-locked stack and feature freeze in [AGENTS.md](AGENTS.md), and the verification instructions there.
 
-[APEX-3.0-MASTER-BLUEPRINT.md](docs/product/APEX-3.0-MASTER-BLUEPRINT.md) · [APEX-DESIGN-STUDIO-MATERIAL-ATELIER-VISION.md](docs/product/APEX-DESIGN-STUDIO-MATERIAL-ATELIER-VISION.md) · [README.md](docs/architecture/README.md)
-
-This handoff authorizes documentation only. Product implementation, spending, live data access and releases require separate owner authorization. See [current evidence](STATE.md) and [verification instructions](AGENTS.md).
+Preserve deny-by-default staff authorization, financial integrity, exact-version approvals and source-backed evidence. Product implementation, production access, spending and releases require separate owner authorization. The next action is owner review of proposed changes within the freeze. See [STATE.md](STATE.md) for the reviewed revision and [MEMORY.md](MEMORY.md) for continuity.
