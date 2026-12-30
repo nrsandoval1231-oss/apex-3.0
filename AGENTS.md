@@ -1,5 +1,7 @@
 # APEX 3.0
 
+When stuck, uncertain, or recovering from context loss, reread the canonical PRD (or the governing mission or specification if no PRD exists), confirm the intended outcome and acceptance criteria, then continue within the approved scope.
+
 ## What this is
 
 APEX is the unified operating system for Apex Designer Pools. One Next.js modular monolith serves the public site and private staff workspace on Cloudflare Workers, backed by PostgreSQL.
